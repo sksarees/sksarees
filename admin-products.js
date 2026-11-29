@@ -656,6 +656,10 @@ function confirmBox(opt){
         (opt.img ? '<img class="pms-cf-img" src="' + E(opt.img) + '" alt="" onerror="this.style.display=\'none\'">' : '') +
         (opt.name ? '<p class="pms-cf-name"><b>' + E(opt.name) + '</b><br><small class="pms-muted">' + E(opt.meta || '') + '</small></p>' : '') +
         '<p class="pms-muted">' + (opt.text || '') + '</p>' +
+        (opt.typeText
+          ? '<p class="pms-small pms-muted" style="margin-top:10px">🔐 Confirm பண்ண கீழே <b>' + E(opt.typeText) + '</b> அப்படியே type பண்ணுங்க:</p>' +
+            '<input type="text" data-pmstype autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + E(opt.typeText) + '" style="width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;font-size:15px;font-weight:700;margin-top:6px;background:#fff;outline:none">'
+          : '') +
         '<div class="pms-cf-btns">' +
           '<button type="button" class="btn btn-ghost pms-btn" data-pmsno>' + E(opt.cancelText || 'Cancel') + '</button>' +
           (opt.danger2 ? '<button type="button" class="btn pms-btn pms-danger2" data-pmsno2>' + E(opt.danger2) + '</button>' : '') +
@@ -665,6 +669,19 @@ function confirmBox(opt){
       '</div>',
       r => {
         const yes = r.querySelector('[data-pmsyes]'), no = r.querySelector('[data-pmsno]'), no2 = r.querySelector('[data-pmsno2]');
+        /* 🔐 V65 — typed confirmation: the OK button stays dead until the owner
+           has typed the exact SKU. Stops a fat-finger permanent delete. */
+        const ti = r.querySelector('[data-pmstype]');
+        if (yes && ti && opt.typeText){
+          const want = String(opt.typeText).trim().toLowerCase();
+          const chk = () => {
+            const ok = String(ti.value || '').trim().toLowerCase() === want;
+            yes.disabled = !ok; yes.style.opacity = ok ? '1' : '.4';
+            ti.style.borderColor = ok ? 'var(--green)' : 'var(--line)';
+          };
+          ti.addEventListener('input', chk); ti.addEventListener('keyup', chk);
+          chk(); try{ ti.focus(); }catch(e){}
+        }
         if (yes) yes.addEventListener('click', () => { closeOverlay(); resolve('yes'); });
         if (no)  no.addEventListener('click',  () => { closeOverlay(); resolve('no'); });
         if (no2) no2.addEventListener('click', () => { closeOverlay(); resolve('yes2'); });
@@ -814,7 +831,8 @@ function paintList(){
           '<div class="pms-acts">' +
             '<button type="button" class="btn btn-outline btn-sm" data-pmsedit="' + E(p.id) + '">✏️ Edit</button>' +
             (isHiddenRow(p)
-              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>'
+              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>' +
+                '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">🗑</button>'
               : '<button type="button" class="btn btn-outline btn-sm pms-hidebtn" data-pmshide="' + E(p.id) + '" title="Hide from site">🙈 Hide</button>') +
             '<a class="btn btn-ghost btn-sm" href="' + E((typeof productUrl === 'function') ? productUrl(p) : 'product.html?id=' + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener" title="View on site">🔗</a>' +
           '</div></td>' +
@@ -857,6 +875,7 @@ function paintBulk(){
     '<button type="button" class="pms-b" data-pmsbulk="stock">📦 Stock</button>' +
     '<button type="button" class="pms-b" data-pmsbulk="csv">⬇️ Export CSV</button>' +
     '<button type="button" class="pms-b pms-b-del" data-pmsbulk="hide">🙈 Hide</button>' +
+    '<button type="button" class="pms-b pms-b-del" data-pmsbulk="purge" title="Permanent delete — typed confirmation">🗑 Delete forever</button>' +
     '<button type="button" class="pms-b" data-pmsbulk="clear">✕ Clear</button>' +
     '<span class="pms-bulk-cats" id="pmsBulkCats" style="display:none">' +
       '<select id="pmsBulkCatSel"><option value="">Choose category…</option>' + cats.map(c => '<option value="' + E(c.slug) + '">' + E(c.name) + '</option>').join('') + '</select>' +
@@ -917,6 +936,7 @@ function wireList(){
   }));
   QA('[data-pmsedit]').forEach(b => b.addEventListener('click', () => openForm(b.dataset.pmsedit)));
   QA('[data-pmshide]').forEach(b => b.addEventListener('click', () => askHide(b.dataset.pmshide)));
+  QA('[data-pmspurge]').forEach(b => b.addEventListener('click', () => askDeleteForever(b.dataset.pmspurge)));
   QA('[data-pmsunhide]').forEach(b => b.addEventListener('click', () => runUnhide([b.dataset.pmsunhide])));
   QA('[data-pmsq]').forEach(b => b.addEventListener('click', () => quickEdit(b.dataset.pmsid, b.dataset.pmsq, b)));
 }
@@ -1455,6 +1475,92 @@ async function runUnhide(ids){
     : '👁 இந்த device-ல show ஆகுது. ⚠️ Firestore permission இல்ல — site-ல எல்லாருக்கும் ☁️ Connect தேவை');
 }
 
+/* ==================================================== 🗑 V65 DELETE FOREVER
+   The owner chose BOTH: Hide stays the default (reversible), and a real
+   permanent delete is available on top of it.
+
+   Two safety rails:
+     · the 🗑 button only appears on a row that is ALREADY hidden, and
+     · the confirm dialog needs the exact SKU typed before OK unlocks.
+
+   What is deleted: the `products/<id>` document only. Orders, customers,
+   reviews, coupons and order history are never touched. Locally the id also
+   goes into `sk_deleted_products` (tombstone) + `sk_hidden_products`, so the
+   storefront drops it immediately even if the cloud delete is refused.
+   The cloud delete needs the published rules (`ownerUids()` filled in); until
+   then the toast says plainly that only this device changed.
+   ============================================================ */
+async function askDeleteForever(ids){
+  const list = Array.isArray(ids) ? ids.slice() : [ids];
+  const rows = list.map(id => S.list.find(x => x.id === id)).filter(Boolean);
+  if (!rows.length){ T('⚠️ Product not found'); return; }
+
+  /* rail 1 — a live product must be hidden first (deliberate two-step) */
+  const live = rows.filter(p => !isHiddenRow(p));
+  if (live.length){
+    const first = live.length === 1;
+    const h = await confirmBox({
+      title: '🙈 முதல்ல Hide பண்ணணும்',
+      img: first ? live[0].img : null, name: first ? live[0].name : null,
+      meta: first ? ('SKU ' + (live[0].sku || live[0].id)) : (live.length + ' products இன்னும் live-ல இருக்கு'),
+      text: 'Permanent delete-க்கு முன்னாடி product-ஐ <b>Hide</b> பண்ணணும் — அப்போ தப்பு-தப்பா அழுத்தினா கூட உடனே delete ஆகாது. Hide பண்ணிட்டு delete-க்கு continue பண்ணவா?',
+      okText: '🙈 Hide பண்ணிட்டு continue', cancelText: 'Cancel',
+    });
+    if (h !== 'yes') return;
+    await runHide(live.map(p => p.id));
+  }
+
+  const one = rows.length === 1;
+  const p = rows[0];
+  const r = await confirmBox({
+    title: one ? '🗑 Delete forever?' : '🗑 Delete ' + rows.length + ' products forever?',
+    img: one ? p.img : null,
+    name: one ? p.name : null,
+    meta: one
+      ? ('SKU ' + (p.sku || p.id) + ' · ' + M(p.price) + ' · ' + p.cat)
+      : rows.slice(0, 6).map(x => E(x.sku || x.id)).join(', ') + (rows.length > 6 ? ' …' : ''),
+    text: 'இது <b style="color:var(--red)">permanent</b>. Firestore-ல இருந்து <code>products</code> document delete ஆகிடும் — <b>திரும்ப வராது</b>. மறுபடி வேணும்னா புதுசா Add பண்ணணும்.<br><br>✅ Orders, customers, order history, reviews, coupons — எதுவும் delete ஆகாது.',
+    typeText: one ? String(p.sku || p.id) : String(rows.length),
+    okText: '🗑 Delete forever', cancelText: 'Cancel',
+    note: one
+      ? ('🔒 <b>' + E(p.id) + '</b> மட்டும் தான் delete ஆகும். Cloud delete-க்கு rules publish ஆகியிருக்கணும் — இல்லனா இந்த device-ல மட்டும் தான் நீங்கும், toast-ல சொல்லும்.')
+      : ('🔐 Confirm பண்ண product count <b>' + rows.length + '</b>-ஐ type பண்ணுங்க.'),
+  });
+  if (r !== 'yes') return;
+  await runDeleteForever(rows.map(x => x.id));
+}
+
+async function runDeleteForever(ids){
+  const rows = ids.map(id => S.list.find(x => x.id === id)).filter(Boolean);
+  if (!rows.length) return;
+  /* 1) local — tombstone so data.js never resurrects it from a stale cache */
+  rows.forEach(p => {
+    try{ tombstone(p.id); }catch(e){}
+    hiddenListAdd([p.id]);
+    applyLocal(p, true);
+    try{ delete S.raw[p.id]; }catch(e){}
+  });
+  ids.forEach(id => delete S.sel[id]);
+  paint();
+  /* 2) cloud — real document delete, reported honestly */
+  let okCloud = false, refused = false;
+  try{
+    await cloud(() => writeBatch(rows.map(p => ({ id: p.id, delete: true }))));
+    okCloud = true;
+  }catch(err){
+    const m = String((err && err.message) || err || '');
+    refused = isDenied(err) || m === 'not-connected' || m === 'busy';
+    if (!refused) T('⚠️ Firestore delete failed: ' + m.slice(0, 60));
+  }
+  try{ if (typeof refreshFeedCache === 'function') refreshFeedCache(); }catch(e){}
+  const n = rows.length;
+  if (okCloud){
+    T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' permanently deleted — Firestore + இந்த device ரெண்டுலயும். Orders/customers safe ✅');
+  }else{
+    T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல delete ஆச்சு. ⚠️ Firestore permission இல்ல — எல்லாருக்கும் நீங்க மேல ☁️ Connect அழுத்தி rules publish பண்ணுங்க, இல்லனா Catalog Download → catalog.json re-upload பண்ணுங்க');
+  }
+}
+
 /* ---------------------------------------------------------- 5. bulk stuff */
 let bulkField = null;
 async function bulkAction(act){
@@ -1503,6 +1609,7 @@ async function bulkAction(act){
     if (ok !== 'yes') return;
     return bulkPatch(ids, () => ({ status: st, hidden: st !== 'active' }), 'status → ' + st);
   }
+  if (act === 'purge') return askDeleteForever(ids);
   if (act === 'hide' || act === 'delete'){
     const ok = await confirmBox({
       title: '🙈 Hide ' + ids.length + ' products?',

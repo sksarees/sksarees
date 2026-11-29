@@ -769,16 +769,22 @@ function orderCard(o){
     '<div class="oc-top"><b>#' + o.id + '</b><span class="status-pill status-' + st + '">' + esc(st.replace(/_/g, ' ')) + '</span>' +
       /* UPI payment state - shows the admin which online orders still need
          payment verification (customer marked paid vs not paid yet) */
+      /* 💳 V65 — three honest states. `paidClaimed` is only the CUSTOMER's
+         word; `paidConfirmed` is set by YOU after you see the UPI credit. */
       ((o.payment || '') === 'upi'
         ? (o.paidConfirmed
-            ? ' <span class="status-pill status-delivered">✅ Marked Paid</span>'
-            : ' <span class="status-pill status-paywait">💳 Payment Not Done</span>')
+            ? ' <span class="status-pill status-delivered">✅ Paid — verified</span>'
+            : (o.paidClaimed || o.paymentClaimed
+                ? ' <span class="status-pill status-paywait">🔔 Customer says paid — VERIFY</span>'
+                : ' <span class="status-pill status-paywait">💳 Payment Not Done</span>'))
         : '') +
     '</div>' +
     '<div class="oc-items">' + fmtDT(o.date || o.createdAt) + '<br>' +
       '👤 <b style="color:#000">' + esc(c.name || '') + '</b><br>' +
       '📞 ' + esc(c.phone || '') + '<br>' +
-      '🏠 <b style="color:#000;font-weight:800">' + esc(c.address || '') + ' — ' + esc(c.pincode || '') + '</b><br>' +
+      '🏠 <b style="color:#000;font-weight:800">' + esc(c.address || '') +
+        [c.city, c.district, c.state].filter(x => String(x || '').trim()).map(x => ', ' + esc(String(x).trim())).join('') +
+        ' — ' + esc(c.pincode || '') + '</b><br>' +
       '<b>' + money(t.grand || 0) + '</b> (' + (o.payment || '').toUpperCase() + ')</div>' +
     '<div class="order-items">' + rows + '</div>' +
     '<select data-status="' + o.id + '">' +
@@ -1752,12 +1758,71 @@ function feedImg(p, base){
 }
 
 /* ============================ CATALOG FEED (Facebook/Instagram Shopping XML) ============================ */
+/* 🔁 V65 — ONE de-duplicated list for every feed.
+   `PRODUCTS` can hold the same id twice (Firestore copy + local cache), which is
+   how catalog.json ended up with 361 rows for 267 products and the Google/Meta
+   feeds carried duplicate items. Every feed now goes through this. */
+function feedProducts(limit){
+  const seen = {}, out = [];
+  try{
+    (typeof PRODUCTS !== 'undefined' ? PRODUCTS : []).forEach(p => {
+      if (!p || p.hidden) return;
+      const id = String(p.id || p.sku || '');
+      if (!id || seen[id]) return;
+      seen[id] = 1; out.push(p);
+    });
+  }catch(e){}
+  return typeof limit === 'number' ? out.slice(0, limit) : out;
+}
+/* 🗺️ V65 — sitemap generator (audit P0-2).
+   The old sitemap.xml listed 392 /product/<ID>.html URLs. Those paths only work
+   with a server-side rewrite and this site is on GitHub Pages, so every one of
+   them returned 404 — Google Search Console showed 392 "Not found" errors and
+   the whole crawl budget was wasted on dead URLs.
+   This emits ONLY URLs that really return 200: the pages themselves plus the 9
+   category folders that exist on the host. Product pages stay out of the
+   sitemap (they are reachable through internal links and each one is now
+   self-canonical with Product JSON-LD).
+   Admin → 📡 Feed tab → 🗺️ sitemap.xml, then upload it to the site root. */
+function sitemapUrls(){
+  const base = String(feedBase() || 'https://www.sksaree.shop').replace(/\/+$/, '');
+  const liveFolders = ['kanchipuram','cotton','georgette','designer','office-wear',
+                       'daily-wear','fancy','bridal','gayathri-silk'];
+  const rows = [
+    { u: '/',            freq: 'daily',  pri: '1.0' },
+    { u: '/shop.html',   freq: 'daily',  pri: '0.9' },
+  ];
+  liveFolders.forEach(f => rows.push({ u: '/' + f + '/', freq: 'weekly', pri: '0.8' }));
+  [
+    { u: '/combo.html',         freq: 'weekly',  pri: '0.7' },
+    { u: '/reels.html',         freq: 'weekly',  pri: '0.7' },
+    { u: '/blog.html',          freq: 'weekly',  pri: '0.6' },
+    { u: '/diwali-sale.html',   freq: 'weekly',  pri: '0.6' },
+    { u: '/share-earn.html',    freq: 'monthly', pri: '0.5' },
+    { u: '/return-policy.html', freq: 'yearly',  pri: '0.3' },
+  ].forEach(r => rows.push(r));
+  return rows.map(r => ({ loc: base + r.u, freq: r.freq, pri: r.pri }));
+}
+function sitemapXml(){
+  const escX = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const d = new Date();
+  const lastmod = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  let x = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  x += '<!-- SK Sarees sitemap — real, live URLs only. Generated ' + lastmod + ' from the admin panel. -->\n';
+  x += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
+  sitemapUrls().forEach(r => {
+    x += '  <url><loc>' + escX(r.loc) + '</loc><lastmod>' + lastmod + '</lastmod>' +
+         '<changefreq>' + r.freq + '</changefreq><priority>' + r.pri + '</priority></url>\n';
+  });
+  x += '</urlset>\n';
+  return x;
+}
 function feedXml(){
   const escX = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
   /* 🔴 absolute site URL (not localhost) so GOOGLE can reach every product */
   const base = feedBase();
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n<channel>\n<title>SK Sarees Catalog</title>\n<link>' + escX(base) + '</link>\n<description>Saree catalog for Facebook & Instagram Shopping</description>\n';
-  PRODUCTS.filter(p => !p.hidden).slice(0, 500).forEach(p => {
+  feedProducts(500).forEach(p => {
     const imgAbs = feedImg(p, base);
     xml += '<item>\n' +
       '<g:id>' + escX(p.id) + '</g:id>\n' +
@@ -1788,7 +1853,7 @@ function feedTxt(){
   /* 🔴 absolute site URL — same domain as Google Merchant Center (feedBase) */
   const base = feedBase();
   const lines = ['id\ttitle\tdescription\tprice\tcondition\tlink\tavailability\timage_link'];
-  PRODUCTS.filter(p => !p.hidden).slice(0, 500).forEach(p => {
+  feedProducts(500).forEach(p => {
     const imgAbs = feedImg(p, base);
     const row = [
       escT(p.id),
@@ -1823,7 +1888,7 @@ function feedJson(){
      marked-up ones (otherwise the markup is applied twice: 1299 → 1429 → 1572).
      The Google/Meta feeds below keep the DISPLAY price, because that is what
      the customer actually pays on the site. */
-  return JSON.stringify(PRODUCTS.filter(p => !p.hidden).map(p => ({
+  return JSON.stringify(feedProducts().map(p => ({
     id: p.id, sku: p.sku, name: p.name, price: realPriceOf(p), mrp: realMrpOf(p), cat: p.cat,
     img: feedImg(p, feedBase()), images: p.images ? p.images.map(u => String(u || '').indexOf('data:image/') === 0 ? feedImg(p, feedBase()) : u) : [feedImg(p, feedBase())], stock: p.stock,
     fabric: p.fabric, color: p.color, colors: p.colors || [],
@@ -1837,7 +1902,7 @@ function feedJson(){
 function feedIssues(){
   const base = feedBase();
   const out = [];
-  PRODUCTS.filter(p => !p.hidden).slice(0, 200).forEach(p => {
+  feedProducts(200).forEach(p => {
     const link = base + 'product.html?id=' + encodeURIComponent(p.id);
     const img = feedImg(p, base);
     const issues = [];
@@ -1878,6 +1943,7 @@ function renderFeed(){
         '<button type="button" class="btn btn-maroon" id="feedDownload" style="width:auto;min-width:230px">⬇️ products-feed.xml</button>' +
         '<button type="button" class="btn btn-gold" id="feedTxtDownload" style="width:auto;min-width:240px">⬇️ Google Merchant (TXT)</button>' +
         '<button type="button" class="btn btn-buy" id="feedJsonDownload" style="width:auto;min-width:220px">⚡ catalog.json (instant load)</button>' +
+        '<button type="button" class="btn btn-outline" id="feedSitemapDownload" style="width:auto;min-width:200px" title="Real, live URLs only — no 404 product paths">🗺️ sitemap.xml</button>' +
         '<button type="button" class="btn btn-outline" id="feedSave" style="width:auto;min-width:230px">💾 Save feeds to this browser</button>' +
         '<button type="button" class="btn btn-ghost" id="feedCopy" style="width:auto;min-width:180px">📋 Copy XML</button>' +
       '</div>' +
@@ -1885,7 +1951,11 @@ function renderFeed(){
       '<p class="small muted" id="feedNote" style="margin-top:4px">1. Pick the feed domain above. 2. Tap <b>💾 Save feeds to this browser</b> (or just save a product — automatic). 3. Download the 3 files → upload to your host root (same folder as index.html). 4. <b>Google Merchant Center:</b> Products → Feeds → scheduled fetch → <b>' + esc(feedBase() + 'google-merchant-feed.txt') + '</b> → refresh daily = automatic updates. <b>Meta:</b> Commerce Manager → add feed URL <b>' + esc(feedBase() + 'products-feed.xml') + '</b>. Public feed page: <a href="feed.html" target="_blank" style="color:var(--maroon);font-weight:800">' + esc(feedBase() + 'feed.html') + '</a></p></div>' +
     '<div class="form-card"><h3>🔍 Feed preview (first 3)</h3><div style="overflow:auto;max-height:260px;font-size:.68rem;background:var(--bg);border-radius:10px;padding:10px"><pre style="white-space:pre-wrap">' + esc(feedXml().slice(0, 2000)) + '</pre></div></div>' +
     '<div class="form-card"><h3>🩺 Feed link check (first 15) — <span style="color:var(--green)">no localhost, all HTTPS</span></h3><div id="feedCheck" style="overflow:auto;max-height:280px;font-size:.72rem"></div></div>' +
-    '<p class="small muted" style="margin-top:6px">🔗 Product links use the classic format: <b>product.html?id=SK75279</b> — works everywhere, no extra files.</p>';
+    '<p class="small muted" style="margin-top:6px">🔗 Product links use the classic format: <b>product.html?id=SK75279</b> — works everywhere, no extra files.</p>' +
+    '<div class="form-card"><h3>🗺️ sitemap.xml — <span style="color:var(--green)">real URLs only</span></h3>' +
+      '<p class="small muted">பழைய sitemap-ல <b>392 /product/&lt;ID&gt;.html</b> URL இருந்துச்சு. GitHub Pages-ல அந்த path-க்கு server rewrite இல்ல, அதனால எல்லாமே <b>404</b> — Search Console-ல 392 "Not found" error, crawl budget முழுசும் வீண்.</p>' +
+      '<p class="small" style="margin-top:6px">புது sitemap-ல <b>' + sitemapUrls().length + ' URL</b> மட்டும்: home · shop · 9 live category folders · combo · reels · blog · share-earn · return-policy. Product pages sitemap-ல இல்ல — அவை internal link-ல இருந்தே index ஆகும் (இப்போ ஒவ்வொண்ணுக்கும் separate canonical + Product schema இருக்கு).</p>' +
+      '<div style="overflow:auto;max-height:180px;font-size:.68rem;background:var(--bg);border-radius:10px;padding:10px;margin-top:8px"><pre style="white-space:pre-wrap">' + esc(sitemapXml()) + '</pre></div></div>';
   /* 🌐 domain picker — re-render feed preview + check with the chosen domain */
   const domSel = document.getElementById('feedDomain');
   if (domSel){
@@ -1933,6 +2003,16 @@ function renderFeed(){
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     toast('⚡ catalog.json downloaded — upload to site root for instant product load!');
+  });
+  const smBtn = document.getElementById('feedSitemapDownload');
+  if (smBtn) smBtn.addEventListener('click', () => {
+    const blob = new Blob([sitemapXml()], { type: 'application/xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'sitemap.xml';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('🗺️ sitemap.xml downloaded (' + sitemapUrls().length + ' real URLs) — upload it to the site root');
   });
   const txtBtn = document.getElementById('feedTxtDownload');
   if (txtBtn) txtBtn.addEventListener('click', () => {

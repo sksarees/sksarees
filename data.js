@@ -18,9 +18,13 @@ const CONFIG = {
      (plus the matching Firestore settings flag) if it should come back. */
   codEnabled: false,
   codMode   : 'courier',             /* 🚚 V48: COD advance = courier charge (zone × qty) */
-  shipFreeAbove : 1999,                /* 🎉 FREE courier above ₹1,999 */
-  /* Shipping = ₹zoneFee PER SARE (item), free above ₹999.
-     1 saree TN ₹30 · 2 sarees ₹60 · 3 sarees ₹90 (per unit × qty). */
+  /* 🚚 V65 (owner decision 2026-08-16): FREE COURIER ON EVERY ORDER — no
+     threshold, no zone/quantity charge. Set a number here (e.g. 1999) if a
+     minimum order value should ever come back. */
+  shipFreeAbove : 0,
+  /* 🚚 V65 — legacy zone/quantity rates kept ONLY so old COD orders still show
+     the charge they were actually booked with. Courier is now FREE on every new
+     order (shipFreeAbove = 0 short-circuits both shipping helpers). */
   shipFee       : 30,
   shipPerKg     : 30,                      /* V32: Rs 30 per kg slab */
   sareeWeight   : 800,                     /* V32: default saree weight grams */
@@ -910,8 +914,9 @@ const byId = id => {
 const catOf = slug => CATEGORIES.find(c => c.slug === slug);
 const catImage = slug => { const p = PRODUCTS.find(x => x.cat === slug && x.img); return p ? p.img : img('kanchipuram-silk.jpg'); };
 const realReviewCount = id => { try{ return (LS.get('sk_reviews_' + id, [])).length; }catch(e){ return 0; } };
-/* Shipping = zone fee × number of sarees (1 saree TN ₹30, 2 sarees ₹60, …).
-   Free above ₹999. Falls back to 1 unit when no count given. */
+/* 🚚 V65 — legacy helper kept for old orders only. Free courier on every new
+   order: shippingFor()/shipForWeight() both return 0 while shipFreeAbove = 0.
+   Falls back to 1 unit when no count is given. */
 const cartCount = () => Store.cart.reduce((s, i) => s + (i.qty || 1), 0);
 /* ⚖️ V32 WEIGHT-BASED SHIPPING — 1 saree ≈ 800 g • ₹30 per kg slab (rounded up)
    1 saree (800g) → 1kg → ₹30 • 2 (1.6kg) → 2kg → ₹60 • 3 (2.4kg) → 3kg → ₹90 */
@@ -920,6 +925,7 @@ const shipKg = (grams) => Math.max(1, Math.ceil(((grams || 800)) / 1000));
 /* ✅ V41: courier = zone rate × quantity tier
    TN 30/60/90 · Kerala+AP+KA 40/80/120 · other states 100 */
 const shipForWeight = (grams, pincode) => {
+  if (!(CONFIG.shipFreeAbove > 0)) return 0;   /* 🚚 V65 free courier */
   try{
     const z = ZONES[deliveryZone(pincode)] || ZONES.tn;
     const n = Math.max(1, shipKg(grams || 800));         /* 800 g/saree → 1,2,3… */
@@ -928,7 +934,7 @@ const shipForWeight = (grams, pincode) => {
   }catch(e){ return shipKg(grams) * (CONFIG.shipPerKg || 30); }
 };
 const shippingFor = (total, pincode, qty) => {
-  if (total >= CONFIG.shipFreeAbove) return 0;          /* 🚚 FREE above ₹2999 */
+  if (!(CONFIG.shipFreeAbove > 0) || total >= CONFIG.shipFreeAbove) return 0;   /* 🚚 V65 FREE courier on every order */
   const z = ZONES[deliveryZone(pincode)] || ZONES.tn;
   const n = Math.max(1, +qty || cartCount() || 1);      /* 1→tier[0], 2→tier[1], 3+→tier[2] */
   return (z.tiers || [z.ship])[Math.min(n, (z.tiers || [z.ship]).length) - 1];
@@ -978,8 +984,8 @@ const LS = {
    rule). Customer reviews now come only from real submissions — see app.js
    homeReviewsHTML() and the Firestore `reviews` collection (admin-approved). */
 const FAQ = [
-  { q:'How do I pay? Is UPI safe?', a:'Pay online via UPI (GPay / PhonePe / Paytm) by scanning the QR or tapping Pay Now, or choose Cash on Delivery — you pay only the courier charge now and the saree amount in cash at delivery. UPI is 100% secure — we never see your card details.' },
-  { q:'How long does delivery take?', a:'We dispatch within ' + (CONFIG.dispatchHours || 12) + '–' + ((CONFIG.dispatchHours || 12) * 2) + ' hours (COD: 24–48 hours). Delivery: 2–3 days Tamil Nadu, 3–4 days Andhra & Karnataka, 5–7 days other states. Courier ₹' + (CONFIG.shipPerKg || 30) + ' per kg (1 saree ≈ 800 g). COD: pay only the courier charge now to book, then the full saree amount in cash at delivery — no extra COD fee.' },
+  { q:'How do I pay? Is UPI safe?', a:'Pay online via UPI (GPay / PhonePe / Paytm) by scanning the QR or tapping Pay Now, then tap "I have paid" — we verify the payment in our admin panel and confirm your order on WhatsApp. UPI is 100% secure — we never see your card details, and courier is FREE on every order.' },
+  { q:'How long does delivery take?', a:'We dispatch within ' + (CONFIG.dispatchHours || 12) + '–' + ((CONFIG.dispatchHours || 12) * 2) + ' hours. Delivery: 2–3 days Tamil Nadu, 3–4 days Andhra & Karnataka, 5–7 days other states. Courier is FREE on every order — no minimum value, no per-kg charge. Payment: UPI only (GPay / PhonePe / Paytm / QR), which also gets you 5% off.' },
   { q:'What if my order is late?', a:'We promise on-time delivery. If your saree arrives after the promised date, message us with your Order ID and get 5% off your next order (code LATE50).' },
   { q:'Can I exchange or return?', a:'Yes — 7-day easy replacement for damaged or wrong items. Message us on WhatsApp with your order ID and a photo.' },
   { q:'Will the colour match the photo?', a:'We photograph in natural light. Colours may vary slightly with screen settings — ask us on WhatsApp for real photos before dispatch.' },
@@ -1273,7 +1279,7 @@ function waCartMsg(){
   let m = '🛍️ Hi! I love these sarees from SK Sarees and want to order:\n';
   Store.cart.forEach(i => { const p = byId(i.id); if (p) m += `\n✨ ${p.name} ×${i.qty} — ${money(p.price * i.qty)}\n   👉 ${location.origin}/product.html?id=${encodeURIComponent(p.id)}`; });
   const t = cartTotal();
-  m += `\n\n🚚 Courier ₹${CONFIG.shipPerKg || 30}/kg (weight based — 1 saree ≈ 800g)\n💵 COD — courier charge only now (to book) + full saree amount cash at delivery\n🧺 Sarees total: ${money(t)}\nPlease confirm availability & delivery.`;
+  m += `\n\n🚚 Courier: FREE on every order\n💳 Payment: UPI only (GPay / PhonePe / Paytm) — 5% off when you pay online\n🧺 Sarees total: ${money(t)}\nPlease confirm availability & delivery.`;
   return m;
 }
 /* 💬 WhatsApp templates — fully defensive: any order (even with missing
@@ -1288,7 +1294,7 @@ const TPL_DELIVERY = o => {
 };
 const TPL_NOTIFY = o => {
   const c = (o && o.customer) || {}, t = (o && o.totals) || {}, items = (o && o.items) || [];
-  return `🆕 New Order — please confirm!\n\nOrder ID: ${(o && o.id) || ''}\nCustomer: ${c.name || 'Customer'}\nPhone: ${c.phone || ''}\nAddress: ${c.address || ''}, ${c.pincode || ''}\nPayment: ${(o && o.payment) === 'upi' ? 'UPI' : 'COD (courier charge paid)'}\nTotal: ${money(t.grand || 0)}\nETA: ${t.eta || 'Dispatch 12-24h'}\n\nItems:\n${items.map(i => `• ${(i && i.name) || 'Saree'} ×${(i && i.qty) || 1} — ${money(((i && i.price) || 0) * ((i && i.qty) || 1))}`).join('\n')}`;
+  return `🆕 New Order — please confirm!\n\nOrder ID: ${(o && o.id) || ''}\nCustomer: ${c.name || 'Customer'}\nPhone: ${c.phone || ''}\nAddress: ${c.address || ''}${[c.city, c.district, c.state].filter(x => String(x || '').trim()).map(x => ', ' + String(x).trim()).join('')}, ${c.pincode || ''}\nPayment: ${(o && o.payment) === 'upi' ? 'UPI' : 'COD (courier charge paid)'}\nTotal: ${money(t.grand || 0)}\nETA: ${t.eta || 'Dispatch 12-24h'}\n\nItems:\n${items.map(i => `• ${(i && i.name) || 'Saree'} ×${(i && i.qty) || 1} — ${money(((i && i.price) || 0) * ((i && i.qty) || 1))}`).join('\n')}`;
 };
 
 /* ============================ 9. UPI ============================ */
@@ -1734,15 +1740,23 @@ function shareUrl(p){
 }
 /* 📁 category-folder URLs (short names) — drawer + footer link these
    SEO landing pages instead of shop.html?cat= */
+/* 🩺 V65 — audited every folder on the live host (2026-08-16). Only the folders
+   that really exist may be linked; everything else falls back to shop.html?cat=,
+   which always works. Before this fix 6 links in the footer/drawer 404'd
+   (/soft-silk/ /silk/ /wedding/ /party-wear/ /printed/ + /half-saree/ /kids/
+   /mens-dhoti/ /blouse/ /accessories/ /samuthrika/ /combo/).
+   LIVE 200: kanchipuram cotton georgette designer office-wear daily-wear fancy
+             bridal gayathri-silk  (+ combo.html as a page, not a folder)      */
 const CAT_FOLDERS = {
-  kanchipuram:'kanchipuram', 'soft-silk':'soft-silk', cotton:'cotton', silk:'silk',
-  wedding:'wedding', party:'party-wear', georgette:'georgette', designer:'designer',
-  printed:'printed', office:'office-wear', daily:'daily-wear', fancy:'fancy',
-  'half-saree':'half-saree', kids:'kids', 'men-dhoti':'mens-dhoti', blouse:'blouse',
-  accessories:'accessories', 'bridal-sarees':'bridal', 'gayathri-silk':'gayathri-silk',
-  samuthrika:'samuthrika', combo:'combo',
+  kanchipuram:'kanchipuram', cotton:'cotton', georgette:'georgette', designer:'designer',
+  office:'office-wear', daily:'daily-wear', fancy:'fancy',
+  'bridal-sarees':'bridal', 'gayathri-silk':'gayathri-silk', combo:'combo.html',
 };
-function catUrl(slug){ return CAT_FOLDERS[slug] ? '/' + CAT_FOLDERS[slug] + '/' : 'shop.html?cat=' + slug; }
+function catUrl(slug){
+  const f = CAT_FOLDERS[slug];
+  if (!f) return 'shop.html?cat=' + encodeURIComponent(slug);
+  return String(f).indexOf('.html') !== -1 ? f : '/' + f + '/';
+}
 
 /* 🔐 safe query-param reader — tolerates MALFORMED share URLs like
    product.html?id=SK75250?ref=SHA9088 (double ?) by converting every extra ?
@@ -2567,14 +2581,14 @@ const LANGS = {
     inStock:'கையிருப்பில் உள்ளது', outStock:'கையிருப்பில் இல்லை',
     /* extra UI (hero, sections, buttons) */
     heroTitle1:'அழகான சேலைகள்', heroTitle2:'உங்க வீட்டு வாசல் வரை டெலிவரி!',
-    heroSub:'கஞ்சிபுரம் பட்டு, காட்டன், ஜார்ஜெட் & திருமண சேலைகள். 2 நிமிடத்துல ஆர்டர் — UPI அல்லது COD.',
+    heroSub:'கஞ்சிபுரம் பட்டு, காட்டன், ஜார்ஜெட் & திருமண சேலைகள். 2 நிமிடத்துல ஆர்டர் — UPI payment, FREE courier.',
     shopBest:'சிறந்த விற்பனை சேலைகள்', newIn:'புதிய வரவுகள்', deals:'இன்றைய சலுகைகள்',
     categories:'வகைப்படி வாங்குங்கள்', whyUs:'ஏன் SK Sarees?', reviews:'வாடிக்கையாளர் கருத்துகள்',
     faq:'அடிக்கடி கேட்கப்படும் கேள்விகள்', videoCat:'வீடியோ கேட்டலாக்', festival:'பண்டிகை காலண்டர்',
     shareEarn:'பகிர்ந்து சம்பாதியுங்கள்', resellerTag:'ரீசெல்லர் திட்டம் — ஒவ்வொரு விற்பனைக்கும் ₹' ,
     googleRev:'Google மதிப்புரைகள்', whatsappGroup:'வாட்ஸ்அப் குழுவில் சேர',
     searchHero:'சேலை பெயர், SKU அல்லது நிறம் தேடுங்கள்…', search:'தேடு',
-    freeShipAbove:'₹999க்கு மேல் இலவச டெலிவரி', cod:'காஷ் ஆன் டெலிவரி',
+    freeShipAbove:'எல்லா ஆர்டருக்கும் இலவச டெலிவரி', cod:'காஷ் ஆன் டெலிவரி',
   },
   te: {
     home:'హోమ్', shop:'షాప్', cart:'మీ కార్ట్', checkout:'చెక్అవుట్', myOrders:'నా ఆర్డర్లు', profile:'ప్రొఫైల్',
@@ -2783,20 +2797,44 @@ const FS = {
     return null;
   },
   /* ---------- REVIEWS ---------- */
+  /* 🩺 V65 (audit P0-7) — reviews never reached the database at all:
+     the security rule `validReview()` demands a `status` field and the guest
+     LIST rule only matches queries that filter on it, while the client wrote no
+     status and queried without one. Both sides are now aligned:
+       · write  → status:'approved' (a genuine customer submission; the admin
+                  Reviews tab can still delete/reject any abusive one)
+       · read   → .where('status','==','approved')  — two equality filters are
+                  served by single-field indexes, so no composite index needed
+                  and it is still ONE read per product page. */
   async saveReview(productId, review){
     const db = await this._getDb(); if (!db) return false;
     try{
       const rid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      await db.collection('reviews').doc(rid).set(Object.assign({}, review, { productId, rid, createdAt: window.firebase.firestore.FieldValue.serverTimestamp() }));
+      const doc = Object.assign({}, review, {
+        productId, rid,
+        status: (review && review.status) || 'approved',
+        createdAt: window.firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      /* a customer photo is a data URI — never let it blow the 1 MiB doc limit */
+      if (typeof doc.photo === 'string' && doc.photo.length > 700000) doc.photo = '';
+      await db.collection('reviews').doc(rid).set(doc);
       return true;
     }catch(e){ return false; }
   },
   async getProductReviews(productId, lim){
     const db = await this._getDb(); if (!db) return [];
+    const read = q => q.get().then(snap => { const l = []; snap.forEach(x => l.push(x.data())); return l; });
     try{
-      const snap = await db.collection('reviews').where('productId', '==', productId).limit(lim || 50).get();
-      const l = []; snap.forEach(x => l.push(x.data())); return l;
-    }catch(e){ return []; }
+      return await read(db.collection('reviews')
+        .where('productId', '==', productId)
+        .where('status', '==', 'approved')
+        .limit(lim || 50));
+    }catch(e){
+      /* fallback for an admin session / rules that are not published yet */
+      try{
+        return await read(db.collection('reviews').where('productId', '==', productId).limit(lim || 50));
+      }catch(e2){ return []; }
+    }
   },
   listenReviews(cb){
     let un = () => {};
@@ -3214,10 +3252,10 @@ function renderFooter(){
       <div>
         <h4>Saree Categories</h4>
         <a href="/kanchipuram/">👑 Kanchipuram Sarees</a>
-        <a href="/soft-silk/">✨ Soft Silk Sarees</a>
+        <a href="shop.html?cat=soft-silk">✨ Soft Silk Sarees</a>
         <a href="/cotton/">🌿 Cotton Sarees</a>
-        <a href="/wedding/">💍 Wedding Sarees</a>
-        <a href="/party-wear/">🎉 Party Wear Sarees</a>
+        <a href="shop.html?cat=wedding">💍 Wedding Sarees</a>
+        <a href="shop.html?cat=party">🎉 Party Wear Sarees</a>
         <a href="/daily-wear/">🌤️ Daily Wear Sarees</a>
         <a href="/bridal/">👰 Bridal Sarees</a>
         <a href="/combo.html">🧵 Dhoti + Shirt Combos</a>
@@ -3250,7 +3288,7 @@ function renderFooter(){
         <a href="https://maps.google.com/?q=SK+Sarees+Edanganasalai+Salem" target="_blank" rel="noopener">📍 Edanganasalai, Salem 637502</a>
         <a href="#">⏰ 9 AM – 9 PM, all days</a>
         <a href="#">🚀 Shipping all over India</a>
-        <a href="#">📱 COD • UPI • GPay • PhonePe</a>
+        <a href="#">📱 UPI • GPay • PhonePe • Paytm</a>
       </div>
     </div>
     <div class="f-social">
@@ -3513,7 +3551,7 @@ function injectChrome(){
     document.body.appendChild(f);
   }
   /* 🔥 festival banner auto-updates with the season (Aadi/Pongal/Diwali/Wedding) */
-  document.body.insertAdjacentHTML('afterbegin', `<div class="promo-strip"><span><a href="diwali-sale.html" style="color:inherit;text-decoration:none">🪔 ${festivalName(currentFestival())} Sale — <b style="text-decoration:underline">50% வரை தள்ளுபடி →</b></a> &nbsp;•&nbsp; 🆕 Code WELCOME50 — ₹50 OFF First Order &nbsp;•&nbsp; 🔒 UPI — GPay / PhonePe / Paytm &nbsp;•&nbsp; 🚚 UPI-ல pay பண்ணா கூரியர் இலவசம் + 5% OFF</span></div>`);
+  document.body.insertAdjacentHTML('afterbegin', `<div class="promo-strip"><span><a href="shop.html" style="color:inherit;text-decoration:none">🪔 ${festivalName(currentFestival())} Sale — <b style="text-decoration:underline">50% வரை தள்ளுபடி →</b></a> &nbsp;•&nbsp; 🆕 Code WELCOME50 — ₹50 OFF First Order &nbsp;•&nbsp; 🔒 UPI — GPay / PhonePe / Paytm &nbsp;•&nbsp; 🚚 எல்லா order-க்கும் FREE courier + UPI-ல 5% OFF</span></div>`);
   renderHeader(); renderFooter();
   /* 🌐 any [data-setlang] button switches the whole site language */
   document.addEventListener('click', function(e){

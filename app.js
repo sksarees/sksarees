@@ -1086,7 +1086,7 @@ async function saveReelStatus(p, quote){
       ctx.fillText('www.sksaree.shop', W / 2, H - 120);
       ctx.fillStyle = 'rgba(255,255,255,.62)';
       ctx.font = 'bold 26px Georgia, serif';
-      ctx.fillText('🛍️ Order on WhatsApp • Cash on Delivery', W / 2, H - 74);
+      ctx.fillText('🛍️ Order on WhatsApp • UPI • FREE Courier', W / 2, H - 74);
     }
     /* 🔁 a status post IS a share — count it globally */
     try{
@@ -1837,7 +1837,7 @@ function renderHome(){
     secHead('✨ ' + t('newArrivals'), 'shop.html') + '<div class="hc-grid">' + fresh.map(homeCardHTML).join('') + '</div></div>' +
     /* ═══ 10. WHY SK SAREES ═══ */
     secHead('🤝 ' + loc('ஏன் SK Sarees-ல் வாங்க வேண்டும்?', 'SK Sarees లో ఎందుకు కొనాలి?', 'SK Sarees ನಲ್ಲಿ ಏಕೆ ಖರೀದಿಸಬೇಕೆ?', 'Why Shop From SK Sarees?', 'എന്തുകൊണ്ട് SK Sarees?')) + '<div class="sk-why">' +
-      ['🔒 Secure UPI Payment', '⚡ Fast Dispatch', '🚚 Free Courier (online)', '↩️ 7-Day Replacement', '💬 WhatsApp Support'].map(x => '<span>' + x + '</span>').join('') +
+      ['🔒 Secure UPI Payment', '⚡ Fast Dispatch', '🚚 FREE Courier on Every Order', '↩️ 7-Day Replacement', '💬 WhatsApp Support'].map(x => '<span>' + x + '</span>').join('') +
       '</div></div>' +
     /* ═══ 11. CUSTOMER REVIEWS — genuine UGC only ═══
        🚫 No hand-written testimonials. This section renders ONLY reviews that
@@ -1906,7 +1906,7 @@ function renderComboPage(){
   const hero = '<div class="cmb-hero"><span class="cmb-kick">🧵 FAMILY COMBO OFFER</span>' +
       '<h1>👨‍👩‍👧‍👦 Dhoti + Shirt &amp; Saree Combo Sets</h1>' +
       '<p>குடும்பமா ஒரே மாதிரி அழகு! Wedding, function, festival-க்கு பொருத்தமான <b>saree + dhoti + shirt</b> combo sets.<br>Combo set தேர்ந்தெடுங்கள் — <b>size (S36–XXL44) + quantity</b> சொல்லி WhatsApp-ல் order பண்ணுங்கள்! 💬</p>' +
-      '<div class="cmb-courier">🚚 Combo courier: <b>TN ₹60</b> • <b>AP/KA ₹80</b> • <b>Others ₹100</b> &nbsp;•&nbsp; 🔒 UPI — 5% OFF</div>' +
+      '<div class="cmb-courier">🚚 Courier: <b>FREE</b> on every combo &nbsp;•&nbsp; 🔒 UPI — 5% OFF</div>' +
     '</div>';
   /* 😊 no combo products yet — friendly WhatsApp ask (never a dead page) */
   if (!combos.length){
@@ -3393,6 +3393,155 @@ function qvDetailsHTML(p){
   return '<div class="qv-rows">' + rows.map(r => '<div><span>' + r[0] + '</span><b>' + esc(r[1]) + '</b></div>').join('') + '</div>' +
     (p.desc ? '<p class="qv-desc">' + esc(p.desc) + '</p>' : '');
 }
+/* ============================ 🔍 V65 — PRODUCT-PAGE SEO ============================
+   BEFORE (audit P0-3): every product shared ONE canonical — product.html with the
+   ?id= stripped — plus one generic title and one generic description. All 388
+   sarees collapsed into a single duplicate page, so nothing but the home page was
+   indexable. The Product schema also emitted a broken image URL
+   (siteRoot + absolute blogger URL) and the reseller ?ref link as the offer URL.
+   AFTER: each product gets its own canonical (id kept), a unique title +
+   description built only from REAL fields (name, fabric, colour, SKU, price),
+   matching og:/twitter: tags, and a corrected Product schema.
+   No invented data — AggregateRating still appears only when real reviews exist,
+   and junk catalogue values ("New", "Premium fabric", "Multi") are filtered out.
+   ==================================================================================== */
+function seoSiteRoot(){
+  try{
+    const r = String((typeof CONFIG !== 'undefined' && CONFIG.siteUrl) || location.origin || 'https://www.sksaree.shop');
+    return r.replace(/\/+$/, '');
+  }catch(e){ return 'https://www.sksaree.shop'; }
+}
+/* the owner's own product name, title-cased — but a SKU-only name is expanded
+   by the existing smartTitle() so we never publish "SK75217" as a title */
+function seoName(p){
+  const raw = String((p && p.name) || '').replace(/\s+/g, ' ').trim();
+  const bare = raw.replace(/[\s_-]+/g, '');
+  const skuLike = !raw || raw.length < 5 || /^[a-z]{0,4}[0-9]{4,16}$/i.test(bare) ||
+                  /^[0-9a-f]{10,}$/i.test(bare) || /^\d+$/.test(bare);
+  if (skuLike){
+    try{ const st = String(smartTitle(p) || '').trim(); if (st) return st; }catch(e){}
+    return raw || 'Saree';
+  }
+  /* word-wise so a token like "3d embossed" becomes "3D Embossed" */
+  return raw.split(' ').map(w =>
+    /^\d/.test(w) ? w.replace(/^(\d+)([a-z])/, (m, d, c) => d + c.toUpperCase())
+                   : w.replace(/^([a-z])/, (m, c) => c.toUpperCase())
+  ).join(' ');
+}
+/* absolute canonical that KEEPS ?id= — one URL per product */
+function seoCanonical(p){
+  try{ return seoSiteRoot() + '/product.html?id=' + encodeURIComponent(p && p.id || ''); }
+  catch(e){ return 'product.html?id=' + encodeURIComponent((p && p.id) || ''); }
+}
+/* every gallery photo as an absolute https URL (blogger URLs pass through) */
+function seoImages(p){
+  try{
+    const root = seoSiteRoot();
+    const gal = (Array.isArray(p && p.images) && p.images.length) ? p.images : [p && p.img];
+    const list = [];
+    gal.forEach(u => {
+      let s = '';
+      try{ s = String(cleanImg(u || '')).trim(); }catch(e){ s = String(u || '').trim(); }
+      if (!s || /^data:image\//i.test(s)) return;
+      if (/^\/\//.test(s)) s = 'https:' + s;
+      else if (/^\//.test(s)) s = root + s;
+      else if (!/^https?:\/\//i.test(s)) s = root + '/' + s;
+      if (list.indexOf(s) === -1) list.push(s);
+    });
+    return list.slice(0, 6);
+  }catch(e){ return []; }
+}
+/* the catalogue holds placeholder junk in fabric/colour — never print it in a
+   title, description or schema ("New", "Premium fabric", "Multi", "Bestseller") */
+function seoField(v){
+  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 40) return '';
+  if (/^(new|bestseller|sale|multi|multicolour|multi-color|-|na|n\/a|none|null|premium fabric|premium|standard|good|best|fancy saree)$/i.test(s)) return '';
+  return s;
+}
+function seoDesc(p, name){
+  try{
+    const sku  = String(p.sku || p.id || '').trim();
+    const fab  = seoField(p.fabric);
+    const col  = seoField(p.color);
+    const cat  = seoField(p.category || p.cat);
+    const len  = seoField(p.length);
+    const price = displayPriceOf(p);
+    let s = 'Buy ' + name + (sku ? ' (' + sku + ')' : '') + ' online at SK Sarees, Salem — ₹' + price + '.';
+    if (fab) s += ' ' + fab + ' saree';
+    else s += ' Saree';
+    if (col) s += ' in ' + col + '.'; else s += '.';
+    if (cat && cat.toLowerCase() !== name.toLowerCase()) s += ' ' + cat + ' collection.';
+    if (len) s += ' Length ' + len + '.';
+    s += ' UPI payment, FREE courier across India, 7-day replacement.';
+    if (s.length > 158) s = 'Buy ' + name + (sku ? ' (' + sku + ')' : '') + ' — ₹' + price + '. UPI payment, FREE courier across India, 7-day replacement. SK Sarees, Salem.';
+    return s.slice(0, 160);
+  }catch(e){ return 'Buy premium sarees online from SK Sarees, Salem. UPI payment, FREE courier, 7-day replacement.'; }
+}
+function seoTitle(p, name){
+  const sku = String(p.sku || p.id || '').trim();
+  let t = name + (sku && sku.toUpperCase() !== name.toUpperCase() ? ' (' + sku + ')' : '');
+  let tail = ' | SK Sarees Salem';
+  if ((t + tail).length > 62) tail = ' | SK Sarees';
+  if ((t + tail).length > 62) t = t.slice(0, Math.max(10, 62 - tail.length)).replace(/\s+\S*$/, '') || t.slice(0, 62 - tail.length);
+  return (t + tail).trim();
+}
+function setMeta(sel, attr, val, fallbackTag){
+  try{
+    if (!val) return null;
+    let el = document.head.querySelector(sel);
+    if (!el){
+      el = document.createElement('meta');
+      const m = /(\w+)="([^"]+)"$/.exec(sel.replace(/]$/, ''));
+      if (m) el.setAttribute(m[1], m[2]); else if (fallbackTag) el.setAttribute(fallbackTag[0], fallbackTag[1]);
+      document.head.appendChild(el);
+    }
+    el.setAttribute(attr, val);
+    return el;
+  }catch(e){ return null; }
+}
+function pdpSeo(p){
+  /* an unknown / archived id must never be indexed */
+  if (!p || !p.id){
+    setMeta('meta[name="robots"]', 'content', 'noindex, nofollow', ['name', 'robots']);
+    try{ const c = document.head.querySelector('link[rel="canonical"]'); if (c) c.setAttribute('href', seoSiteRoot() + '/shop.html'); }catch(e){}
+    return;
+  }
+  const name  = seoName(p);
+  const title = seoTitle(p, name);
+  const desc  = seoDesc(p, name);
+  const url   = seoCanonical(p);
+  const imgs  = seoImages(p);
+  const price = displayPriceOf(p);
+  document.title = title;
+  setMeta('meta[name="description"]', 'content', desc, ['name', 'description']);
+  setMeta('meta[name="robots"]', 'content', 'index, follow', ['name', 'robots']);
+  const fab = seoField(p.fabric), col = seoField(p.color), cat = seoField(p.category || p.cat);
+  setMeta('meta[name="keywords"]', 'content',
+    [name, fab ? fab + ' saree' : '', col ? col + ' saree' : '', cat, 'buy saree online', 'SK Sarees Salem', 'UPI payment saree']
+      .filter(Boolean).join(', ').slice(0, 240), ['name', 'keywords']);
+  try{ const c = document.head.querySelector('link[rel="canonical"]'); if (c) c.setAttribute('href', url); }catch(e){}
+  /* share preview */
+  setMeta('meta[property="og:type"]', 'content', 'product', ['property', 'og:type']);
+  setMeta('meta[property="og:title"]', 'content', title, ['property', 'og:title']);
+  setMeta('meta[property="og:description"]', 'content', desc, ['property', 'og:description']);
+  setMeta('meta[property="og:url"]', 'content', url, ['property', 'og:url']);
+  setMeta('meta[property="og:site_name"]', 'content', 'SK Sarees', ['property', 'og:site_name']);
+  if (imgs[0]){
+    setMeta('meta[property="og:image"]', 'content', imgs[0], ['property', 'og:image']);
+    setMeta('meta[name="twitter:image"]', 'content', imgs[0], ['name', 'twitter:image']);
+  }
+  setMeta('meta[property="product:price:amount"]', 'content', String(price), ['property', 'product:price:amount']);
+  setMeta('meta[property="product:price:currency"]', 'content', 'INR', ['property', 'product:price:currency']);
+  setMeta('meta[property="product:availability"]', 'content',
+    (+p.stock > 0 ? 'in stock' : 'out of stock'), ['property', 'product:availability']);
+  setMeta('meta[name="twitter:card"]', 'content', 'summary_large_image', ['name', 'twitter:card']);
+  setMeta('meta[name="twitter:title"]', 'content', title, ['name', 'twitter:title']);
+  setMeta('meta[name="twitter:description"]', 'content', desc, ['name', 'twitter:description']);
+  /* WhatsApp / share buttons should carry the SEO description too */
+  try{ window.__pdpSeo = { title: title, desc: desc, url: url, img: imgs[0] || '' }; }catch(e){}
+}
+
 function renderProduct(){
   const app = document.getElementById('app'); if (!app) return;
   /* 🔐 defensive id: safeParams fixes broken links like
@@ -3424,6 +3573,8 @@ function renderProduct(){
         try{ PRODUCTS.unshift(prod); Sync.saveLocal(); }catch(e){ try{ PRODUCTS.unshift(prod); }catch(e2){} }
         renderProduct();
       } else {
+        /* 🔍 V65 — an unknown / removed id must never be indexed */
+        try{ pdpSeo(null); }catch(e){}
         app.innerHTML = '<div class="wrap page"><div class="empty"><div class="e-ic">🪡</div><b>' +
           loc('இந்த சேலை கிடைக்கவில்லை', 'ఈ చీర దొరకలేదు', 'ಈ ಸೀರೆ ಸಿಗಲಿಲ್ಲ', 'We couldn\'t find that saree', 'ഈ സാരി കണ്ടെത്തിയില്ല') + '</b>' +
           '<span class="muted small" style="max-width:44ch">' + esc(msg || 'This saree may have been sold or the link is old — browse the full collection below.') + '</span>' +
@@ -3568,9 +3719,9 @@ function renderProduct(){
     pl.textContent = JSON.stringify({ '@context':'https://schema.org', '@type':'Product',
       name: p.name, sku: p.sku || p.id,
       description: String(p.desc || p.name).slice(0, 240),
-      image: [siteRoot + '/' + String(p.img || '').replace(/^\//, '')],
+      image: seoImages(p),
       brand: { '@type':'Brand', name:'SK Sarees' },
-      offers: { '@type':'Offer', url: shareUrl(p), priceCurrency:'INR', price: p.price,
+      offers: { '@type':'Offer', url: seoCanonical(p), priceCurrency:'INR', price: displayPriceOf(p),
         availability: out ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock' },
       ...(revCount > 0 && realAvgRating(p) > 0 ? { aggregateRating: { '@type':'AggregateRating', ratingValue: realAvgRating(p), reviewCount: revCount } } : {})
     });
@@ -3650,8 +3801,8 @@ function renderProduct(){
         /* 💳 V25 payment options — only what checkout actually supports */
         '<details class="pd-acc pd-pay" open><summary>💳 ' + loc('பணம் செலுத்தும் வழிகள்', 'చెల్లింపు విధానాలు', 'ಪಾವತಿ ಆಯ್ಕೆಗಳು', 'PAYMENT OPTIONS', 'പേയ്മെന്റ് ഓപ്ഷനുകൾ') + '</summary>' +
           '<div class="pdl-rows"><span>💳 UPI</span><b>GPay • PhonePe • Paytm</b></div>' +
-          '<div class="pdl-rows"><span>⚖️ ' + loc('கொரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + '</span><b>₹' + (CONFIG.shipPerKg || 30) + '/kg • ' + loc('சேலை ≈ 800g', 'చీర ≈ 800g', 'ಸೀರೆ ≈ 800g', 'saree ≈ 800g', 'സാരി ≈ 800g') + '</b></div>' +
-          '<div class="pdl-rows"><span>💵 ' + loc('கேஷ் ஆன் டெலிவரி', 'క్యాష్ ఆన్ డెలివరీ', 'ಕ್ಯಾಶ್ ಆನ್ ಡೆಲಿವರಿ', 'Cash on Delivery', 'കാഷ് ഓൺ ഡെലിവറി') + '</span><b>' + loc('கூரியர் சார்ஜ் மட்டும் முன்பணம்', 'కొరియర్ ఛార్జ్ మాత్రమే అడ్వాన్స్', 'ಕೊರಿಯರ್ ಶುಲ್ಕ ಮಾತ್ರ ಅಡ್ವಾನ್ಸ್', 'courier charge only in advance', 'കൊറിയർ ചാർജ് മാത്രം അഡ്വാൻസ്') + '</b></div>' +
+          '<div class="pdl-rows"><span>🚚 ' + loc('கொரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + '</span><b>' + loc('எல்லா ஆர்டருக்கும் இலவசம்', 'ప్రతి ఆర్డర్‌కు ఉచితం', 'ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ ಉಚಿತ', 'FREE on every order', 'എല്ലാ ഓർഡറിനും സൗജന്യം') + '</b></div>' +
+          '<div class="pdl-rows"><span>✅ ' + loc('ஆர்டர் உறுதி', 'ఆర్డర్ నిర్ధారణ', 'ಆರ್ಡರ್ ದೃಢೀಕರಣ', 'Order confirmation', 'ഓർഡർ സ്ഥിരീകരണം') + '</span><b>' + loc('payment verify ஆனதும் WhatsApp-ல', 'payment verify అయ్యాక WhatsApp లో', 'payment verify ಆದಮೇಲೆ WhatsApp ನಲ್ಲಿ', 'on WhatsApp after we verify your payment', 'payment verify ആയാൽ WhatsApp-ൽ') + '</b></div>' +
         '</details>' +
         /* ❓ compact FAQ — real policies only */
         '<div class="pd-faq"><b>❓ ' + loc('சிறிய கேள்விகள்', 'త్వరిత ప్రశ్నలు', 'ತ್ವರಿತ ಪ್ರಶ್ನೆಗಳು', 'QUICK QUESTIONS', 'ചെറിയ ചോദ്യങ്ങൾ') + '</b>' +
@@ -3694,19 +3845,14 @@ function renderProduct(){
       '<a class="btn sb-wa-lbl" id="sbWa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + 'WHATSAPP</a>' +
       '<button type="button" class="btn btn-pd-buy" id="sbBuy" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
     '</div>';
-  document.title = p.name + ' — SK Sarees';
+  /* 🔍 V65 — unique title / description / canonical / OG per product.
+     (the old code gave all 388 products ONE canonical + ONE description,
+      so Google collapsed them into a single duplicate page) */
+  try{ pdpSeo(p); }catch(e){}
   try{ trackRecentView(p); }catch(e){}
   /* ⏱️ dwell-time signal: remember WHEN she opened this saree — flushed on
      leave/hidden so the taste engine knows which sarees she STUDIED */
   try{ window.__pdpStart = Date.now(); window.__pdpId = p.id; }catch(e){}
-  /* 📏 blouse size guide REMOVED (2026-09-06) + dynamic OG title */
-  try{
-    const t = null;
-    const ogt = document.querySelector('meta[property="og:title"]');
-    if (ogt) ogt.setAttribute('content', document.title);
-    const ogd = document.querySelector('meta[property="og:description"]');
-    if (ogd && p.desc) ogd.setAttribute('content', String(p.desc).slice(0, 150));
-  }catch(e){}
   /* AI-style similar-saree recommendations (30) + Explore More sections */
   try{ if (window.REC) REC.renderSimilar(p, document.getElementById('recSection')); }catch(e){}
   try{ const rh = document.querySelector('#recSection h2'); if (rh) rh.innerHTML = '✨ ' + loc('இதையும் விரும்பலாம்', 'ఇది కూడా నచ్చవచ్చు', 'ಇದನ್ನೂ ಇಷ್ಟಪಡಬಹುದು', 'You May Also Like', 'ഇതും ഇഷ്ടപ്പെടാം') + ' <small>' + loc('இன்னும் சில அழகான சேலைகள்', 'మరిన్ని అందమైన చీరలు', 'ಇನ್ನಷ್ಟು ಅಂದವಾದ ಸೀರೆಗಳು', 'More sarees you may love', 'കൂടുതൽ സാരികൾ') + '</small>'; }catch(e2){}
@@ -3814,6 +3960,9 @@ function renderProduct(){
     const stars = (document.getElementById('rvStars') || {}).value || '5';
     const text = (document.getElementById('rvText') || {}).value || '';
     if (!text.trim()){ toast('✍️ Please write your comment first'); return; }
+    /* 🩺 V65 — Firestore rejects a review under 4 characters, so this button
+       used to say "posted" while nothing was ever saved. */
+    if (text.trim().length < 4){ toast('✍️ கொஞ்சம் detail-ஆ எழுதுங்க (4 எழுத்துக்கு மேல)'); return; }
     const list = LS.get('sk_reviews_' + p.id, []);
     const rev = { name: name || 'Anonymous', rating: +stars, text, photo: (window.__revPhoto || ''), verified: !!(Store.profile && Store.profile.address && Store.profile.phone), date: Date.now() };
     list.push(rev); LS.set('sk_reviews_' + p.id, list);
@@ -4179,7 +4328,7 @@ function renderCartPage(){
       '<div class="row"><span>🚚 ' + loc('கொரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + ' (' + shipKg(cartWeightGrams()) + 'kg × ₹' + (CONFIG.shipPerKg || 30) + ')</span><b>' + (sh ? money(sh) : 'FREE 🎉') + '</b></div>' +
       '<div class="row total"><span>' + loc('மொத்தம் (ஆன்லைன்)', 'మొత్తం (ఆన్‌లైన్)', 'ಒಟ್ಟು (ಆನ್‌ಲೈನ್)', 'Total (Pay Online)', 'ആകെ (ഓൺലൈൻ)') + '</span><b>' + money(Math.max(0, t - disc - bundle - (co.data.usePoints ? (function(){ try{ return coTotals().pts; }catch(e){ return 0; } })() : 0)) + sh) + '</b></div>' +
 
-      '<div class="cod-note">🚚 ' + loc('COD — கூரியர் சார்ஜ்', 'COD — కొరియర్ ఛార్జ్', 'COD — ಕೊರಿಯರ್ ಶುಲ್ಕ', 'COD — courier charge', 'COD — കൊറിയർ ചാർജ്') + ' <b>' + money(t.shipping || 0) + '</b> ' + loc('மட்டும் இப்போது செலுத்தி புக் செய்யுங்கள்', 'మాత్రమే ఇప్పుడు చెల్లించి బుక్ చేయండి', 'ಮಾತ್ರ ಈಗ ಪಾವತಿಸಿ ಬುಕ್ ಮಾಡಿ', 'only, pay now & book', 'മാത്രം ഇപ്പോൾ അടച്ച് ബുക്ക് ചെയ്യൂ') + ' • ' + loc('சேலை தொகை முழுவதும் டெலிவரியில் பணம்', 'చీర మొత్తం మొత్తం డెలివరీలో నగదు', 'ಸೀರೆ ಮೊತ್ತ ಪೂರ್ಣ ಡೆಲಿವರಿಯಲ್ಲಿ ನಗದು', 'full saree amount cash at delivery', 'സാരി തുക മുഴുവൻ ഡെലിവറിയിൽ പണം') + '</div>' +
+      '<div class="cod-note">🚚 ' + loc('கூரியர் முழுசும் இலவசம்', 'కొరియర్ పూర్తిగా ఉచితం', 'ಕೊರಿಯರ್ ಸಂಪೂರ್ಣ ಉಚಿತ', 'Courier is completely FREE', 'കൊറിയർ പൂർണ്ണമായും സൗജന്യം') + ' <b>' + money(0) + '</b> • ' + loc('UPI-ல pay பண்ணுங்க → நாங்க verify பண்ணி → WhatsApp-ல order confirm', 'UPI లో pay చేయండి → మేము verify చేసి → WhatsApp లో order confirm', 'UPI ನಲ್ಲಿ pay ಮಾಡಿ → ನಾವು verify ಮಾಡಿ → WhatsApp ನಲ್ಲಿ order confirm', 'pay by UPI → we verify it → order confirmed on WhatsApp', 'UPI-ൽ pay ചെയ്യൂ → ഞങ്ങൾ verify ചെയ്ത് → WhatsApp-ൽ order confirm') + '</div>' +
 
       (n < (CONFIG.bundleCount || 2)
         ? '<div class="bundle-note">🎁 Buy ' + (CONFIG.bundleCount || 2) + ' sarees — get <b>₹' + (CONFIG.bundleOff || 0) + ' off</b> automatically!</div>'
@@ -4195,7 +4344,11 @@ function renderCartPage(){
 }
 
 /* ============================ CHECKOUT ============================ */
-let co = { step: 1, buyOnly: null, data: { name:'', phone:'', address:'', pincode:'', payment:'upi', coupon:'' } };
+/* 📍 V65 (audit P5) — city / district / state were specified but never collected:
+   the order document always stored city:'' and state:''. They are OPTIONAL so
+   checkout friction stays low, but the courier label + WhatsApp order now carry
+   a complete address. */
+let co = { step: 1, buyOnly: null, data: { name:'', phone:'', address:'', pincode:'', city:'', district:'', state:'', payment:'upi', coupon:'' } };
 /* ✅ V36 BUGFIX: module-level idempotency flag — `co` is rebuilt after every order,
    so a flag stored on `co` was lost and a double-tap created duplicate orders. */
 let __placingOrder = false;
@@ -4602,7 +4755,7 @@ function rvwAddrHTML(){
       '<div class="rvw-deliv"><span class="rvw-truck">🚚</span><b>' + loc('டெலிவரி', 'డెలివరీ', 'ಡೆಲಿವರಿ', 'Estimated Delivery by', 'ഡെലിവറി') + ' ' + esc(eta) + '</b></div>' +
       '<div class="rvw-addr">' +
         '<div class="rvw-addr-t"><b>' + esc(d.name) + '</b> <span>· ' + esc(d.phone) + '</span></div>' +
-        '<p>' + esc(d.address) + ', ' + esc(d.pincode) + '</p>' +
+        '<p>' + esc(d.address) + [d.city, d.district, d.state].filter(x => String(x || '').trim()).map(x => ', ' + esc(String(x).trim())).join('') + ' — ' + esc(d.pincode) + '</p>' +
         '<button type="button" class="rvw-change" id="editAddrBtn">' + loc('மாற்று', 'మార్చు', 'ಬದಲಿಸಿ', 'Change', 'മാറ്റൂ') + '</button>' +
       '</div></div>';
   }
@@ -4613,6 +4766,10 @@ function rvwAddrHTML(){
     '<label>' + loc('WhatsApp எண்', 'WhatsApp నంబర్', 'WhatsApp ಸಂಖ್ಯೆ', 'WhatsApp number', 'WhatsApp നമ്പർ') + ' *<input id="coPhone" value="' + esc(d.phone) + '" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></label>' +
     '<label>' + loc('முகவரி', 'చిరునామా', 'ವಿಳಾಸ', 'Address', 'വിലാസം') + ' *<input id="coAddr" value="' + esc(d.address) + '" placeholder="' + loc('வீட்டு எண், தெரு, ஊர்', 'ఇంటి నంబర్, వీధి, ఊరు', 'ಮನೆ ಸಂಖ್ಯೆ, ಬೀದಿ, ಊರು', 'House no, street, town', 'വീട്ട് നമ്പർ, തെരുവ്, ഊര്') + '"></label>' +
     '<label>PIN ' + loc('கோடு', 'కోడ్', 'ಕೋಡ್', 'Code', 'കോഡ്') + ' *<input id="coPin" value="' + esc(d.pincode) + '" inputmode="numeric" maxlength="6" placeholder="637502"></label>' +
+    '<label>' + loc('நகரம் / ஊர்', 'నగరం / ఊరు', 'ಪಟ್ಟಣ / ಊರು', 'City / Town', 'പട്ടണം / നാട്') + ' <small style="font-weight:600;opacity:.6">(' + loc('விருப்பம்', 'ఐచ్ఛికం', 'ಐಚ್ಛಿಕ', 'optional', 'ഐച്ഛികം') + ')</small><input id="coCity" value="' + esc(d.city || '') + '" maxlength="40" placeholder="' + esc(loc('எ.கா. சேலம்', 'ఉదా. సేలం', 'ಉದಾ. ಸೇಲಂ', 'e.g. Salem', 'ഉദാ. സേലം')) + '"></label>' +
+    '<label>' + loc('மாவட்டம்', 'జిల్లా', 'ಜಿಲ್ಲೆ', 'District', 'ജില്ല') + ' <small style="font-weight:600;opacity:.6">(' + loc('விருப்பம்', 'ఐచ్ఛికం', 'ಐಚ್ಛಿಕ', 'optional', 'ഐച്ഛികം') + ')</small><input id="coDistrict" value="' + esc(d.district || '') + '" maxlength="40" placeholder="' + esc(loc('எ.கா. சேலம்', 'ఉదా. సేలం', 'ಉದಾ. ಸೇಲಂ', 'e.g. Salem', 'ഉദാ. സേലം')) + '"></label>' +
+    '<label>' + loc('மாநிலம்', 'రాష్ట్రం', 'ರಾಜ್ಯ', 'State', 'സംസ്ഥാനം') + ' <small style="font-weight:600;opacity:.6">(' + loc('விருப்பம்', 'ఐచ్ఛికం', 'ಐಚ್ಛಿಕ', 'optional', 'ഐച്ഛികം') + ')</small><input id="coState" value="' + esc(d.state || '') + '" maxlength="40" list="skStateList" placeholder="Tamil Nadu"></label>' +
+    '<datalist id="skStateList">' + ['Tamil Nadu','Karnataka','Andhra Pradesh','Telangana','Kerala','Puducherry','Maharashtra','Delhi','Gujarat','Other'].map(s => '<option value="' + s + '"></option>').join('') + '</datalist>' +
     '</div>';
 }
 
@@ -4864,7 +5021,7 @@ function createPendingPaymentOrder(){
       return;
     }
     const d = co.data, t = coTotals(), res = currentReseller();
-    const order = { id:co.pendingId, date:new Date().toISOString(), items:coItems().map(safeItem), customer:{name:d.name.trim(),phone:d.phone.trim(),address:d.address.trim(),pincode:d.pincode.trim()}, payment:'upi', totals:t, reseller:res ? {code:res.code,name:res.name,phone:res.phone}:null, margin:0, status:'pending', paidConfirmed:false, paymentStarted:true, bookingPaid:0, device:deviceId() };
+    const order = { id:co.pendingId, date:new Date().toISOString(), items:coItems().map(safeItem), customer:{name:d.name.trim(),phone:d.phone.trim(),address:d.address.trim(),pincode:d.pincode.trim(),city:(d.city||'').trim(),district:(d.district||'').trim(),state:(d.state||'').trim()}, payment:'upi', totals:t, reseller:res ? {code:res.code,name:res.name,phone:res.phone}:null, margin:0, status:'pending', paidConfirmed:false, paymentStarted:true, bookingPaid:0, device:deviceId() };
     Store.orders.unshift(order); Store.saveOrders();
     if (FS.enabled()) FS.saveOrder(order).catch(()=>{});
   }catch(e){}
@@ -4872,7 +5029,12 @@ function createPendingPaymentOrder(){
 function confirmPendingPayment(){
   const order = Store.orders.find(o => o.id === co.pendingId);
   if (!order){ doPlaceOrder('upi'); return; }
-  order.paidConfirmed = true; order.paymentStarted = true; order.status = 'pending'; order.paymentMarkedAt = new Date().toISOString();
+  /* 💳 V65 — the customer only CLAIMS the payment here. `paidConfirmed` stays
+     false until the owner verifies the UPI credit in the admin panel. */
+  order.paidClaimed = true; order.paidConfirmed = false;
+  order.paymentStarted = true; order.status = 'pending';
+  order.paymentClaimedAt = new Date().toISOString();
+  order.paymentMarkedAt = order.paymentClaimedAt;
   /* ✅ V37 HONEST TRACKING: the customer SAYS they paid — the store has not
      verified it yet, so this is AddPaymentInfo, not Purchase. */
   if (!order.__payInfoTracked){ order.__payInfoTracked = true; fbqSafe('AddPaymentInfo', { value: (order.totals || {}).grand || 0, currency: 'INR', content_ids: (order.items || []).map(i => String(i.id)) }); try{ gtag && gtag('event', 'upi_payment_marked', { value: (order.totals || {}).grand || 0, currency: 'INR' }); }catch(e4){} }
@@ -4882,7 +5044,7 @@ function confirmPendingPayment(){
   renderOrderComplete(order, false);
 }
 function pendingPaymentHTML(o){
-  if (o.payment !== 'upi' || o.paidConfirmed) return '';
+  if (o.payment !== 'upi' || payIsClaimedByCustomer(o)) return '';
   const amount = ((o.totals||{}).grand||0), note = 'Order ' + o.id + ' SK Sarees';
   return '<div class="pm-pay-block">' +
     '<div class="pm-pay-head"><b>📲 ' + loc('UPI பணம் முடிக்கவும்', 'UPI చెల్లింపు పూర్తి చేయండి', 'UPI ಪಾವತಿ ಪೂರ್ಣಗೊಳಿಸಿ', 'Complete UPI Payment', 'UPI പേയ്മെന്റ് പൂർത്തിയാക്കൂ') + '</b>' +
@@ -4940,16 +5102,19 @@ function doPlaceOrder(payment){
     const order = {
       id: co.pendingId || genOrderId(), date: new Date().toISOString(),
       items: coItems().map(safeItem),
-      customer: { name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), pincode: d.pincode.trim(), city: '', state: '' },
+      customer: { name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), pincode: d.pincode.trim(), city: (d.city || '').trim(), district: (d.district || '').trim(), state: (d.state || '').trim() },
       payment,
       totals: t,
       reseller: myReseller ? { code: myReseller.code, name: myReseller.name, phone: myReseller.phone } : null,
       margin: 0,
-      /* UPI: customer tapped "I've Paid" → paidConfirmed=true, awaiting admin
-         confirmation; COD: courier charge paid now */
-      status: 'pending',   /* 🔔 V55: UPI and COD both wait for the shop's confirmation */
+      /* 💳 V65: UPI → the customer tapped "I've Paid", so this is a CLAIM
+         (paidClaimed). paidConfirmed stays FALSE until the owner verifies the
+         money in the admin panel. COD: legacy orders only. */
+      status: 'pending',   /* 🔔 V55: every order waits for the shop's confirmation */
       attr: getAttribution(),                    /* ✅ V37: which ad brought her */
-      paidConfirmed: payment === 'upi',          /* ✅ customer says they paid */
+      paidConfirmed: false,                      /* 🔒 only the owner can set this */
+      paidClaimed: payment === 'upi',            /* ✅ customer says they paid */
+      paidClaimedAt: payment === 'upi' ? new Date().toISOString() : null,
       bookingPaid: payment === 'cod' ? (t.shipping || 0) : (payment === 'upi' ? t.grand : 0),
       device: deviceId(),
     };
@@ -4967,7 +5132,7 @@ function doPlaceOrder(payment){
     consumeStock(order.items);                 /* 1 psc model: stock goes down for next customer */
     if (!co.buyOnly){ Store.cart = []; Store.saveCart(); syncCartReservation(); }
     co.buyOnly = null;   /* buy-now order done → back to normal cart mode */
-    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', state: order.customer.state || '', payment:'upi' } };
+    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi' } };
     saveCoDraft();
     if (couponUsed) useCoupon(couponUsed);     /* count coupon usage (before co reset) */
     try{ earnPoints(order); }catch(e){}   /* ⭐ loyalty points */
@@ -4995,7 +5160,7 @@ function doWaOrder(){
     const order = {
       id: co.pendingId || genOrderId(), date: new Date().toISOString(),
       items: coItems().map(safeItem),
-      customer: { name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), pincode: d.pincode.trim(), city: '', state: '' },
+      customer: { name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), pincode: d.pincode.trim(), city: (d.city || '').trim(), district: (d.district || '').trim(), state: (d.state || '').trim() },
       payment: 'cod', totals: t, status: 'pending',   /* 🔔 V55: shop must confirm COD */
       attr: getAttribution(),                     /* ✅ V37: which ad brought her */
       bookingPaid: t.shipping || 0,               /* 🚚 V48 courier charge paid now */
@@ -5017,7 +5182,7 @@ function doWaOrder(){
     consumeStock(order.items);
     if (!co.buyOnly){ Store.cart = []; Store.saveCart(); syncCartReservation(); }
     co.buyOnly = null;   /* buy-now order done → back to normal cart mode */
-    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', state: order.customer.state || '', payment:'upi' } };
+    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi' } };
     saveCoDraft();
     /* ✅ V37 HONEST TRACKING: a WhatsApp order is a LEAD, not a purchase —
        staff still has to confirm it. Firing Purchase here made Meta optimise
@@ -5209,10 +5374,23 @@ function msODateLong(iso){
     return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   }catch(e){ return ''; }
 }
+/* 💳 V65 (audit P0) — ONE meaning per payment field:
+     paidClaimed   = the CUSTOMER tapped "I have paid" — a CLAIM, not verified
+     paidConfirmed = the OWNER saw the UPI credit and verified it in the admin
+   Before this fix the customer's own tap wrote paidConfirmed = true, so the
+   admin panel showed "✅ Marked Paid" and HID the ✅ Payment Received /
+   ❌ Not Received buttons for money nobody had actually checked. That broke the
+   owner's rule "never mark an order paid without verification". The customer's
+   own screens keep working through this helper. */
+function payIsClaimedByCustomer(o){
+  try{
+    return !!(o && (o.paidConfirmed === true || o.paidClaimed === true || o.paymentClaimed === true));
+  }catch(e){ return false; }
+}
 /* status → the words the customer sees */
 function msOStatus(o){
   const st = String((o && o.status) || 'pending');
-  const paid = !!(o && o.paidConfirmed);
+  const paid = payIsClaimedByCustomer(o);
   const isCod = (o && o.payment) === 'cod';
   if (st === 'cancelled') return { key: 'cancelled', title: loc('ஆர்டர் ரத்து', 'ఆర్డర్ రద్దు', 'ಆರ್ಡರ್ ರದ್ದು', 'Order Cancelled', 'ഓർഡർ റദ്ദാക്കി'), sub: loc('டெலிவரி நடக்கல', 'డెలివరీ జరగలేదు', 'ಡೆಲಿವರಿ ನಡೆಯಲಿಲ್ಲ', 'Delivery was unsuccessful', 'ഡെലിവറി നടന്നില്ല'), tone: 'bad' };
   if (st === 'delivered') return { key: 'delivered', title: loc('டெலிவரி ஆனது', 'డెలివరీ అయింది', 'ಡೆಲಿವರಿ ಆಯಿತು', 'Delivered', 'ഡെലിവറി കഴിഞ്ഞു'), sub: '', tone: 'good' };
@@ -5246,6 +5424,9 @@ function msOrderRow(o){
     '<div class="msord-b">' +
       '<b class="msord-st ' + s.tone + '">' + esc(s.title) + '</b>' +
       (sub ? '<span class="msord-sub">' + esc(sub) + '</span>' : '') +
+      /* 🧾 V65 — the Order ID was only visible inside the detail view, so a
+         customer could not copy it for WhatsApp support or the Track-by-ID box. */
+      '<span class="msord-sub" style="font-weight:800;letter-spacing:.2px">#' + esc(o.id) + '</span>' +
       '<span class="msord-meta">' + loc('சைஸ்', 'సైజ్', 'ಸೈಜ್', 'Size', 'സൈസ്') + ': ' + loc('ஃப்ரீ', 'ఫ్రీ', 'ಫ್ರೀ', 'Free', 'ഫ്രീ') + ' · ' + loc('எண்', 'క్యూ', 'ಕ್ವಾ', 'Qty', 'എണ്ണം') + ': ' + msOQty(o) + '</span>' +
       (s.key === 'delivered' ? '<button type="button" class="msord-fb" data-feedback="' + esc(o.id) + '">' + loc('கருத்து சொல்லுங்க', 'ఫీడ్‌బ్యాక్ ఇవ్వండి', 'ಫೀಡ್‌ಬ್ಯಾಕ್ ನೀಡಿ', 'ADD FEEDBACK', 'ഫീഡ്ബാക്ക് നൽകൂ') + '</button>' : '') +
     '</div>' +
@@ -5283,7 +5464,7 @@ function msOrderDetail(o){
   const it = (o.items || [])[0] || {};
   const p = byId(it.id) || {};
   const c = o.customer || {};
-  const payWaiting = o.payment === 'upi' && !o.paidConfirmed;
+  const payWaiting = o.payment === 'upi' && !payIsClaimedByCustomer(o);
   const dBy = msODateLong(o.deliverBy || o.dispatchedAt || o.date);
   return '<div class="msdet">' +
     '<div class="msdet-top"><button type="button" class="msdet-back" data-close-detail aria-label="Back">‹</button>' +
@@ -5497,10 +5678,10 @@ function orderCard(o){
   /* 💳 UPI payment waiting? (customer tapped Continue to Payment but hasn't
      marked "I've Paid") → the QR + Pay block shows INSIDE this card, so she
      can finish paying right from the Orders tab. */
-  const payWaiting = (o.payment === 'upi' && !o.paidConfirmed);
+  const payWaiting = (o.payment === 'upi' && !payIsClaimedByCustomer(o));
   const pill = payWaiting
     ? '<span class="status-pill status-paywait">💳 Payment Waiting</span>'
-    : (o.payment === 'upi' && o.paidConfirmed && st === 'pending'
+    : (o.payment === 'upi' && payIsClaimedByCustomer(o) && st === 'pending'
         ? '<span class="status-pill status-pending">⏳ Waiting Confirmation</span>'
         : '<span class="status-pill status-' + st + '">' + esc(st.replace('_', ' ')) + '</span>');
   const t = o.totals || {};
@@ -6067,8 +6248,10 @@ document.addEventListener('click', function(e){
     e.preventDefault();
     const o = Store.orders.find(x => x.id === pending.dataset.confirmPending);
     if (!o) return;
-    o.paidConfirmed = true;
-    o.paymentMarkedAt = new Date().toISOString();
+    /* 💳 V65 — a claim, not a verification (the owner confirms in the panel) */
+    o.paidClaimed = true; o.paidConfirmed = false;
+    o.paymentClaimedAt = new Date().toISOString();
+    o.paymentMarkedAt = o.paymentClaimedAt;
     Store.saveOrders();
     if (FS.enabled()) FS.saveOrder(o).catch(() => {});
     /* 💳 refresh the list (payment block disappears) + any open detail */
@@ -6188,6 +6371,7 @@ document.addEventListener('click', function(e){
       const nm = (document.getElementById('rcName') || {}).value || 'Anonymous';
       const tx = (document.getElementById('rcText') || {}).value || '';
       if (!tx.trim()){ toast('✍️ ' + loc('முதல் கருத்தை எழுதுங்கள்', 'మొదట కామెంట్ రాయండి', 'ಮೊದಲು ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ', 'write your comment first')); return; }
+      if (tx.trim().length < 4){ toast('✍️ ' + loc('கொஞ்சம் detail-ஆ எழுதுங்க', 'కొంచెం వివరంగా రాయండి', 'ಸ್ವಲ್ಪ ವಿವರವಾಗಿ ಬರೆಯಿರಿ', 'please write at least 4 characters')); return; }
       const list = LS.get('sk_reviews_' + pid, []);
       const rev = { name: nm, rating: 5, text: tx.trim(), photo: '', verified: !!(Store.profile && Store.profile.address && Store.profile.phone), date: Date.now() };
       list.push(rev); LS.set('sk_reviews_' + pid, list);
@@ -6275,8 +6459,8 @@ document.addEventListener('click', function(e){
     const r = document.getElementById('pinResult');
     const delBy = eUpi.to ? eUpi.to.toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'short' }) : '';
     if (r) r.innerHTML = '📍 <b>' + esc(zone.name) + '</b><br>' +
-      '📦 <b>Delivery by ' + esc(delBy) + '</b> (UPI) • ' + esc(eCod.to ? eCod.to.toLocaleDateString('en-IN', { day:'numeric', month:'short' }) : '') + ' (COD)<br>' +
-      '🚚 Courier: <b>₹' + shipForWeight(800, pin) + '</b> ' + loc('முதல் சேலைக்கு (zone × சேலை எண்ணிக்கை)', 'మొదటి చీరకు (జోన్ × చీరల సంఖ్య)', 'ಮೊದಲ ಸೀರೆಗೆ (ವಲಯ × ಸೀರೆ ಸಂಖ್ಯೆ)', 'for the first saree (zone × qty)', 'ആദ്യ സാരിക്ക് (സോൺ × എണ്ണം)') + ' • 💵 COD: <b>' + loc('கூரியர் சார்ஜ் மட்டும்', 'కొరియర్ ఛార్జ్ మాత్రమే', 'ಕೊರಿಯರ್ ಶುಲ್ಕ ಮಾತ್ರ', 'courier charge only', 'കൊറിയർ ചാർജ് മാത്രം') + '</b><br>' +
+      '📦 <b>' + loc('டெலிவரி', 'డెలివరీ', 'ಡೆಲಿವರಿ', 'Delivery by', 'ഡെലിവറി') + ' ' + esc(delBy) + '</b> • ' + esc(deliveryEstimate(pin, 'upi').text || '') + '<br>' +
+      '🚚 ' + loc('கூரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + ': <b>' + loc('இலவசம்', 'ఉచితం', 'ಉಚಿತ', 'FREE', 'സൗജന്യം') + ' (₹0)</b> • ' + loc('எல்லா ஆர்டருக்கும்', 'ప్రతి ఆర్డర్‌కు', 'ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ', 'on every order', 'എല്ലാ ഓർഡറിനും') + '<br>' +
       '✅ Fulfilled by <b>SK SAREES COLLECTION</b>';
     return;
   }
@@ -6358,6 +6542,9 @@ document.addEventListener('input', function(e){
   else if (e.target.id === 'coPhone') co.data.phone = e.target.value;
   else if (e.target.id === 'coAddr') co.data.address = e.target.value;
   else if (e.target.id === 'coPin') co.data.pincode = e.target.value;
+  else if (e.target.id === 'coCity') co.data.city = e.target.value;          /* 📍 V65 */
+  else if (e.target.id === 'coDistrict') co.data.district = e.target.value;  /* 📍 V65 */
+  else if (e.target.id === 'coState') co.data.state = e.target.value;        /* 📍 V65 */
   else if (e.target.id === 'coCoupon') co.data.coupon = e.target.value.toUpperCase().trim();
   else return;
   saveCoDraft();   /* remember address/name/phone/coupon as the user types */
@@ -6792,7 +6979,7 @@ function payRememberLocal(o){
     const ex = Store.orders.find(x => x && x.id === o.id);
     const copy = {
       id: o.id, date: o.date || new Date().toISOString(), items: (o.items || []).map(i => ({ id: i.id, name: i.name, price: +i.price || 0, qty: +i.qty || 1, colour: i.colour || '' })),
-      customer: { name: (o.customer || {}).name || '', phone: (o.customer || {}).phone || '', address: (o.customer || {}).address || '', pincode: (o.customer || {}).pincode || '' },
+      customer: { name: (o.customer || {}).name || '', phone: (o.customer || {}).phone || '', address: (o.customer || {}).address || '', pincode: (o.customer || {}).pincode || '', city: (o.customer || {}).city || '', district: (o.customer || {}).district || '', state: (o.customer || {}).state || '' },
       payment: o.payment || 'upi', totals: o.totals || {}, status: o.status || 'pending',
       paidConfirmed: !!o.paidConfirmed, paidClaimed: !!(o.paidClaimed || __payDone),
       source: o.source || 'manual', device: deviceId()
@@ -7175,8 +7362,10 @@ function homeCatStripHTML(liveCats){
       .filter(x => x && x.c && x.n > 0)
       .slice(0, 10);
     if (!list.length) return '';
+    /* 🩹 V65 — the "All" tile has an empty slug, which produced the dead link
+       shop.html?cat= (an empty filter). Empty slug → the plain shop page. */
     const tile = x =>
-      '<a class="hc-cat" href="shop.html?cat=' + encodeURIComponent(x.c.slug) + '">' +
+      '<a class="hc-cat" href="' + (x.c.slug ? 'shop.html?cat=' + encodeURIComponent(x.c.slug) : 'shop.html') + '">' +
         '<span class="hc-cat-ic">' + (x.c.emoji || '🪡') + '</span>' +
         '<b>' + esc(catName(x.c)) + '</b>' +
         '<small>' + x.n + '</small>' +
