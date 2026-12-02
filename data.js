@@ -571,6 +571,16 @@ function normalizeProduct(raw){
     desc: String(raw.desc || 'Beautiful handpicked saree from our collection.').trim(),
     video: VIDEO_IDS(raw)[0] || '',        /* ✅ V39: first video (compat) */
     videos: VIDEO_IDS(raw),                /* ✅ V39: every valid video id */
+    /* 🕒 V66 — `updatedAt` was silently dropped here, so the product page had
+       no way to notice that the Firestore copy was newer and never refreshed
+       the live stock / price it had already painted. Kept as a plain ISO string
+       (Firestore hands back a Timestamp object, which must not reach
+       localStorage). */
+    updatedAt: (function(){
+      const u = raw.updatedAt || raw.updated_at || '';
+      try{ if (u && typeof u.toDate === 'function') return u.toDate().toISOString(); }catch(e){}
+      return (typeof u === 'string' || typeof u === 'number') ? u : '';
+    })(),
     _mkUp: 1,                              /* 🏷️ V51: price markup already applied — never again */
   };
 }
@@ -1134,7 +1144,12 @@ function consumeStock(items){
   });
   try{ LS.set('sk_products', PRODUCTS); }catch(e){}
   try{ if (window.REC) REC.invalidate(); }catch(e){}
-  if (FS.enabled()){ try{ Sync.pushProducts(); }catch(e){} }
+  /* 🔧 V66 — push ONLY the products this order touched. Before this the call
+     went through the 100-product cap, so stock for most of the catalogue was
+     never written to Firestore and the next customer still saw it in stock. */
+  if (FS.enabled()){
+    try{ Sync.pushProducts((items || []).map(i => i && i.id).filter(Boolean)); }catch(e){}
+  }
 }
 function addToCart(id, qty = 1, colour){
   const p = byId(id); if (!p) return;
@@ -2718,14 +2733,18 @@ const FS = {
       return true;
     }catch(e){ return false; }
   },
-  listenOrders(cb){
+  /* 📡 V66 — `onErr` is optional (every existing call site still works).
+     The snapshot error used to be thrown away, so the admin's Orders tab could
+     silently show only this device's orders with no explanation at all. */
+  listenOrders(cb, onErr){
     let un = () => {};
     this._getDb().then(db => {
-      if (!db) return;
+      if (!db){ try{ if (onErr) onErr(new Error('no-db')); }catch(e){} return; }
       un = db.collection('orders').orderBy('date', 'desc').onSnapshot(snap => {
         const l = []; snap.forEach(x => l.push(x.data())); cb(l);
-      }, () => {});
-    });
+        try{ if (onErr) onErr(null); }catch(e){}
+      }, err => { try{ if (onErr) onErr(err || new Error('snapshot')); }catch(e){} });
+    }).catch(err => { try{ if (onErr) onErr(err || new Error('db')); }catch(e){} });
     return () => un();
   },
   /* one-time fetch (works even while connecting) */
@@ -2795,6 +2814,38 @@ const FS = {
       }catch(e){}
     }
     return null;
+  },
+  /* ---------- 👀 V66 PRODUCT VIEW COUNTER ----------
+     Firestore `products` is admin-write-only, so a visitor cannot increment a
+     counter on the product document. `product_views/{productId}` is a separate
+     public-read collection whose rules allow ONE thing only: `views` going up
+     by exactly 1. Nothing else can be written, so it cannot be abused to edit
+     the catalogue. Counter writes are fire-and-forget and never block the page;
+     if the rules have not been published yet the read simply returns 0 and the
+     product page hides the line rather than showing a fake number. */
+  async productViews(id){
+    const db = await this._getDb(); if (!db) return 0;
+    try{
+      const snap = await db.collection('product_views').doc(String(id)).get();
+      if (!snap.exists) return 0;
+      const d = snap.data() || {};
+      const v = Math.round(+d.views || 0);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }catch(e){ return 0; }
+  },
+  async bumpProductView(id){
+    const db = await this._getDb(); if (!db) return false;
+    const ref = db.collection('product_views').doc(String(id));
+    const inc = window.firebase.firestore.FieldValue.increment(1);
+    try{
+      /* update first (the common case); create only when the doc is new */
+      await ref.update({ views: inc, updatedAt: Date.now() });
+      return true;
+    }catch(e){}
+    try{
+      await ref.set({ productId: String(id), views: 1, updatedAt: Date.now() });
+      return true;
+    }catch(e2){ return false; }
   },
   /* ---------- REVIEWS ---------- */
   /* 🩺 V65 (audit P0-7) — reviews never reached the database at all:
@@ -2940,12 +2991,28 @@ const Sync = {
     });
   },
   /* ---- push the product catalog to Firestore (admin edits only — rare) ---- */
-  pushProducts(){
+  /* 🔧 V66 BUGFIX — this used to push `PRODUCTS.slice(0, 100)` and nothing
+     else. Two real consequences:
+       (a) a stock decrement on any product sitting AFTER position 100 never
+           reached Firestore, so the next customer still saw the last saree as
+           available (the owner's "1 stock → out of stock" complaint), and
+       (b) every single stock change re-wrote 100 documents for no reason.
+     Now: `Sync.pushProducts(['SK123'])` writes ONLY those products (1 write
+     each). Called with no argument it still pushes the whole catalogue, which
+     is what the admin's bulk editors rely on. */
+  pushProducts(only){
     if (!FS.enabled()) return;
+    const ids = Array.isArray(only)
+      ? only.map(x => String((x && x.id) || x || '')).filter(Boolean).slice(0, 60)
+      : null;
+    const list = ids
+      ? (PRODUCTS || []).filter(p => p && ids.indexOf(String(p.id)) >= 0)
+      : (PRODUCTS || []).slice(0, 1000);
+    if (!list.length) return;
     try{
       FS._getDb().then(db => {
         if (!db) return;
-        (PRODUCTS || []).slice(0, 100).forEach(p => {
+        list.forEach(p => {
           /* 💯 V62 — store the REAL price (never the marked-up display price) */
           db.collection('products').doc(String(p.id)).set(Object.assign({}, toStoredProduct(p), { updatedAt: window.firebase.firestore.FieldValue.serverTimestamp() }), { merge: true }).catch(() => {});
         });

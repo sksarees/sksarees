@@ -3637,7 +3637,36 @@ function renderProduct(){
   window.__pdTry = 0;
   /* Product detail only: one Firestore read gives an admin-edited saree its
      latest values. Home/shop browsing still uses catalog.json only. */
-  try{ if (p && FS.enabled() && window.__pdLiveChecked !== id){ window.__pdLiveChecked = id; FS.getProduct(id).then(doc => { if (!doc) return; const live=normalizeProduct(doc); const i=PRODUCTS.findIndex(x=>x.id===live.id); if(i>=0) PRODUCTS[i]=live; else PRODUCTS.unshift(live); if(String(live.updatedAt||'') !== String(p.updatedAt||'')) renderProduct(); }).catch(()=>{}); } }catch(e){}
+  /* 🔄 V66 — ONE Firestore read for THIS product only (never the whole
+     collection), so a shared product link opens with the shop's real current
+     stock / price / photos even on a phone that has never visited before.
+     🐛 BUG FIXED: the refresh used to be gated on `updatedAt`, a field that
+     normalizeProduct() threw away — so the test was always '' vs '' and the page
+     kept showing the stale cached copy. That is exactly why a sold-out (stock 1)
+     saree still looked available to the next customer. It now compares the
+     fields a buyer actually sees and saves the fresh copy to the device cache. */
+  try{
+    if (p && FS.enabled() && window.__pdLiveChecked !== id){
+      window.__pdLiveChecked = id;
+      FS.getProduct(id).then(doc => {
+        if (!doc) return;
+        let live = null;
+        try{ live = normalizeProduct(doc); }catch(err){ return; }
+        if (!live || !live.id) return;
+        const i = PRODUCTS.findIndex(x => x.id === live.id);
+        const old = i >= 0 ? PRODUCTS[i] : p;
+        if (i >= 0) PRODUCTS[i] = live; else PRODUCTS.unshift(live);
+        try{ LS.set('sk_products', PRODUCTS); }catch(e2){}
+        const changed = String(live.updatedAt || '') !== String(old.updatedAt || '')
+          || (+live.stock || 0) !== (+old.stock || 0)
+          || (+live.price || 0) !== (+old.price || 0)
+          || !!live.hidden !== !!old.hidden
+          || JSON.stringify(live.colourStock || null) !== JSON.stringify(old.colourStock || null);
+        /* __pdLiveChecked is already set, so this re-render cannot loop */
+        if (changed) renderProduct();
+      }).catch(() => {});
+    }
+  }catch(e){}
   /* 🚫 hidden product → customers go straight home (admin can still open it) */
   if (p.hidden && !isAdminDevice()){
     try{ location.replace('index.html'); }catch(e){}
@@ -3762,6 +3791,9 @@ function renderProduct(){
           : low
             ? '<div class="lowchip" style="margin:6px 0">🔥 <b>' + loc('இன்னும்', 'ఇంకా', 'ಇನ್ನೂ', 'Only', 'ഇനിയും') + ' ' + p.stock + ' ' + loc('மட்டுமே', 'మాత్రమే', 'ಮಾತ್ರ', 'left', 'മാത്രം') + '</b> — ' + loc('விரைவில் ஆர்டர் செய்யுங்கள்!', 'త్వరగా ఆర్డర్ చేయండి!', 'ಬೇಗ ಆರ್ಡರ್ ಮಾಡಿ!', 'order soon, stock is limited!', 'വേഗം ഓർഡർ ചെയ്യൂ!') + '</div>'
             : '<div class="instock" style="margin:6px 0">✅ <b>' + loc('கையிருப்பில் உள்ளது', 'స్టాక్‌లో ఉంది', 'ಸ್ಟಾಕ್ ಇದೆ', 'In stock', 'സ്റ്റോക്കിലുണ്ട്') + '</b> — ' + loc('இன்றே ஆர்டர் செய்யுங்கள், 24 மணி நேரத்தில் அனுப்பப்படும்', 'ఈరోజే ఆర్డర్ చేయండి, 24 గంటల్లో డిస్పాచ్', 'ಇಂದೇ ಆರ್ಡರ್ ಮಾಡಿ, 24 ಗಂಟೆಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'order today, dispatched within 24 hrs', 'ഇന്നുതന്നെ ഓർഡർ ചെയ്യൂ, 24 മണിക്കൂറിനുള്ളിൽ അയയ്ക്കും') + '</div>') +
+        /* 👀 V66 — real view counter, filled from Firestore after render.
+           Stays EMPTY until a genuine number exists (never a made-up count). */
+        '<div class="pd-views" id="pdViews" aria-live="polite"></div>' +
         '<div class="qty-row"><b>' + L_QTY() + '</b>' + '<div class="qty"><button type="button" data-qm>−</button><span id="qtyVal">1</span><button type="button" data-qp>+</button></div><b id="qtyTotal" style="color:#B8860B;font-size:1.1rem;margin-left:auto">' + money(p.price) + '</b></div>' +
         /* 🔴 BUY NOW + sub-line + 📱 REAL VIDEO CTA + WhatsApp order */
         '<div class="pd-btns">' +
@@ -3973,6 +4005,7 @@ function renderProduct(){
   }));
   /* 📡 reviews + photos from ALL customers (Firestore — one read) */
   try{ loadRemoteReviews(p); }catch(e){}
+  try{ initProductViews(p); }catch(e){}   /* 👀 V66 real view counter */
   try{ buildWearingGallery(p); }catch(e){}
 
 }
@@ -4082,6 +4115,52 @@ function revCardHTML(r){
 /* \U0001F4E1 Firestore reviews (+photos) — they show for EVERYONE on ANY device
    (that was the missing piece: photos only lived on the poster's phone).
    One small query per product page view. */
+/* ============================ 👀 V66 PRODUCT VIEW COUNTER ============================
+   Counts how many people actually opened this saree's page and shows the number
+   under the price.
+
+   Honest by construction:
+     · one view = one device, counted at most once per calendar day, so a
+       refresh or a back-button does not inflate the number;
+     · the counter lives in Firestore `product_views/{productId}`, whose rules
+       accept exactly one change from an anonymous visitor: views + 1;
+     · if there is no data yet, the network is down, or the rules have not been
+       published, the line stays empty — it never invents a number. */
+function initProductViews(p){
+  const id = String((p && p.id) || '');
+  if (!id || !document.getElementById('pdViews')) return;
+  if (typeof FS === 'undefined' || !FS.enabled || !FS.enabled()) return;
+  let done = false;
+  const paint = n => {
+    if (done) return; done = true;
+    const box = document.getElementById('pdViews'); if (!box) return;
+    const v = Math.max(0, Math.round(+n || 0));
+    box.classList.toggle('on', v > 0);
+    box.innerHTML = v > 0
+      ? '<span class="pdv-ic" aria-hidden="true">👀</span><b>' + v + '</b> ' +
+        loc('முறை பார்க்கப்பட்டது',
+            'సార్లు చూశారు',
+            'ಬಾರಿ ವೀಕ್ಷಿಸಲಾಗಿದೆ',
+            'views',
+            'തവണ കണ്ടു')
+      : '';
+  };
+  /* count this visit at most once per device per day */
+  let bumped = false;
+  try{
+    const key = 'sk_view_' + id;
+    const today = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem(key) !== today){ localStorage.setItem(key, today); bumped = true; }
+  }catch(e){ bumped = true; }
+  try{
+    const work = bumped
+      ? Promise.resolve(FS.bumpProductView(id)).then(() => FS.productViews(id))
+      : Promise.resolve(FS.productViews(id));
+    work.then(n => paint(n)).catch(() => paint(0));
+  }catch(e){ paint(0); }
+  setTimeout(() => paint(0), 8000);   /* never leave the slot half-painted */
+}
+
 function loadRemoteReviews(p){
   try{
     if (!FS.enabled()) return;

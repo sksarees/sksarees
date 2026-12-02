@@ -5684,3 +5684,510 @@ body[data-page="admin"] .order-card>select{min-height:42px;font-size:.8rem}
 /* ── 3. hide / show product buttons ────────────────────────────────────── */
 body[data-page="admin"] .pms-hidebtn{color:#96601A!important;border-color:#EBD9AE!important;background:#FFFBF2!important}
 body[data-page="admin"] .pms-b-del{color:#96601A}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   🧾 V66 — ORDERS COMMAND CENTER  (+ the product-page view counter)
+   ──────────────────────────────────────────────────────────────────────────
+   Owner brief 2026-08-16: a Shopify / Seller-Central grade order manager.
+   Light theme, clean white, primary accent #3B82F6, soft shadows, rounded
+   corners, real status colours, desktop list → tablet cards → compact mobile.
+
+   SCOPE (owner decision): the blue design system lives under `.oo` inside
+   `body[data-page="admin"]` ONLY. Every other admin tab keeps the V63 teal, and
+   nothing here touches a storefront selector except the `.pd-views` block at the
+   very bottom, which is the product-page view counter.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 0. tokens ─────────────────────────────────────────────────────────── */
+body[data-page="admin"] .oo{
+  --oo-acc:#3B82F6; --oo-acc-d:#1D4ED8; --oo-acc-l:#60A5FA; --oo-soft:#EFF6FF; --oo-soft2:#DBEAFE;
+  --oo-ink:#0F172A; --oo-mut:#64748B; --oo-faint:#94A3B8; --oo-line:#E2E8F0; --oo-line2:#F1F5F9;
+  --oo-card:#FFFFFF; --oo-bg:#F8FAFC;
+  --oo-r:14px; --oo-r-sm:10px; --oo-r-xs:8px;
+  --oo-sh:0 1px 2px rgba(15,23,42,.05), 0 4px 14px rgba(15,23,42,.06);
+  --oo-sh-lg:0 12px 34px rgba(15,23,42,.13);
+  --oo-ok:#15803D; --oo-warn:#B45309; --oo-bad:#B91C1C;
+  display:block; margin:0 0 18px; color:var(--oo-ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+body[data-page="admin"] .oo *{min-width:0}
+body[data-page="admin"] .oo b{color:var(--oo-ink)}
+
+/* ── 1. header ─────────────────────────────────────────────────────────── */
+body[data-page="admin"] .oo-head{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  background:linear-gradient(135deg,#FFFFFF 0%,#F8FAFC 100%);
+  border:1px solid var(--oo-line); border-left:4px solid var(--oo-acc);
+  border-radius:var(--oo-r); padding:14px 16px; box-shadow:var(--oo-sh); margin-bottom:12px;
+}
+body[data-page="admin"] .oo-title{
+  margin:0; font-size:1.34rem; font-weight:800; letter-spacing:-.4px; color:var(--oo-ink);
+  display:flex; align-items:center; gap:8px;
+}
+body[data-page="admin"] .oo-title::before{content:'📦'; font-size:1.1rem}
+body[data-page="admin"] .oo-sub{margin:5px 0 0; font-size:.76rem; font-weight:600; color:var(--oo-mut); line-height:1.5}
+body[data-page="admin"] .oo-sub b{color:var(--oo-ok)}
+body[data-page="admin"] .oo-head-a{display:flex; align-items:center; gap:8px}
+body[data-page="admin"] .oo-sync{
+  font-size:.68rem; font-weight:800; letter-spacing:.3px; padding:5px 10px; border-radius:999px;
+  border:1px solid var(--oo-line); background:#fff; color:var(--oo-mut); white-space:nowrap;
+}
+body[data-page="admin"] .oo-sync.ok{color:var(--oo-ok); border-color:#BBF7D0; background:#F0FDF4}
+body[data-page="admin"] .oo-sync.bad{color:var(--oo-bad); border-color:#FECACA; background:#FEF2F2}
+body[data-page="admin"] .oo-icobtn{
+  width:34px; height:34px; border-radius:10px; border:1px solid var(--oo-line); background:#fff;
+  color:var(--oo-acc); font-size:1.05rem; font-weight:800; cursor:pointer; line-height:1;
+}
+body[data-page="admin"] .oo-icobtn:active{transform:scale(.94)}
+
+/* ── 2. KPI tiles ──────────────────────────────────────────────────────── */
+body[data-page="admin"] .oo-kpis{
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin-bottom:12px;
+}
+body[data-page="admin"] .oo-kpi{
+  display:flex; flex-direction:column; align-items:flex-start; gap:1px; text-align:left;
+  background:var(--oo-card); border:1px solid var(--oo-line); border-radius:var(--oo-r);
+  padding:10px 11px; cursor:pointer; box-shadow:var(--oo-sh); position:relative; overflow:hidden;
+  transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+body[data-page="admin"] .oo-kpi::after{
+  content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:transparent;
+}
+body[data-page="admin"] .oo-kpi:active{transform:translateY(1px)}
+body[data-page="admin"] .oo-kpi.on{border-color:var(--oo-acc); background:var(--oo-soft); box-shadow:0 0 0 3px rgba(59,130,246,.14)}
+body[data-page="admin"] .oo-kpi.on::after{background:var(--oo-acc)}
+body[data-page="admin"] .oo-kpi-ic{font-size:.92rem; line-height:1.2}
+body[data-page="admin"] .oo-kpi-n{font-size:1.34rem; font-weight:800; letter-spacing:-.6px; color:var(--oo-ink); line-height:1.15}
+body[data-page="admin"] .oo-kpi-l{font-size:.64rem; font-weight:800; letter-spacing:.7px; text-transform:uppercase; color:var(--oo-mut)}
+body[data-page="admin"] .oo-kpi.on .oo-kpi-n{color:var(--oo-acc-d)}
+body[data-page="admin"] .oo-kpi.on .oo-kpi-l{color:var(--oo-acc-d)}
+
+/* ── 3. toolbar ────────────────────────────────────────────────────────── */
+body[data-page="admin"] .oo-tools{
+  background:var(--oo-card); border:1px solid var(--oo-line); border-radius:var(--oo-r);
+  padding:11px; box-shadow:var(--oo-sh); margin-bottom:12px; display:grid; gap:9px;
+}
+body[data-page="admin"] .oo-search{position:relative; display:flex; align-items:center}
+body[data-page="admin"] .oo-s-ic{position:absolute; left:11px; font-size:.9rem; pointer-events:none; opacity:.75}
+body[data-page="admin"] .oo-search input{
+  width:100%; border:1.5px solid var(--oo-line); border-radius:var(--oo-r-sm); background:var(--oo-bg);
+  padding:11px 34px 11px 34px; font-size:.92rem; font-weight:600; color:var(--oo-ink); outline:none;
+}
+body[data-page="admin"] .oo-search input:focus{border-color:var(--oo-acc); background:#fff; box-shadow:0 0 0 3px rgba(59,130,246,.14)}
+body[data-page="admin"] .oo-search input::placeholder{color:var(--oo-faint); font-weight:500}
+body[data-page="admin"] .oo-s-x{
+  position:absolute; right:7px; width:24px; height:24px; border:0; border-radius:7px; background:var(--oo-line2);
+  color:var(--oo-mut); font-size:.72rem; font-weight:800; cursor:pointer;
+}
+body[data-page="admin"] .oo-row{display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end}
+body[data-page="admin"] .oo-fld{display:flex; flex-direction:column; gap:3px; flex:1 1 140px}
+body[data-page="admin"] .oo-fld>span{
+  font-size:.6rem; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:var(--oo-mut); padding-left:2px;
+}
+body[data-page="admin"] .oo-fld input,
+body[data-page="admin"] .oo-fld select{
+  width:100%; border:1.5px solid var(--oo-line); border-radius:var(--oo-r-xs); background:#fff;
+  padding:9px 10px; font-size:.82rem; font-weight:700; color:var(--oo-ink); outline:none; min-height:38px;
+}
+body[data-page="admin"] .oo-fld input:focus,
+body[data-page="admin"] .oo-fld select:focus{border-color:var(--oo-acc); box-shadow:0 0 0 3px rgba(59,130,246,.14)}
+body[data-page="admin"] .oo-pres{gap:6px}
+body[data-page="admin"] .oo-pre{
+  border:1.5px solid var(--oo-line); background:#fff; color:var(--oo-mut); border-radius:999px;
+  padding:6px 12px; font-size:.72rem; font-weight:800; cursor:pointer; white-space:nowrap;
+}
+body[data-page="admin"] .oo-pre:active{background:var(--oo-soft)}
+body[data-page="admin"] .oo-pre-x{border-color:#FECACA; color:var(--oo-bad); background:#FEF2F2}
+body[data-page="admin"] .oo-chips{display:flex; flex-wrap:wrap; gap:6px; margin:0}
+body[data-page="admin"] .oo-chip{
+  border:1.5px solid var(--oo-line); background:#fff; color:var(--oo-mut); border-radius:999px;
+  padding:6px 11px; font-size:.72rem; font-weight:800; cursor:pointer; white-space:nowrap;
+}
+body[data-page="admin"] .filter-chip.oo-chip.on{
+  background:var(--oo-acc); border-color:var(--oo-acc); color:#fff; box-shadow:0 2px 8px rgba(59,130,246,.32);
+}
+
+/* ── 4. cloud error strip ──────────────────────────────────────────────── */
+body[data-page="admin"] .oo-err{
+  display:grid; gap:3px; background:#FEF2F2; border:1px solid #FECACA; border-left:4px solid var(--oo-bad);
+  border-radius:var(--oo-r-sm); padding:10px 12px; margin-bottom:12px; position:relative;
+}
+body[data-page="admin"] .oo-err b{font-size:.82rem; color:var(--oo-bad)}
+body[data-page="admin"] .oo-err span{font-size:.72rem; font-weight:600; color:#7F1D1D; word-break:break-word}
+body[data-page="admin"] .oo-err small{font-size:.68rem; color:#991B1B; opacity:.85; line-height:1.5}
+body[data-page="admin"] .oo-err-b{
+  position:absolute; right:10px; top:10px; border:1.5px solid #FECACA; background:#fff; color:var(--oo-bad);
+  border-radius:999px; padding:5px 11px; font-size:.7rem; font-weight:800; cursor:pointer;
+}
+
+/* ── 5. list + card shell ──────────────────────────────────────────────── */
+body[data-page="admin"] .oo-list{display:grid; gap:10px}
+body[data-page="admin"] .oo-card{
+  background:var(--oo-card); border:1px solid var(--oo-line); border-left:4px solid var(--oo-acc);
+  border-radius:var(--oo-r); box-shadow:var(--oo-sh); overflow:hidden; display:grid; gap:0;
+}
+body[data-page="admin"] .oo-card.oo-busy{opacity:.72}
+body[data-page="admin"] .oo-card.oo-s-placed{border-left-color:#64748B}
+body[data-page="admin"] .oo-card.oo-s-pending{border-left-color:#D97706}
+body[data-page="admin"] .oo-card.oo-s-confirmed{border-left-color:#059669}
+body[data-page="admin"] .oo-card.oo-s-processing{border-left-color:#7C3AED}
+body[data-page="admin"] .oo-card.oo-s-packed{border-left-color:#0891B2}
+body[data-page="admin"] .oo-card.oo-s-shipped{border-left-color:#2563EB}
+body[data-page="admin"] .oo-card.oo-s-out_for_delivery{border-left-color:#EA580C}
+body[data-page="admin"] .oo-card.oo-s-delivered{border-left-color:#16A34A}
+body[data-page="admin"] .oo-card.oo-s-cancelled{border-left-color:#DC2626}
+body[data-page="admin"] .oo-card.oo-s-returned{border-left-color:#6B7280}
+
+/* card header */
+body[data-page="admin"] .oo-hd{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:11px 13px; background:linear-gradient(180deg,#FCFDFF,#F8FAFC); border-bottom:1px solid var(--oo-line);
+}
+body[data-page="admin"] .oo-hd-l{display:grid; gap:2px}
+body[data-page="admin"] .oo-id{
+  font-size:.94rem; font-weight:800; letter-spacing:-.2px; color:var(--oo-ink);
+  display:flex; align-items:center; gap:6px; overflow-wrap:anywhere;
+}
+body[data-page="admin"] .oo-when{font-size:.7rem; font-weight:600; color:var(--oo-mut); display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+body[data-page="admin"] .oo-ago{
+  background:var(--oo-line2); border-radius:999px; padding:2px 8px; font-size:.64rem; font-weight:800; color:var(--oo-mut);
+}
+body[data-page="admin"] .oo-hd-r{display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+body[data-page="admin"] .oo-copy{
+  border:1px solid var(--oo-line); background:#fff; color:var(--oo-mut); border-radius:6px;
+  width:22px; height:22px; font-size:.72rem; line-height:1; cursor:pointer; padding:0; flex:0 0 auto;
+}
+body[data-page="admin"] .oo-copy:active{background:var(--oo-soft); color:var(--oo-acc-d)}
+
+/* badges — every one also keeps the legacy .status-pill classes so older
+   screens (and the V63 CSS) still colour it correctly */
+body[data-page="admin"] .oo-badge{
+  display:inline-flex; align-items:center; gap:4px; border-radius:999px; padding:4px 10px;
+  font-size:.66rem; font-weight:800; letter-spacing:.2px; white-space:nowrap; border:1px solid transparent;
+}
+body[data-page="admin"] .status-pill.oo-badge{margin:0}
+body[data-page="admin"] .oo-b-placed{background:#F1F5F9 !important; color:#334155 !important; border-color:#E2E8F0 !important}
+body[data-page="admin"] .oo-b-pending{background:#FEF3C7 !important; color:#92400E !important; border-color:#FDE68A !important}
+body[data-page="admin"] .oo-b-confirmed{background:#D1FAE5 !important; color:#065F46 !important; border-color:#A7F3D0 !important}
+body[data-page="admin"] .oo-b-processing{background:#EDE9FE !important; color:#5B21B6 !important; border-color:#DDD6FE !important}
+body[data-page="admin"] .oo-b-packed{background:#CFFAFE !important; color:#155E75 !important; border-color:#A5F3FC !important}
+body[data-page="admin"] .oo-b-shipped{background:#DBEAFE !important; color:#1E40AF !important; border-color:#BFDBFE !important}
+body[data-page="admin"] .oo-b-out_for_delivery{background:#FFEDD5 !important; color:#9A3412 !important; border-color:#FED7AA !important}
+body[data-page="admin"] .oo-b-delivered{background:#DCFCE7 !important; color:#166534 !important; border-color:#BBF7D0 !important}
+body[data-page="admin"] .oo-b-cancelled{background:#FEE2E2 !important; color:#991B1B !important; border-color:#FECACA !important}
+body[data-page="admin"] .oo-b-returned{background:#F3F4F6 !important; color:#374151 !important; border-color:#E5E7EB !important}
+body[data-page="admin"] .oo-p-paid{background:#DCFCE7; color:#166534; border-color:#BBF7D0}
+body[data-page="admin"] .oo-p-claim{background:#FEF3C7; color:#92400E; border-color:#FDE68A}
+body[data-page="admin"] .oo-p-wait{background:#FFE4E6; color:#9F1239; border-color:#FECDD3}
+body[data-page="admin"] .oo-p-bad{background:#FEE2E2; color:#991B1B; border-color:#FECACA}
+body[data-page="admin"] .oo-p-cod{background:#F1F5F9; color:#475569; border-color:#E2E8F0}
+
+/* payment alert strip */
+body[data-page="admin"] .oo-alert{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:9px 13px; border-bottom:1px solid var(--oo-line); background:#FFF7ED;
+}
+body[data-page="admin"] .oo-alert.warn{background:#FFFBEB}
+body[data-page="admin"] .oo-alert.idle{background:var(--oo-line2)}
+body[data-page="admin"] .oo-alert b{font-size:.74rem; font-weight:800; color:#7C2D12; line-height:1.45; flex:1 1 200px}
+body[data-page="admin"] .oo-alert.idle b{color:#334155}
+body[data-page="admin"] .oo-alert-b{display:flex; gap:6px; flex-wrap:wrap}
+
+/* customer */
+body[data-page="admin"] .oo-cust{padding:11px 13px; border-bottom:1px solid var(--oo-line2); display:grid; gap:7px}
+body[data-page="admin"] .oo-cust-t{display:flex; align-items:center; gap:9px}
+body[data-page="admin"] .oo-av{
+  width:34px; height:34px; flex:0 0 34px; border-radius:50%; display:grid; place-items:center;
+  background:var(--oo-soft2); color:var(--oo-acc-d); font-weight:800; font-size:.9rem;
+}
+body[data-page="admin"] .oo-cust-n{display:grid; gap:1px}
+body[data-page="admin"] .oo-cust-n b{font-size:.9rem; font-weight:800; overflow-wrap:anywhere}
+body[data-page="admin"] .oo-cust-p{font-size:.74rem; font-weight:700; color:var(--oo-mut); display:flex; align-items:center; gap:6px}
+body[data-page="admin"] .oo-addr{
+  margin:0; font-size:.76rem; font-weight:700; line-height:1.55; color:#1E293B;
+  background:var(--oo-bg); border:1px dashed var(--oo-line); border-radius:var(--oo-r-xs); padding:8px 10px;
+  display:flex; align-items:flex-start; gap:6px; overflow-wrap:anywhere;
+}
+body[data-page="admin"] .oo-cust-b{display:flex; gap:6px; flex-wrap:wrap}
+body[data-page="admin"] .oo-mini{
+  display:inline-flex; align-items:center; gap:5px; border:1.5px solid var(--oo-line); background:#fff;
+  color:var(--oo-ink); border-radius:999px; padding:6px 12px; font-size:.72rem; font-weight:800;
+  text-decoration:none; cursor:pointer; min-height:34px;
+}
+body[data-page="admin"] .oo-mini.wa{border-color:#BBF7D0; background:#F0FDF4; color:#166534}
+body[data-page="admin"] .oo-mini.call{border-color:#BFDBFE; background:var(--oo-soft); color:var(--oo-acc-d)}
+body[data-page="admin"] .oo-mini:active{transform:scale(.97)}
+
+/* item rows */
+body[data-page="admin"] .oo-items{padding:9px 13px; display:grid; gap:8px; border-bottom:1px solid var(--oo-line2)}
+body[data-page="admin"] .oo-item{
+  display:grid; grid-template-columns:56px minmax(0,1fr) auto; gap:10px; align-items:center;
+  background:var(--oo-bg); border:1px solid var(--oo-line); border-radius:var(--oo-r-sm); padding:8px;
+}
+body[data-page="admin"] .oo-item-img{display:block; border-radius:var(--oo-r-xs); overflow:hidden; line-height:0}
+body[data-page="admin"] .oo-item-img img{width:56px; height:56px; object-fit:cover; display:block; border-radius:var(--oo-r-xs)}
+body[data-page="admin"] .oo-item-info{display:grid; gap:2px}
+body[data-page="admin"] .oo-item-n{
+  font-size:.8rem; font-weight:800; line-height:1.35; color:var(--oo-ink);
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere;
+}
+body[data-page="admin"] .oo-item-s{font-size:.66rem; font-weight:700; color:var(--oo-mut); overflow-wrap:anywhere}
+body[data-page="admin"] .oo-item-q{font-size:.68rem; font-weight:700; color:var(--oo-faint)}
+body[data-page="admin"] .oo-item-r{display:grid; justify-items:end; gap:4px}
+body[data-page="admin"] .oo-item-t{font-size:.84rem; font-weight:800; color:var(--oo-ink); white-space:nowrap}
+body[data-page="admin"] .oo-share{
+  font-size:.66rem; font-weight:800; text-decoration:none; color:#166534; background:#F0FDF4;
+  border:1px solid #BBF7D0; border-radius:999px; padding:3px 8px;
+}
+
+/* summary */
+body[data-page="admin"] .oo-sum{padding:10px 13px; border-bottom:1px solid var(--oo-line2); display:grid; gap:4px}
+body[data-page="admin"] .oo-sum-r{display:flex; justify-content:space-between; gap:10px; font-size:.76rem; color:var(--oo-mut); font-weight:700}
+body[data-page="admin"] .oo-sum-r b{font-weight:800; color:#334155; white-space:nowrap}
+body[data-page="admin"] .oo-sum-r.ok b{color:var(--oo-ok)}
+body[data-page="admin"] .oo-sum-t{
+  border-top:1.5px solid var(--oo-line); margin-top:4px; padding-top:8px; font-size:.9rem; color:var(--oo-ink); font-weight:800;
+}
+body[data-page="admin"] .oo-sum-t b{font-size:1.02rem; color:var(--oo-acc-d)}
+body[data-page="admin"] .oo-sum-m{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px}
+body[data-page="admin"] .oo-sum-m span{
+  font-size:.64rem; font-weight:800; letter-spacing:.4px; color:var(--oo-mut);
+  background:var(--oo-line2); border-radius:999px; padding:3px 9px;
+}
+
+/* actions */
+body[data-page="admin"] .oo-act{padding:11px 13px; display:grid; gap:9px; background:#FCFDFF}
+body[data-page="admin"] .oo-st{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+body[data-page="admin"] .oo-st>span{
+  font-size:.62rem; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:var(--oo-mut);
+}
+body[data-page="admin"] .oo-sel{
+  flex:1 1 190px; border:1.5px solid var(--oo-soft2); background:var(--oo-soft); color:var(--oo-acc-d);
+  border-radius:var(--oo-r-xs); padding:9px 10px; font-size:.82rem; font-weight:800; outline:none; min-height:40px; cursor:pointer;
+}
+body[data-page="admin"] .oo-sel:focus{border-color:var(--oo-acc); box-shadow:0 0 0 3px rgba(59,130,246,.16)}
+body[data-page="admin"] .oo-sel:disabled{opacity:.6; cursor:progress}
+body[data-page="admin"] .oo-spin{
+  width:16px; height:16px; flex:0 0 16px; border-radius:50%; border:2.5px solid var(--oo-soft2);
+  border-top-color:var(--oo-acc); animation:ooSpin .8s linear infinite;
+}
+@keyframes ooSpin{to{transform:rotate(360deg)}}
+body[data-page="admin"] .oo-btns{display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:6px}
+body[data-page="admin"] .oo-b{
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:40px;
+  border:1.5px solid var(--oo-line); background:#fff; color:#334155; border-radius:var(--oo-r-xs);
+  padding:8px 10px; font-size:.74rem; font-weight:800; cursor:pointer; text-decoration:none; text-align:center;
+  overflow-wrap:anywhere;
+}
+body[data-page="admin"] .oo-b:active{transform:translateY(1px)}
+body[data-page="admin"] .oo-b.pri{background:var(--oo-acc); border-color:var(--oo-acc); color:#fff; box-shadow:0 2px 8px rgba(59,130,246,.28)}
+body[data-page="admin"] .oo-b.wa{border-color:#BBF7D0; background:#F0FDF4; color:#166534}
+body[data-page="admin"] .oo-b.danger{border-color:#FECACA; background:#FEF2F2; color:var(--oo-bad)}
+body[data-page="admin"] .oo-b.ghost{border-color:transparent; background:var(--oo-line2); color:var(--oo-mut)}
+
+/* footer / load more */
+body[data-page="admin"] .oo-foot{display:grid; justify-items:center; gap:6px; margin-top:12px}
+body[data-page="admin"] .oo-count{font-size:.7rem; font-weight:700; color:var(--oo-mut)}
+
+/* empty state */
+body[data-page="admin"] .oo-empty{
+  background:var(--oo-card); border:1px dashed var(--oo-line); border-radius:var(--oo-r); padding:26px 16px;
+  display:grid; justify-items:center; gap:5px; text-align:center;
+}
+body[data-page="admin"] .oo-empty .e-ic{font-size:1.9rem}
+body[data-page="admin"] .oo-empty b{font-size:.92rem}
+
+/* ── 6. skeletons ──────────────────────────────────────────────────────── */
+body[data-page="admin"] .oo-sk{padding:13px; gap:9px; pointer-events:none}
+body[data-page="admin"] .oo-sk-l{
+  display:block; height:11px; border-radius:6px;
+  background:linear-gradient(90deg,#EEF2F7 25%,#E2E8F0 37%,#EEF2F7 63%);
+  background-size:400% 100%; animation:ooShimmer 1.3s ease infinite;
+}
+body[data-page="admin"] .oo-sk-hd{height:16px; width:46%}
+body[data-page="admin"] .oo-sk-row{display:flex; gap:10px}
+body[data-page="admin"] .oo-sk-row .oo-sk-l{flex:0 0 auto}
+@keyframes ooShimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
+/* ── 7. progress timeline (details modal) ──────────────────────────────── */
+body[data-page="admin"] .oo-tl{list-style:none; margin:0; padding:0; display:grid; gap:0}
+body[data-page="admin"] .oo-tl-i{display:grid; grid-template-columns:26px minmax(0,1fr); gap:10px; position:relative; padding-bottom:12px}
+body[data-page="admin"] .oo-tl-i::before{
+  content:''; position:absolute; left:12.5px; top:26px; bottom:0; width:2px; background:var(--oo-line);
+}
+body[data-page="admin"] .oo-tl-i:last-child{padding-bottom:0}
+body[data-page="admin"] .oo-tl-i:last-child::before{display:none}
+body[data-page="admin"] .oo-tl-d{
+  width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-size:.72rem;
+  background:#fff; border:2px solid var(--oo-line); color:var(--oo-faint); z-index:1;
+}
+body[data-page="admin"] .oo-tl-x{display:grid; gap:1px; padding-top:3px}
+body[data-page="admin"] .oo-tl-x b{font-size:.8rem; font-weight:800; color:var(--oo-faint)}
+body[data-page="admin"] .oo-tl-x small{font-size:.68rem; font-weight:700; color:var(--oo-faint)}
+body[data-page="admin"] .oo-tl-i.done::before{background:#BBF7D0}
+body[data-page="admin"] .oo-tl-i.done .oo-tl-d{background:#DCFCE7; border-color:#86EFAC; color:#166534; font-weight:800}
+body[data-page="admin"] .oo-tl-i.done .oo-tl-x b{color:#166534}
+body[data-page="admin"] .oo-tl-i.done .oo-tl-x small{color:#4D7C5C}
+body[data-page="admin"] .oo-tl-i.now .oo-tl-d{
+  background:var(--oo-acc); border-color:var(--oo-acc); color:#fff;
+  box-shadow:0 0 0 4px rgba(59,130,246,.18);
+}
+body[data-page="admin"] .oo-tl-i.now .oo-tl-x b{color:var(--oo-acc-d)}
+body[data-page="admin"] .oo-tl-i.now .oo-tl-x small{color:var(--oo-mut)}
+body[data-page="admin"] .oo-tl-i.dead .oo-tl-d{background:#FEE2E2; border-color:#FCA5A5; color:#991B1B}
+body[data-page="admin"] .oo-tl-i.dead .oo-tl-x b{color:var(--oo-bad)}
+
+/* ── 8. modals (details + edit) ────────────────────────────────────────── */
+/* the class is added by openOrderDetails()/openEditOrder() right after
+   openModal() — an explicit class instead of :has() keeps old browsers and the
+   jsdom CSS parser happy, and it never widens any OTHER admin modal */
+body[data-page="admin"] .m-card.oo-m-card{max-width:min(780px,100%);width:100%}
+body[data-page="admin"] .oo-modal{display:grid; gap:9px; padding-bottom:6px}
+body[data-page="admin"] .oo-m-hd{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding-bottom:9px; border-bottom:1px solid var(--oo-line);
+}
+body[data-page="admin"] .oo-m-id{font-size:1rem; font-weight:800; overflow-wrap:anywhere}
+body[data-page="admin"] .oo-m-when{display:block; font-size:.7rem; font-weight:700; color:var(--oo-mut); margin-top:2px}
+body[data-page="admin"] .oo-m-pay{
+  border-radius:var(--oo-r-xs); padding:8px 11px; font-size:.76rem; font-weight:800; border:1px solid var(--oo-line);
+}
+body[data-page="admin"] .oo-m-h{
+  margin:6px 0 0; font-size:.64rem; font-weight:800; letter-spacing:.9px; text-transform:uppercase; color:var(--oo-mut);
+}
+body[data-page="admin"] .oo-m-cust{
+  display:grid; gap:2px; background:var(--oo-bg); border:1px solid var(--oo-line);
+  border-radius:var(--oo-r-sm); padding:10px 12px;
+}
+body[data-page="admin"] .oo-m-cust b{font-size:.88rem}
+body[data-page="admin"] .oo-m-cust span{font-size:.76rem; font-weight:700; color:var(--oo-mut)}
+body[data-page="admin"] .oo-m-cust p{margin:4px 0 0; font-size:.78rem; font-weight:700; line-height:1.55; overflow-wrap:anywhere}
+body[data-page="admin"] .oo-table{width:100%; border-collapse:collapse; font-size:.78rem}
+body[data-page="admin"] .oo-table th{
+  text-align:left; font-size:.6rem; letter-spacing:.7px; text-transform:uppercase; color:var(--oo-mut);
+  border-bottom:1px solid var(--oo-line); padding:6px 6px;
+}
+body[data-page="admin"] .oo-table td{padding:8px 6px; border-bottom:1px solid var(--oo-line2); vertical-align:middle}
+body[data-page="admin"] .oo-table td.n,
+body[data-page="admin"] .oo-table th.n{text-align:right; white-space:nowrap}
+body[data-page="admin"] .oo-ti{display:flex; align-items:center; gap:9px}
+body[data-page="admin"] .oo-ti img{width:40px; height:40px; border-radius:7px; object-fit:cover; flex:0 0 40px; background:var(--oo-line2)}
+body[data-page="admin"] .oo-ti span{display:grid; gap:1px}
+body[data-page="admin"] .oo-ti b{font-size:.78rem; overflow-wrap:anywhere}
+body[data-page="admin"] .oo-ti small{font-size:.66rem; color:var(--oo-mut); font-weight:700; overflow-wrap:anywhere}
+body[data-page="admin"] .oo-m-sum{display:grid; gap:3px; font-size:.8rem}
+body[data-page="admin"] .oo-m-sum div{display:flex; justify-content:space-between; gap:10px; color:var(--oo-mut); font-weight:700}
+body[data-page="admin"] .oo-m-sum div b{color:#334155}
+body[data-page="admin"] .oo-m-sum .tot{border-top:1.5px solid var(--oo-line); padding-top:7px; margin-top:4px; font-size:.94rem; color:var(--oo-ink)}
+body[data-page="admin"] .oo-m-sum .tot b{color:var(--oo-acc-d)}
+body[data-page="admin"] .oo-hist{list-style:none; margin:0; padding:0; display:grid; gap:0}
+body[data-page="admin"] .oo-hist li{
+  display:flex; justify-content:space-between; gap:10px; font-size:.74rem; padding:5px 0;
+  border-bottom:1px dashed var(--oo-line);
+}
+body[data-page="admin"] .oo-hist span{color:var(--oo-mut); font-weight:700}
+body[data-page="admin"] .oo-hist b{font-weight:800; white-space:nowrap}
+body[data-page="admin"] .oo-m-note{
+  margin:0; font-size:.76rem; font-weight:600; line-height:1.55; color:var(--oo-mut);
+  background:var(--oo-bg); border-radius:var(--oo-r-xs); padding:8px 10px; overflow-wrap:anywhere;
+}
+body[data-page="admin"] .oo-m-warn{
+  margin:0; font-size:.7rem; font-weight:700; line-height:1.5; color:#92400E;
+  background:#FFFBEB; border:1px solid #FDE68A; border-radius:var(--oo-r-xs); padding:8px 10px;
+}
+body[data-page="admin"] .oo-m-act{display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:6px; margin-top:6px}
+body[data-page="admin"] .oo-m-total{
+  display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:.86rem; font-weight:800;
+  background:var(--oo-soft); border:1px solid var(--oo-soft2); border-radius:var(--oo-r-xs); padding:9px 12px;
+}
+body[data-page="admin"] .oo-m-total b{font-size:1.04rem; color:var(--oo-acc-d)}
+
+/* edit form */
+body[data-page="admin"] .oo-eg{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px}
+body[data-page="admin"] .oo-ef{display:grid; gap:3px}
+body[data-page="admin"] .oo-ef-w{grid-column:1/-1}
+body[data-page="admin"] .oo-ef>span{font-size:.6rem; font-weight:800; letter-spacing:.7px; text-transform:uppercase; color:var(--oo-mut)}
+body[data-page="admin"] .oo-ef input,
+body[data-page="admin"] .oo-ef textarea{
+  width:100%; border:1.5px solid var(--oo-line); border-radius:var(--oo-r-xs); background:#fff;
+  padding:9px 10px; font-size:.82rem; font-weight:700; color:var(--oo-ink); outline:none; font-family:inherit;
+}
+body[data-page="admin"] .oo-ef input:focus,
+body[data-page="admin"] .oo-ef textarea:focus{border-color:var(--oo-acc); box-shadow:0 0 0 3px rgba(59,130,246,.14)}
+body[data-page="admin"] .oo-eitems{display:grid; gap:6px}
+body[data-page="admin"] .oo-ei{
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center;
+  background:var(--oo-bg); border:1px solid var(--oo-line); border-radius:var(--oo-r-xs); padding:8px 10px;
+}
+body[data-page="admin"] .oo-ei-n{display:grid; gap:1px}
+body[data-page="admin"] .oo-ei-n b{font-size:.78rem; overflow-wrap:anywhere}
+body[data-page="admin"] .oo-ei-n small{font-size:.66rem; font-weight:700; color:var(--oo-mut); overflow-wrap:anywhere}
+body[data-page="admin"] .oo-ei-q{display:flex; align-items:center; gap:7px}
+body[data-page="admin"] .oo-ei-q b{min-width:18px; text-align:center; font-size:.84rem}
+body[data-page="admin"] .oo-q{
+  width:30px; height:30px; border-radius:8px; border:1.5px solid var(--oo-line); background:#fff;
+  color:var(--oo-acc-d); font-size:1rem; font-weight:800; cursor:pointer; line-height:1;
+}
+body[data-page="admin"] .oo-ei-t{font-size:.84rem; white-space:nowrap}
+
+/* ── 9. tablet ─────────────────────────────────────────────────────────── */
+@media (max-width:1000px){
+body[data-page="admin"] .oo-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-page="admin"] .oo-btns{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* ── 10. mobile — compact cards, no horizontal overflow, 44px tap targets ─ */
+@media (max-width:640px){
+body[data-page="admin"] .oo-head{padding:12px; border-radius:12px}
+body[data-page="admin"] .oo-title{font-size:1.14rem}
+body[data-page="admin"] .oo-sub{font-size:.7rem}
+body[data-page="admin"] .oo-kpis{grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+body[data-page="admin"] .oo-kpi{padding:8px 9px; border-radius:12px}
+body[data-page="admin"] .oo-kpi-n{font-size:1.1rem}
+body[data-page="admin"] .oo-kpi-l{font-size:.56rem; letter-spacing:.4px}
+body[data-page="admin"] .oo-tools{padding:9px; gap:8px; border-radius:12px}
+body[data-page="admin"] .oo-search input{padding:12px 34px; font-size:16px}  /* 16px stops iOS zoom */
+body[data-page="admin"] .oo-fld{flex:1 1 100%}
+body[data-page="admin"] .oo-row{gap:6px}
+body[data-page="admin"] .oo-pres{overflow-x:auto; flex-wrap:nowrap; -webkit-overflow-scrolling:touch; padding-bottom:2px}
+body[data-page="admin"] .oo-chips{max-height:none}
+body[data-page="admin"] .oo-hd{padding:10px 11px}
+body[data-page="admin"] .oo-hd-r{justify-content:flex-start}
+body[data-page="admin"] .oo-cust,
+body[data-page="admin"] .oo-items,
+body[data-page="admin"] .oo-sum,
+body[data-page="admin"] .oo-act{padding-left:11px; padding-right:11px}
+body[data-page="admin"] .oo-item{grid-template-columns:46px minmax(0,1fr) auto; gap:8px; padding:7px}
+body[data-page="admin"] .oo-item-img img{width:46px; height:46px}
+body[data-page="admin"] .oo-btns{grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-page="admin"] .oo-b{min-height:44px; font-size:.72rem; padding:9px 8px}
+body[data-page="admin"] .oo-mini{min-height:40px; flex:1 1 auto; justify-content:center}
+body[data-page="admin"] .oo-sel{flex:1 1 100%; min-height:44px; font-size:16px}
+body[data-page="admin"] .oo-st>span{flex:1 1 100%}
+body[data-page="admin"] .oo-ei{grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'n t' 'q q'}
+body[data-page="admin"] .oo-ei-n{grid-area:n}
+body[data-page="admin"] .oo-ei-t{grid-area:t}
+body[data-page="admin"] .oo-ei-q{grid-area:q; justify-content:flex-start}
+body[data-page="admin"] .oo-m-act{grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-page="admin"] .oo-table td.n:nth-child(3),
+body[data-page="admin"] .oo-table th.n:nth-child(3){display:none}   /* hide Rate, keep Qty + Total */
+}
+
+/* ── 11. print: only the invoice window ever prints ────────────────────── */
+@media print{
+body[data-page="admin"] .oo{display:none !important}
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   👀 V66 — PRODUCT PAGE VIEW COUNTER (the only storefront rule in this block)
+   Sits under the price/stock chips on product.html. Empty until a real number
+   exists, so it never takes vertical space on a product nobody has viewed.
+   ══════════════════════════════════════════════════════════════════════════ */
+.pd-views{display:none;margin:8px 0 2px}
+.pd-views.on{
+  display:inline-flex;align-items:center;gap:6px;
+  background:#F8FAFC;border:1px solid #E2E8F0;border-radius:999px;
+  padding:5px 12px;font-size:.74rem;font-weight:700;color:#475569;line-height:1.4;
+}
+.pd-views.on b{color:#1D4ED8;font-weight:800;font-size:.82rem}
+.pd-views .pdv-ic{font-size:.86rem;line-height:1}

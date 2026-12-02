@@ -311,9 +311,33 @@ function currentUser(){ const a = auth(); try{ return a ? a.currentUser : null; 
 
 /* Ask for a Firebase sign-in (one time per device). Returns Promise<user|null>. */
 function connect(){
-  return new Promise(resolve => {
-    const a = auth();
-    if (!a){ overlay(cloudNoSdkHtml(), () => resolve(null)); return; }
+  return new Promise(async resolve => {
+    /* 🔌 V66 — the Firebase SDK is LAZY-loaded, so `window.firebase.auth` being
+       absent on the first tick only means "not yet". The old code read it
+       synchronously and immediately declared the SDK dead — that is the panel
+       the owner kept seeing. Wait for the shared admin loader (3 CDNs x 9s)
+       before saying anything alarming. */
+    let a = auth();
+    if (!a){
+      try{
+        if (typeof ADMIN_AUTH !== 'undefined' && ADMIN_AUTH && typeof ADMIN_AUTH.ready === 'function') await ADMIN_AUTH.ready();
+      }catch(e){}
+      a = auth();
+    }
+    if (!a){
+      overlay(cloudNoSdkHtml(), root => {
+        const rb = $('pmsSdkRetry', root);
+        if (rb) rb.addEventListener('click', async () => {
+          rb.disabled = true; rb.textContent = 'Retrying…';
+          try{
+            if (typeof ADMIN_AUTH !== 'undefined' && ADMIN_AUTH){ ADMIN_AUTH._mod = null; ADMIN_AUTH._p = null; await ADMIN_AUTH.ready(); }
+          }catch(e){}
+          if (auth()){ const u2 = await connect(); closeOverlay(); resolve(u2); }
+          else { rb.disabled = false; rb.textContent = '🔄 Try again'; }
+        });
+      });
+      return;
+    }
     const u = currentUser();
     if (u){ S.cloud = 'ok'; resolve(u); return; }
     overlay(connectHtml(), root => {
@@ -351,9 +375,21 @@ function connectHtml(){
   '</div>';
 }
 function cloudNoSdkHtml(){
-  return '<div class="pms-ov-card"><button type="button" class="pms-ov-x" data-pmsclose>\u2715</button>' +
-    '<h3>\u26A0\uFE0F Firebase SDK load ஆகல</h3>' +
-    '<p class="pms-muted">Internet connection / CDN block ஆகிருக்கலாம். Page-ஐ reload பண்ணி மறுபடி try பண்ணுங்க.</p></div>';
+  /* ⚠️ V66 — the honest version: says WHICH CDN failed, what still works
+     without the cloud, and offers a real Retry that re-runs the loader in
+     place (no page reload needed). */
+  const errs = (function(){
+    try{ return (typeof ADMIN_AUTH !== 'undefined' && ADMIN_AUTH && ADMIN_AUTH._errs) || []; }catch(e){ return []; }
+  })();
+  return '<div class="pms-ov-card"><button type="button" class="pms-ov-x" data-pmsclose>✕</button>' +
+    '<h3>⚠️ Firebase SDK load ஆகல</h3>' +
+    '<p class="pms-muted">மூணு CDN-லயும் (gstatic, unpkg, jsdelivr) Firebase Auth script வரல. ' +
+      'Internet இல்லை / CDN block / இணைப்பு மெல்லாமாக இருக்கலாம்.</p>' +
+    (errs.length ? '<p class="pms-small" style="word-break:break-all;opacity:.85">' + errs.map(x => '• ' + E(String(x))).join('<br>') + '</p>' : '') +
+    '<p class="pms-small"><b>முக்கியம்:</b> உங்க device-ல உள்ள product manager முழுசா வேலை செய்யும் — ' +
+      'add / edit / price / stock / hide எல்லாம் save ஆகும். Firestore sync மட்டும்தான் நிக்கும்.</p>' +
+    '<button type="button" class="btn btn-maroon pms-btn" id="pmsSdkRetry">🔄 Try again</button>' +
+    '<p class="pms-muted pms-small">Page reload தேவை இல்ல — Retry அழுத்தினா மூணு CDN-உம் மறுபடி try ஆகும்.</p></div>';
 }
 /* Firestore refused the write → show the exact rule fix (phone-friendly). */
 function deniedPanel(err){

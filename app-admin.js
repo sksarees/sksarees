@@ -56,29 +56,59 @@ const PIN_GATE = {
 const ADMIN_AUTH = {
   _mod: null,
   _uid: '',
-  async ready(){
-    if (this._mod) return this._mod;
-    if (typeof FIREBASE_CONFIG === 'undefined') return null;
-    const bases = ['https://www.gstatic.com/firebasejs/10.12.2/'];   /* official CDN; 4s cap below */
-    /* ⏱️ every script gets 6s; if the CDN is blocked the login screen still
-       appears (with a clear message) instead of hanging on a blank page. */
+  /* 🔌 V66 BUGFIX — this loader tried ONE CDN (gstatic) with a 4-second cap
+     while its own comment promised 6s. On a slow mobile connection, or on any
+     network that throttles gstatic, the auth SDK simply never arrived — and the
+     Products tab then reported "⚠️ Firebase SDK load ஆகல / CDN block
+     ஆகிருக்கலாம்", sending the owner chasing an internet problem that did not
+     exist. It now uses the SAME three CDNs data.js already trusts for Firestore,
+     gives each script 9s, and shares ONE in-flight promise so several callers
+     never start parallel downloads. `_errs` keeps the real reason for the UI. */
+  _errs: [],
+  _p: null,
+  ready(){
+    if (this._mod) return Promise.resolve(this._mod);
+    if (this._p) return this._p;
+    this._p = this._load().then(m => { this._p = null; return m; }, () => { this._p = null; return null; });
+    return this._p;
+  },
+  async _load(){
+    if (typeof FIREBASE_CONFIG === 'undefined'){
+      this._errs = ['FIREBASE_CONFIG missing — data.js not loaded'];
+      this._failed = true; return null;
+    }
+    if (window.firebase && window.firebase.auth){
+      try{ if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG); }catch(e){}
+      this._failed = false; this._mod = window.firebase; return this._mod;
+    }
+    const bases = [
+      'https://www.gstatic.com/firebasejs/10.12.2/',
+      'https://unpkg.com/firebase@10.12.2/',
+      'https://cdn.jsdelivr.net/npm/firebase@10.12.2/',
+    ];
+    const host = s => { try{ return s.split('/')[2]; }catch(e){ return s; } };
     const load = src => new Promise((res, rej) => {
       const t = document.createElement('script');
-      const timer = setTimeout(() => rej(new Error('timeout ' + src)), 4000);
-      t.src = src;
+      const timer = setTimeout(() => { try{ t.remove(); }catch(e){} rej(new Error('timeout 9s — ' + host(src))); }, 9000);
+      t.src = src; t.async = true;
       t.onload = () => { clearTimeout(timer); res(); };
-      t.onerror = () => { clearTimeout(timer); rej(new Error('blocked ' + src)); };
+      t.onerror = () => { clearTimeout(timer); try{ t.remove(); }catch(e){} rej(new Error('blocked — ' + host(src))); };
       document.head.appendChild(t);
     });
+    this._errs = [];
     for (const b of bases){
       try{
         if (!(window.firebase && window.firebase.app)) await load(b + 'firebase-app-compat.js');
         if (!(window.firebase && window.firebase.auth)) await load(b + 'firebase-auth-compat.js');
         if (window.firebase && window.firebase.auth) break;
-      }catch(e){ /* try the next CDN */ }
+      }catch(e){ this._errs.push(String((e && e.message) || e).slice(0, 90)); }
     }
-    if (!(window.firebase && window.firebase.auth)){ this._failed = true; return null; }
-    if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG);
+    if (!(window.firebase && window.firebase.auth)){
+      if (!this._errs.length) this._errs.push('no CDN returned firebase-auth-compat.js');
+      this._failed = true; return null;
+    }
+    try{ if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG); }catch(e){}
+    this._failed = false;
     this._mod = window.firebase;
     return this._mod;
   },
@@ -255,6 +285,13 @@ function enableLiveSync(){
 }
 function refreshAdminTab(){
   try{
+    /* ⌨️ V66 — the 60-second live refresh rebuilds the whole tab. When the owner
+       is mid-word in the Orders search box (or picking a date) that stole the
+       focus and wiped the typing, so skip this tick and let the next one in. */
+    if (adminTab === 'orders'){
+      const ae = document.activeElement;
+      if (ae && ae.closest && ae.closest('.oo-tools')) return;
+    }
     if (adminTab === 'manual'){ try{ moPaintRecent(); }catch(e){} return; }   /* V46: keep the link card visible */
     if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
     else if (adminTab === 'products') renderProducts();
@@ -405,9 +442,18 @@ function renderLogin(){
 }
 
 let adminTab = 'orders';
-let orderFilter = 'all';
-let orderPage = 1;
-let orderSearch = '';   /* Orders tab: search query (id / customer / phone) */
+/* ── V66 Orders tab state ───────────────────────────────────────────────── */
+let orderFilter = 'all';        /* 'all' | 'k:<group>' | a status key          */
+let orderPage = 1;              /* load-more pagination                        */
+let orderSearch = '';           /* order id / customer name / mobile / SKU     */
+let orderPay = 'all';           /* all | upi | cod | paid | unpaid             */
+let orderFrom = '';             /* yyyy-mm-dd, inclusive                       */
+let orderTo = '';               /* yyyy-mm-dd, inclusive                       */
+let orderSort = 'newest';       /* newest | oldest | high | low                */
+let ordersCloudErr = '';        /* honest Firestore failure text ('' = healthy)*/
+let ordersLoaded = false;       /* the first cloud snapshot has arrived        */
+let ooFocusSearch = false;      /* restore focus after a toolbar rebuild       */
+const statusBusy = new Set();   /* ⏳ duplicate status-write guard (per order) */
 const ORDER_PAGE_SIZE = 10;
 let prodSearch = '';         /* Products tab: search query */
 let prodPage = 1;            /* Products tab: pagination */
@@ -458,6 +504,7 @@ function renderAdmin(){
   const ab = document.getElementById('btnAlerts');
   if (ab) ab.addEventListener('click', () => enableAdminAlerts());
   /* Firestore: quiet status + live orders/reviews */
+  ordersLoaded = !FS.enabled();   /* 💾 device-only mode has nothing to wait for */
   if (FS.enabled()){
     const pill = document.getElementById('cloudPill');
     FS.onStatus = (st) => {
@@ -466,10 +513,19 @@ function renderAdmin(){
     /* Cloud orders stay in a RUNTIME list (fsOrders) — they are NEVER written
        into Store.orders / sk_orders, so the admin device's own "My Orders"
        page still shows only this device's orders. Admin view merges both. */
+    /* 📡 V66 — the second argument is the honest error channel: if Firestore
+       refuses or the network drops, the Orders tab says so (and shows only this
+       device's orders) instead of silently pretending everything is fine. */
     FS.listenOrders(list => {
       fsOrders = (list && list.length ? list : []).filter(o => !adminDeletedOrder(o && o.id));
       fsOrders.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      ordersLoaded = true; ordersCloudErr = '';
       watchNewOrders(fsOrders);                    /* 🔔 new order alert */
+      if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
+    }, err => {
+      if (!err){ ordersLoaded = true; ordersCloudErr = ''; return; }
+      ordersCloudErr = String((err && err.message) || err).slice(0, 140);
+      ordersLoaded = true;
       if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
     });
     /* local device orders also trigger the alert */
@@ -675,137 +731,858 @@ function adminAutoDeliver(){
 function adminDeletedOrder(id){ try{ return JSON.parse(localStorage.getItem('sk_deleted_orders') || '[]').map(String).includes(String(id)); }catch(e){ return false; } }
 function rememberAdminDeletedOrder(id){ try{ const a=JSON.parse(localStorage.getItem('sk_deleted_orders') || '[]'); if(!a.map(String).includes(String(id))) a.push(String(id)); localStorage.setItem('sk_deleted_orders',JSON.stringify(a.slice(-1000))); }catch(e){} }
 function adminAllOrders(){
+  /* 🔎 V66 — 30 days is the DEFAULT window, but a date-range filter must be
+     able to reach older orders, so orderAgeCap() widens it to whatever the
+     owner actually asked for (and never beyond 3 years). */
+  const ageCap = orderAgeCap();
   const localMap = {};
   try{ Store.orders.forEach(o => { if (o && o.id && !adminDeletedOrder(o.id)) localMap[o.id] = o; }); }catch(e){}
   const merged = [];
   try{
     (fsOrders || []).forEach(f => {
-      try{ if (f && f.id && !adminDeletedOrder(f.id) && orderAgeDays(f) <= 30) merged.push(Object.assign({}, f, localMap[f.id] || {})); }catch(e){}
+      try{ if (f && f.id && !adminDeletedOrder(f.id) && orderAgeDays(f) <= ageCap) merged.push(Object.assign({}, f, localMap[f.id] || {})); }catch(e){}
     });
     try{
       Store.orders.forEach(o => {
-        if (o && o.id && !adminDeletedOrder(o.id) && orderAgeDays(o) <= 30 && !merged.some(x => x.id === o.id)) merged.push(o);
+        if (o && o.id && !adminDeletedOrder(o.id) && orderAgeDays(o) <= ageCap && !merged.some(x => x.id === o.id)) merged.push(o);
       });
     }catch(e){}
   }catch(e){}
   merged.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   return merged;
 }
-function renderFilters(){
-  const all = adminAllOrders();
-  const counts = { all: all.length, placed: 0, pending: 0, confirmed: 0, shipped: 0, delivered: 0, cod: 0, cancelled: 0 };
-  all.forEach(o => { const s = o.status || 'placed'; if (counts[s] !== undefined) counts[s]++; });
-  all.forEach(o => { if ((o.payment || '') === 'cod') counts.cod++; });
-  const defs = [
-    ['pending', '⏳ Payment Pending (' + counts.pending + ')'], ['confirmed', '✅ Confirmed (' + counts.confirmed + ')'],
-    ['shipped', '🚚 Shipped (' + counts.shipped + ')'], ['delivered', '✔ Delivered (' + counts.delivered + ')'],
-    ['cod', '💵 COD (' + counts.cod + ')'], ['cancelled', '❌ Cancelled (' + counts.cancelled + ')'],
-    ['all', '📦 All (' + counts.all + ')'], ['placed', '🆕 New (' + counts.placed + ')'],
-  ];
-  document.getElementById('tabBody').innerHTML =
-    '<input id="orderSearch" type="search" placeholder="🔍 Search orders — ID, customer name, phone…" autocomplete="off" value="' + esc(orderSearch) + '" style="width:100%;border:1.5px solid var(--line);border-radius:11px;padding:11px 13px;background:#fff;outline:none;margin-bottom:10px;font-size:15px">' +
-    '<div class="filter-chips">' + defs.map(([k, l]) =>
-      '<button type="button" class="filter-chip ' + (orderFilter === k ? 'on' : '') + '" data-of="' + k + '">' + l + '</button>').join('') + '</div>' +
-    '<div id="orderList" style="margin-top:10px"></div>' +
-    '<div style="text-align:center;margin-top:10px"><button type="button" class="btn btn-outline" id="moreOrders" style="width:auto;min-width:200px">Load More Orders ↓</button></div>';
-  document.getElementById('orderSearch').addEventListener('input', e => { orderSearch = e.target.value; orderPage = 1; renderOrderList(); });
-  document.querySelectorAll('[data-of]').forEach(b => b.addEventListener('click', () => {
-    orderFilter = b.dataset.of; orderPage = 1;
-    document.querySelectorAll('[data-of]').forEach(x => x.classList.toggle('on', x === b));
-    renderOrderList();
-  }));
+/* ============================ 🧾 V66 — ORDERS COMMAND CENTER ============================
+   Complete redesign of the admin Orders tab (owner brief, 2026-08-16).
+
+   WHAT DID NOT CHANGE — deliberately:
+     · the order objects themselves (Firestore `fsOrders` merged with this
+       device's `Store.orders`), their ids, items, customer, totals, payment
+       fields and every timestamp;
+     · how an order is created (checkout / pay page / manual order are untouched);
+     · `updateStatus()`'s side effects: V47 payment sync, the ONE real Purchase
+       fire (V37 `__purchaseTracked` guard), `dispatchOrder()`, the +7-day
+       auto-deliver window, reseller margin confirm/cancel, `FS.updateStatus()`
+       and the auto WhatsApp follow-up.
+
+   WHAT IS NEW: KPI counts, search + date-range + payment + status filters,
+   sorting, a 10-status workflow with a progress timeline, order details, an
+   editable order, a real printable/downloadable invoice, skeletons, an honest
+   cloud-error strip and a duplicate-write guard.
+
+   Accent #3B82F6 is scoped to this tab only — the rest of the admin console
+   keeps the V63 teal (owner decision, 2026-08-16).
+   ======================================================================================== */
+const ORDER_STATUSES = [
+  ['placed',           'New',              '🆕', 1],
+  ['pending',          'Payment Pending',  '⏳', 1],
+  ['confirmed',        'Confirmed',        '✅', 2],
+  ['processing',       'Processing',       '🧵', 3],
+  ['packed',           'Packed',           '📦', 4],
+  ['shipped',          'Shipped',          '🚚', 5],
+  ['out_for_delivery', 'Out for Delivery', '🛵', 6],
+  ['delivered',        'Delivered',        '✔️', 7],
+  ['cancelled',        'Cancelled',        '❌', 0],
+  ['returned',         'Returned',         '↩️', 0],
+];
+/* the happy path a parcel walks; used for the progress timeline */
+const ORDER_FLOW = ['placed', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'];
+/* which timestamp proves each step really happened */
+const ORDER_WHEN = {
+  placed: o => o.date || o.createdAt,
+  confirmed: o => o.confirmedAt || o.paidAt,
+  processing: o => o.processingAt,
+  packed: o => o.packedAt,
+  shipped: o => o.dispatchedAt,
+  out_for_delivery: o => o.outForDeliveryAt || o.ofdAt,
+  delivered: o => o.deliveredAt,
+  cancelled: o => o.cancelledAt,
+  returned: o => o.returnedAt,
+};
+/* header tiles. `keys` null = "everything"; otherwise the statuses it counts. */
+/* KPI groups are prefixed `k:` so they can never collide with a status key
+   ('shipped' as a TILE means shipped + out-for-delivery; 'shipped' as a CHIP
+   means shipped only — two different filters, two different values). */
+const ORDER_KPI = [
+  ['all',          'Total',      '📦', null],
+  ['k:awaiting',   'Pending',    '⏳', ['placed', 'pending']],
+  ['k:working',    'Processing', '🧵', ['confirmed', 'processing', 'packed']],
+  ['k:shipped',    'Shipped',    '🚚', ['shipped', 'out_for_delivery']],
+  ['k:delivered',  'Delivered',  '✔️', ['delivered']],
+  ['k:cancelled',  'Cancelled',  '❌', ['cancelled', 'returned']],
+];
+
+function ooSt(k){
+  const s = String(k || 'placed');
+  const hit = ORDER_STATUSES.find(x => x[0] === s);
+  /* an unknown legacy value is never silently rewritten — it keeps its own key
+     so saving the form cannot corrupt an order we do not recognise */
+  if (hit) return { k: hit[0], n: hit[1], ic: hit[2], step: hit[3] };
+  return { k: s, n: s.replace(/_/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase()), ic: '📦', step: 1 };
+}
+function ooStatusKey(o){ return ooSt((o && o.status) || 'placed').k; }
+function ooLabel(k){ return ooSt(k).n; }
+function ooIcon(k){ return ooSt(k).ic; }
+function ooStep(k){ return ooSt(k).step; }
+function ooQty(o){ try{ return (o.items || []).reduce((s, i) => s + (+i.qty || 1), 0); }catch(e){ return 0; } }
+function ooGrand(o){ try{ return +((o.totals || {}).grand || 0); }catch(e){ return 0; } }
+function ooDay(o){
+  const raw = (o && (o.date || o.createdAt)) || '';
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return '';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function ooAgo(o){
+  const raw = (o && (o.date || o.createdAt)) || '';
+  const d = new Date(raw); if (isNaN(d.getTime())) return '';
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins + ' min ago';
+  const h = Math.round(mins / 60);
+  if (h < 24) return h + ' hr ago';
+  const dd = Math.round(h / 24);
+  return dd + (dd === 1 ? ' day ago' : ' days ago');
+}
+/* payment badge — the V65 contract is untouched: paidClaimed is only the
+   customer's word, paidConfirmed is set by the owner. */
+function ooPayState(o){
+  const upi = String((o && o.payment) || '') === 'upi';
+  if (!upi) return { k: 'cod', cls: 'oo-p-cod', txt: '💵 COD (legacy)' };
+  if (o.paidConfirmed) return { k: 'paid', cls: 'oo-p-paid', txt: '✅ Paid — verified' };
+  if (o.paymentRejected) return { k: 'unpaid', cls: 'oo-p-bad', txt: '❌ Payment failed' };
+  if (o.paidClaimed || o.paymentClaimed) return { k: 'unpaid', cls: 'oo-p-claim', txt: '🔔 Customer says paid — VERIFY' };
+  return { k: 'unpaid', cls: 'oo-p-wait', txt: '💳 Payment not done' };
+}
+function ooFullAddress(c){
+  c = c || {};
+  const tail = [c.city, c.district, c.state].filter(x => String(x || '').trim()).map(x => String(x).trim());
+  return [String(c.address || '').trim()].concat(tail).filter(Boolean).join(', ') +
+    (c.pincode ? ' — ' + String(c.pincode).trim() : '');
+}
+function ooPhone(c){ return String(((c || {}).phone || '')).replace(/\D/g, ''); }
+
+/* ────────────────────────── filtering + sorting pipeline ────────────────────────── */
+function ooKpiCounts(all){
+  const c = {};
+  ORDER_STATUSES.forEach(s => { c[s[0]] = 0; });
+  let other = 0, paid = 0, unpaid = 0, revenue = 0;
+  (all || []).forEach(o => {
+    const k = ooStatusKey(o);
+    if (c[k] === undefined){ c[k] = 1; other++; } else c[k]++;
+    const ps = ooPayState(o);
+    if (ps.k === 'paid') paid++; else unpaid++;
+    if (o.paidConfirmed && k !== 'cancelled' && k !== 'returned') revenue += ooGrand(o);
+  });
+  return { byStatus: c, other: other, paid: paid, unpaid: unpaid, revenue: Math.round(revenue) };
+}
+function ooMatches(o){
+  /* status / KPI group */
+  const k = ooStatusKey(o);
+  if (orderFilter !== 'all'){
+    if (String(orderFilter).indexOf('k:') === 0){
+      const grp = ORDER_KPI.find(x => x[0] === orderFilter);
+      if (!grp || !grp[3] || grp[3].indexOf(k) < 0) return false;
+    } else if (k !== orderFilter) return false;
+  }
+  /* payment */
+  if (orderPay !== 'all'){
+    const ps = ooPayState(o);
+    if (orderPay === 'upi' || orderPay === 'cod'){ if (String(o.payment || '') !== orderPay) return false; }
+    else if (orderPay === 'paid'){ if (ps.k !== 'paid') return false; }
+    else if (orderPay === 'unpaid'){ if (ps.k === 'paid') return false; }
+  }
+  /* date range (inclusive, device-local days) */
+  if (orderFrom || orderTo){
+    const day = ooDay(o);
+    if (!day) return false;
+    if (orderFrom && day < orderFrom) return false;
+    if (orderTo && day > orderTo) return false;
+  }
+  /* search: order id / customer name / mobile (also matches the tail of a number) */
+  const q = String(orderSearch || '').trim().toLowerCase();
+  if (q){
+    const c = o.customer || {};
+    const hay = [o.id, c.name, c.phone, c.city, c.pincode, (c.address || '')]
+      .concat((o.items || []).map(i => (i.name || '') + ' ' + (i.id || '') + ' ' + (i.sku || '')))
+      .join(' ').toLowerCase();
+    if (hay.indexOf(q) < 0) return false;
+  }
+  return true;
+}
+function ooSort(list){
+  const arr = (list || []).slice();
+  if (orderSort === 'oldest') arr.sort((a, b) => String(a.date || a.createdAt || '').localeCompare(String(b.date || b.createdAt || '')));
+  else if (orderSort === 'high') arr.sort((a, b) => ooGrand(b) - ooGrand(a) || String(b.date || '').localeCompare(String(a.date || '')));
+  else if (orderSort === 'low') arr.sort((a, b) => ooGrand(a) - ooGrand(b) || String(b.date || '').localeCompare(String(a.date || '')));
+  else arr.sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')));
+  return arr;
+}
+function ooFiltered(all){ return ooSort((all || adminAllOrders()).filter(ooMatches)); }
+function ooActiveFilterCount(){
+  return (orderSearch ? 1 : 0) + (orderFilter !== 'all' ? 1 : 0) + (orderPay !== 'all' ? 1 : 0) +
+    (orderFrom ? 1 : 0) + (orderTo ? 1 : 0) + (orderSort !== 'newest' ? 1 : 0);
+}
+function ooResetFilters(){
+  orderSearch = ''; orderFilter = 'all'; orderPay = 'all'; orderFrom = ''; orderTo = ''; orderSort = 'newest'; orderPage = 1;
+  renderFilters(); renderOrderList();
+}
+/* a date-range filter must be able to reach older orders, so the 30-day window
+   widens to cover whatever the owner actually asked for (default stays 30). */
+function orderAgeCap(){
+  let cap = 30;
+  try{
+    if (orderFrom){ const d = new Date(orderFrom + 'T00:00:00'); if (!isNaN(d.getTime())) cap = Math.max(cap, Math.ceil((Date.now() - d.getTime()) / 864e5) + 1); }
+    if (orderTo){ const d = new Date(orderTo + 'T00:00:00'); if (!isNaN(d.getTime())) cap = Math.max(cap, Math.ceil((Date.now() - d.getTime()) / 864e5) + 1); }
+  }catch(e){}
+  return Math.min(1095, cap);
 }
 
-function renderOrderList(){
-  const wrap = document.getElementById('orderList'); if (!wrap) return;
-  let all = adminAllOrders();
-  if (orderSearch){
-    const q = orderSearch.toLowerCase();
-    all = all.filter(o => String((o.id || '') + ' ' + ((o.customer || {}).name || '') + ' ' + ((o.customer || {}).phone || '')).toLowerCase().includes(q));
+/* ────────────────────────── skeletons / empty / error ────────────────────────── */
+function ooSkeleton(n){
+  let out = '';
+  for (let i = 0; i < (n || 3); i++){
+    out += '<div class="order-card oo-card oo-sk" aria-hidden="true">' +
+      '<div class="oo-sk-l oo-sk-hd"></div>' +
+      '<div class="oo-sk-row"><span class="oo-sk-l" style="width:38%"></span><span class="oo-sk-l" style="width:22%"></span></div>' +
+      '<div class="oo-sk-row"><span class="oo-sk-l" style="width:70%"></span></div>' +
+      '<div class="oo-sk-row"><span class="oo-sk-l" style="width:52%"></span><span class="oo-sk-l" style="width:26%"></span></div>' +
+    '</div>';
   }
-  const list = orderFilter === 'all' ? all
-    : orderFilter === 'cod' ? all.filter(o => (o.payment || '') === 'cod')
-    : all.filter(o => (o.status || 'placed') === orderFilter);
-  if (!list.length){
-    wrap.innerHTML = '<div class="empty"><div class="e-ic">📭</div><b>No orders here yet</b></div>';
+  return out;
+}
+function ooEmpty(){
+  const filtered = ooActiveFilterCount() > 0;
+  return '<div class="empty oo-empty">' +
+    '<div class="e-ic">' + (filtered ? '🔍' : '📭') + '</div>' +
+    '<b>' + (filtered ? 'No orders match these filters' : 'No orders here yet') + '</b>' +
+    '<span class="muted small">' + (filtered
+      ? 'Search / date range / status / payment — ஏதாவது ஒண்ணு தான் இதுக்கு காரணம்.'
+      : 'A new order will appear here the moment a customer checks out.') + '</span>' +
+    (filtered ? '<button type="button" class="btn btn-outline btn-sm" id="ooClear" style="width:auto;margin-top:10px">✖ Clear all filters</button>' : '') +
+  '</div>';
+}
+function ooCloudStrip(){
+  if (!ordersCloudErr) return '';
+  return '<div class="oo-err" role="status">' +
+    '<b>☁️ Firestore orders வரல</b>' +
+    '<span>' + esc(ordersCloudErr) + '</span>' +
+    '<small>இந்த device-ல save ஆன orders மட்டும் தான் இப்போ தெரியுது. Internet / rules சரியா இருந்தா தானா சரி ஆகும்.</small>' +
+    '<button type="button" class="oo-err-b" id="ooRetry">🔄 Retry</button>' +
+  '</div>';
+}
+
+/* ────────────────────────── the tab chrome (header + tools) ────────────────────────── */
+function renderFilters(){
+  const body = document.getElementById('tabBody'); if (!body) return;
+  const all = adminAllOrders();
+  const c = ooKpiCounts(all);
+  const kpis = ORDER_KPI.map(([key, label, icon, keys]) => {
+    const n = keys ? keys.reduce((s, k) => s + (c.byStatus[k] || 0), 0) : all.length;
+    return '<button type="button" class="oo-kpi' + (orderFilter === key ? ' on' : '') + '" data-of="' + key + '" title="Show only ' + label + '">' +
+      '<span class="oo-kpi-ic" aria-hidden="true">' + icon + '</span>' +
+      '<span class="oo-kpi-n">' + n + '</span>' +
+      '<span class="oo-kpi-l">' + label + '</span>' +
+    '</button>';
+  }).join('');
+
+  const chips = [['all', '📦 All (' + all.length + ')']].concat(
+    ORDER_STATUSES.map(s => [s[0], s[2] + ' ' + s[1] + ' (' + (c.byStatus[s[0]] || 0) + ')'])
+  ).map(([k, l]) => '<button type="button" class="filter-chip oo-chip' + (orderFilter === k ? ' on' : '') + '" data-of="' + k + '">' + l + '</button>').join('');
+
+  const presets = [['', 'All time'], ['0', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']].map(([d, l]) =>
+    '<button type="button" class="oo-pre" data-oodays="' + d + '">' + l + '</button>').join('');
+
+  body.innerHTML =
+  '<section class="oo">' +
+    '<header class="oo-head">' +
+      '<div class="oo-head-t">' +
+        '<h2 class="oo-title">Orders</h2>' +
+        '<p class="oo-sub">' + all.length + ' orders in view · ' + c.paid + ' paid &amp; verified · ' + c.unpaid + ' awaiting payment · collected <b>' + money(c.revenue) + '</b></p>' +
+      '</div>' +
+      '<div class="oo-head-a">' +
+        '<span class="oo-sync' + (FS.enabled() ? (ordersCloudErr ? ' bad' : ' ok') : ' off') + '">' +
+          (FS.enabled() ? (ordersCloudErr ? '☁️ Cloud error' : (ordersLoaded ? '🟢 Live' : '🟡 Connecting…')) : '💾 Device only') +
+        '</span>' +
+        '<button type="button" class="oo-icobtn" id="ooRefresh" title="Refresh orders" aria-label="Refresh orders">⟳</button>' +
+      '</div>' +
+    '</header>' +
+    '<div class="oo-kpis" role="group" aria-label="Order counts">' + kpis + '</div>' +
+    '<div class="oo-tools">' +
+      '<div class="oo-search">' +
+        '<span class="oo-s-ic" aria-hidden="true">🔍</span>' +
+        '<input id="orderSearch" type="search" placeholder="Search order ID, customer name or mobile…" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(orderSearch) + '" aria-label="Search orders">' +
+        (orderSearch ? '<button type="button" class="oo-s-x" id="ooSearchX" aria-label="Clear search">✕</button>' : '') +
+      '</div>' +
+      '<div class="oo-row">' +
+        '<label class="oo-fld"><span>From</span><input type="date" id="ooFrom" value="' + esc(orderFrom) + '" max="' + esc(orderTo || '') + '"></label>' +
+        '<label class="oo-fld"><span>To</span><input type="date" id="ooTo" value="' + esc(orderTo) + '" min="' + esc(orderFrom || '') + '"></label>' +
+        '<label class="oo-fld"><span>Payment</span><select id="ooPay">' +
+          ['all:All payments', 'upi:UPI', 'cod:COD (legacy)', 'paid:Paid ✅', 'unpaid:Not paid'].map(x => {
+            const [v, l] = x.split(':');
+            return '<option value="' + v + '"' + (orderPay === v ? ' selected' : '') + '>' + l + '</option>';
+          }).join('') +
+        '</select></label>' +
+        '<label class="oo-fld"><span>Sort</span><select id="ooSort">' +
+          ['newest:Newest first', 'oldest:Oldest first', 'high:Amount — high to low', 'low:Amount — low to high'].map(x => {
+            const [v, l] = x.split(':');
+            return '<option value="' + v + '"' + (orderSort === v ? ' selected' : '') + '>' + l + '</option>';
+          }).join('') +
+        '</select></label>' +
+      '</div>' +
+      '<div class="oo-row oo-pres">' + presets +
+        (ooActiveFilterCount() ? '<button type="button" class="oo-pre oo-pre-x" id="ooClear2">✖ Clear (' + ooActiveFilterCount() + ')</button>' : '') +
+      '</div>' +
+      '<div class="filter-chips oo-chips" role="group" aria-label="Filter by status">' + chips + '</div>' +
+    '</div>' +
+    ooCloudStrip() +
+    '<div id="orderList" class="oo-list" aria-live="polite"></div>' +
+    '<div class="oo-foot"><button type="button" class="btn btn-outline" id="moreOrders">Load more orders ↓</button>' +
+      '<span class="oo-count" id="ooShown"></span></div>' +
+  '</section>';
+
+  /* ── wiring (the DOM is rebuilt on every render, so listeners die with it) ── */
+  const si = document.getElementById('orderSearch');
+  if (si){
+    si.addEventListener('input', e => { orderSearch = e.target.value; orderPage = 1; renderOrderList(); });
+    si.addEventListener('keydown', e => { if (e.key === 'Escape'){ orderSearch = ''; renderFilters(); renderOrderList(); } });
+    if (ooFocusSearch){ try{ si.focus(); si.setSelectionRange(si.value.length, si.value.length); }catch(e){} ooFocusSearch = false; }
+  }
+  const sx = document.getElementById('ooSearchX');
+  if (sx) sx.addEventListener('click', () => { orderSearch = ''; orderPage = 1; renderFilters(); renderOrderList(); });
+  document.querySelectorAll('[data-of]').forEach(b => b.addEventListener('click', () => {
+    orderFilter = b.dataset.of; orderPage = 1;
+    document.querySelectorAll('[data-of]').forEach(x => x.classList.toggle('on', x === b || x.dataset.of === orderFilter));
+    renderOrderList();
+  }));
+  const bind = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+  bind('ooFrom', 'change', e => { orderFrom = e.target.value; if (orderFrom && orderTo && orderFrom > orderTo) orderTo = orderFrom; orderPage = 1; renderFilters(); renderOrderList(); });
+  bind('ooTo', 'change', e => { orderTo = e.target.value; if (orderFrom && orderTo && orderTo < orderFrom) orderFrom = orderTo; orderPage = 1; renderFilters(); renderOrderList(); });
+  bind('ooPay', 'change', e => { orderPay = e.target.value; orderPage = 1; renderOrderList(); });
+  bind('ooSort', 'change', e => { orderSort = e.target.value; orderPage = 1; renderOrderList(); });
+  bind('ooRefresh', 'click', () => {
+    ordersLoaded = false; ordersCloudErr = '';
+    try{ if (FS.enabled()) FS._getDb(); }catch(e){}
+    renderFilters(); renderOrderList();
+    toast('⟳ Refreshing orders…');
+  });
+  bind('ooRetry', 'click', () => { ordersCloudErr = ''; ordersLoaded = false; try{ if (FS.enabled()){ FS._db = null; FS._loading = null; FS._getDb(); } }catch(e){} renderFilters(); renderOrderList(); });
+  bind('ooClear', 'click', ooResetFilters);
+  bind('ooClear2', 'click', ooResetFilters);
+  document.querySelectorAll('[data-oodays]').forEach(b => b.addEventListener('click', () => {
+    const d = b.dataset.oodays;
+    if (d === ''){ orderFrom = ''; orderTo = ''; }
+    else {
+      const to = new Date(); const from = new Date(Date.now() - (+d) * 864e5);
+      const iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+      orderFrom = iso(from); orderTo = iso(to);
+    }
+    orderPage = 1; renderFilters(); renderOrderList();
+  }));
+  renderOrderList(all);
+}
+
+/* ────────────────────────── the list ────────────────────────── */
+function renderOrderList(pre){
+  const wrap = document.getElementById('orderList'); if (!wrap) return;
+  const all = pre || adminAllOrders();
+  if (!ordersLoaded && FS.enabled() && !all.length){
+    wrap.innerHTML = ooSkeleton(3);
+    const sh = document.getElementById('ooShown'); if (sh) sh.textContent = 'Loading orders from Firestore…';
+    const mo = document.getElementById('moreOrders'); if (mo) mo.style.display = 'none';
     return;
   }
-  const visible = list.slice(0, orderPage * ORDER_PAGE_SIZE);
+  const list = ooFiltered(all);
+  if (!list.length){
+    wrap.innerHTML = ooEmpty();
+    const sh0 = document.getElementById('ooShown'); if (sh0) sh0.textContent = '0 orders';
+    const mo0 = document.getElementById('moreOrders'); if (mo0) mo0.style.display = 'none';
+    const cl = document.getElementById('ooClear'); if (cl) cl.addEventListener('click', ooResetFilters);
+    return;
+  }
+  const size = ORDER_PAGE_SIZE;
+  const visible = list.slice(0, orderPage * size);
   const html = [];
   visible.forEach(o => {
-    try{ html.push(orderCard(o)); }catch(e){ /* skip a corrupt order — never break the list */ }
+    try{ html.push(orderCard(o)); }catch(e){ /* one corrupt order must never blank the list */ }
   });
-  wrap.innerHTML = html.join('') || '<div class="empty"><div class="e-ic">📭</div><b>No orders here yet</b></div>';
+  wrap.innerHTML = html.join('') || ooEmpty();
+  const hasMore = orderPage * size < list.length;
   const mo = document.getElementById('moreOrders');
   if (mo){
-    const hasMore = orderPage * ORDER_PAGE_SIZE < list.length;
     mo.style.display = hasMore ? 'inline-flex' : 'none';
+    mo.textContent = 'Load more orders ↓  (' + Math.min(size, list.length - visible.length) + ' more)';
     mo.onclick = () => { orderPage++; renderOrderList(); };
+    mo.disabled = false;
   }
+  const sh = document.getElementById('ooShown');
+  if (sh) sh.textContent = 'Showing ' + visible.length + ' of ' + list.length + (list.length !== all.length ? ' (filtered from ' + all.length + ')' : '');
+  /* ⏳ re-apply the per-order write guard: a select stays locked while its own
+     status update is still in flight, so a double tap cannot write twice */
+  try{
+    statusBusy.forEach(id => {
+      const s = wrap.querySelector('select[data-status="' + id + '"]');
+      if (s){ s.disabled = true; s.closest('.oo-card').classList.add('oo-busy'); }
+    });
+  }catch(e){}
 }
+
+/* the coupon is not stored on every order shape (checkout keeps it on the
+   customer draft, the manual-order path on the order) — read both, invent none */
+function ooCoupon(o){
+  try{ return String((o && (o.coupon || (o.customer || {}).coupon || (o.totals || {}).coupon)) || ''); }catch(e){ return ''; }
+}
+
+/* ────────────────────────── one order card ────────────────────────── */
 function orderCard(o){
-  const st = o.status || 'placed';
-  const c = o.customer || {}; const t = o.totals || {};
-  /* 🖼️ per-item rows: saree name, SKU, photo preview + WhatsApp share photo */
+  const st = ooStatusKey(o);
+  const meta = ooSt(st);
+  const c = o.customer || {};
+  const t = o.totals || {};
+  const pay = ooPayState(o);
+  const phone = ooPhone(c);
+  const waOk = /^[6-9]\d{9}$/.test(phone);
+  const busy = statusBusy.has(String(o.id));
+
+  /* product rows — real catalogue lookup, same as before (photo, name, SKU,
+     variant, qty × rate = line total) + the existing WhatsApp share button */
   const rows = (o.items || []).map(i => {
     const p = byId(i.id) || {};
-    /* 🔧 fix TDZ shadowing: capture the global img() fallback BEFORE naming a
-       local const — a product missing from the catalog used to crash the card */
     const fallbackPic = (typeof img === 'function') ? img('printed-cotton.jpg') : 'images/products/printed-cotton.jpg';
     const pic = p.img || i.img || fallbackPic;
     const sku = p.sku || i.sku || i.id || '';
     const prodLink = (p.img ? (repoBase() + 'product.html?id=' + encodeURIComponent(i.id)) : '#');
-    /* generic share (no target number) → admin can forward to anyone / any group */
-    const shareMsg = 'https://wa.me/?text=' + encodeURIComponent('🪡 SK Sarees — ' + (i.name || '') + '\nSKU: ' + (sku || '') + '\nPrice: ' + money(i.price || 0) + (p.img ? '\n👉 ' + location.origin + prodLink : '') + '\n\nஉங்களுக்கு இந்த சேலை பிடிச்சிருக்கா? சொல்லுங்க! 😊');
-    return '<div class="order-item">' +
-      '<a href="' + prodLink + '" target="_blank" rel="noopener" title="Open product page"><img src="' + esc(pic) + '" alt="' + esc(i.name) + '" loading="lazy" decoding="async" width="100" height="100" style="width:100px;height:100px;object-fit:cover;border-radius:8px" onerror="imgSafe(this)" onload="imgLoaded(this)"></a>' +
-      '<div class="oi-info"><b>' + esc(i.name) + '</b>' +
-      '<small>SKU: ' + esc(sku) + (i.colour ? ' • 🎨 ' + esc(i.colour) : '') + '</small>' +
-      '<small>' + money(i.price || 0) + ' × ' + (i.qty || 1) + '</small></div>' +
-      '<a class="btn btn-wa btn-sm" style="width:auto;min-width:0;padding:6px 10px;font-size:.7rem" href="' + shareMsg + '" target="_blank" rel="noopener" title="Share saree photo on WhatsApp">📤 Share</a>' +
+    const qty = +i.qty || 1;
+    const rate = +i.price || 0;
+    const shareMsg = 'https://wa.me/?text=' + encodeURIComponent('🪡 SK Sarees — ' + (i.name || '') + '\nSKU: ' + (sku || '') + '\nPrice: ' + money(rate) + (p.img ? '\n👉 ' + location.origin + prodLink : '') + '\n\nஉங்களுக்கு இந்த சேலை பிடிச்சிருக்கா? சொல்லுங்க! 😊');
+    return '<div class="order-item oo-item">' +
+      '<a class="oo-item-img" href="' + prodLink + '" target="_blank" rel="noopener" title="Open product page">' +
+        '<img src="' + esc(pic) + '" alt="' + esc(i.name || '') + '" loading="lazy" decoding="async" width="64" height="64" onerror="imgSafe(this)" onload="imgLoaded(this)">' +
+      '</a>' +
+      '<div class="oi-info oo-item-info">' +
+        '<b class="oo-item-n" title="' + esc(i.name || '') + '">' + esc(i.name || 'Product') + '</b>' +
+        '<small class="oo-item-s">SKU ' + esc(sku) + (i.colour ? ' · 🎨 ' + esc(i.colour) : '') + (i.size ? ' · 📏 ' + esc(i.size) : '') + '</small>' +
+        '<small class="oo-item-q">' + money(rate) + ' × ' + qty + '</small>' +
+      '</div>' +
+      '<div class="oo-item-r">' +
+        '<b class="oo-item-t">' + money(rate * qty) + '</b>' +
+        '<a class="oo-share" href="' + shareMsg + '" target="_blank" rel="noopener" title="Share this saree on WhatsApp">📤</a>' +
+      '</div>' +
     '</div>';
   }).join('');
-  return '<div class="order-card">' +
-    '<div class="oc-top"><b>#' + o.id + '</b><span class="status-pill status-' + st + '">' + esc(st.replace(/_/g, ' ')) + '</span>' +
-      /* UPI payment state - shows the admin which online orders still need
-         payment verification (customer marked paid vs not paid yet) */
-      /* 💳 V65 — three honest states. `paidClaimed` is only the CUSTOMER's
-         word; `paidConfirmed` is set by YOU after you see the UPI credit. */
-      ((o.payment || '') === 'upi'
-        ? (o.paidConfirmed
-            ? ' <span class="status-pill status-delivered">✅ Paid — verified</span>'
-            : (o.paidClaimed || o.paymentClaimed
-                ? ' <span class="status-pill status-paywait">🔔 Customer says paid — VERIFY</span>'
-                : ' <span class="status-pill status-paywait">💳 Payment Not Done</span>'))
-        : '') +
+
+  const disc = (+t.discount || 0) + (+t.bundle || 0) + (+t.online || 0) + (+t.pts || 0);
+
+  /* status <select> — the SAME data-status attribute the existing change
+     listener already handles, now with all 10 workflow statuses */
+  const opts = ORDER_STATUSES.map(s =>
+    '<option value="' + s[0] + '"' + (st === s[0] ? ' selected' : '') + '>' + s[2] + ' ' + s[1] + '</option>').join('') +
+    (ORDER_STATUSES.some(s => s[0] === st) ? '' : '<option value="' + esc(st) + '" selected>' + esc(meta.n) + ' (unknown)</option>');
+
+  return '<article class="order-card oo-card oo-s-' + esc(st) + (busy ? ' oo-busy' : '') + '" data-oid="' + esc(o.id) + '">' +
+    /* ── header ── */
+    '<header class="oo-hd">' +
+      '<div class="oo-hd-l">' +
+        '<div class="oo-id">#' + esc(o.id) + '<button type="button" class="oo-copy" data-copy="' + esc(o.id) + '" title="Copy order ID" aria-label="Copy order ID">⧉</button></div>' +
+        '<div class="oo-when">🕒 ' + esc(fmtDT(o.date || o.createdAt) || '—') + '<span class="oo-ago">' + esc(ooAgo(o)) + '</span></div>' +
+      '</div>' +
+      '<div class="oo-hd-r">' +
+        '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + meta.ic + ' ' + esc(meta.n) + '</span>' +
+        '<span class="oo-badge ' + pay.cls + '">' + esc(pay.txt) + '</span>' +
+      '</div>' +
+    '</header>' +
+
+    /* ── money-critical strip: unverified UPI payment ── */
+    (pay.k === 'paid' ? '' :
+      '<div class="oo-alert ' + (pay.cls === 'oo-p-claim' ? 'warn' : 'idle') + '">' +
+        (pay.cls === 'oo-p-claim'
+          ? '<b>🔔 ' + esc(c.name || 'Customer') + ' "I have paid" அழுத்திட்டாங்க — UPI-ல பணம் வந்துச்சான்னு பாருங்க.</b>'
+          : '<b>💳 இந்த order-க்கு இன்னும் payment confirm ஆகல.</b>') +
+        '<div class="oo-alert-b">' +
+          '<button type="button" class="btn btn-buy btn-sm" data-markpaid="' + esc(o.id) + '" style="width:auto">✅ Payment Received</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-markunpaid="' + esc(o.id) + '" style="width:auto;color:var(--red)">❌ Not Received</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-paylink="' + esc(o.id) + '" style="width:auto">🔗 Payment Link</button>' +
+        '</div>' +
+      '</div>') +
+
+    /* ── customer ── */
+    '<div class="oo-cust">' +
+      '<div class="oo-cust-t">' +
+        '<span class="oo-av" aria-hidden="true">' + esc(String(c.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
+        '<div class="oo-cust-n"><b>' + esc(c.name || '—') + '</b>' +
+          '<span class="oo-cust-p">📞 ' + esc(c.phone || '—') +
+            '<button type="button" class="oo-copy" data-copy="' + esc(c.phone || '') + '" title="Copy mobile" aria-label="Copy mobile">⧉</button></span>' +
+        '</div>' +
+      '</div>' +
+      '<p class="oo-addr">📍 ' + esc(ooFullAddress(c) || '—') +
+        '<button type="button" class="oo-copy" data-copy="' + esc(ooFullAddress(c)) + '" title="Copy full address" aria-label="Copy address">⧉</button></p>' +
+      '<div class="oo-cust-b">' +
+        (waOk ? '<a class="oo-mini wa" href="' + esc(waLink('Hi ' + (c.name || '') + '! — SK Sarees 🪡', phone)) + '" target="_blank" rel="noopener" title="WhatsApp this customer">💬 WhatsApp</a>' : '') +
+        (waOk ? '<a class="oo-mini call" href="tel:+91' + esc(phone) + '" title="Call this customer">📞 Call</a>' : '') +
+        '<a class="oo-mini" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ooFullAddress(c)) + '" target="_blank" rel="noopener" title="Open the address in Maps">🗺️ Map</a>' +
+      '</div>' +
     '</div>' +
-    '<div class="oc-items">' + fmtDT(o.date || o.createdAt) + '<br>' +
-      '👤 <b style="color:#000">' + esc(c.name || '') + '</b><br>' +
-      '📞 ' + esc(c.phone || '') + '<br>' +
-      '🏠 <b style="color:#000;font-weight:800">' + esc(c.address || '') +
-        [c.city, c.district, c.state].filter(x => String(x || '').trim()).map(x => ', ' + esc(String(x).trim())).join('') +
-        ' — ' + esc(c.pincode || '') + '</b><br>' +
-      '<b>' + money(t.grand || 0) + '</b> (' + (o.payment || '').toUpperCase() + ')</div>' +
-    '<div class="order-items">' + rows + '</div>' +
-    '<select data-status="' + o.id + '">' +
-      '<option value="placed"' + (st === 'placed' ? ' selected' : '') + '>Placed</option>' +
-      '<option value="pending"' + (st === 'pending' ? ' selected' : '') + '>⏳ Payment Pending</option>' +
-      '<option value="confirmed"' + (st === 'confirmed' ? ' selected' : '') + '>Confirmed</option>' +
-      '<option value="shipped"' + (st === 'shipped' ? ' selected' : '') + '>Shipped</option>' +
-      '<option value="delivered"' + (st === 'delivered' ? ' selected' : '') + '>Delivered</option>' +
-      '<option value="cancelled"' + (st === 'cancelled' ? ' selected' : '') + '>❌ Cancelled</option>' +
-    '</select>' +
-    '<div class="oc-btns">' +
-      '<a class="btn btn-wa btn-sm" href="' + waLink(TPL_CONFIRM(o), c.phone) + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>Send Confirmation</a>' +
-      '<a class="btn btn-outline btn-sm" href="' + waLink(TPL_DELIVERY(o), c.phone) + '" target="_blank" rel="noopener">🚚 Send Delivery Reminder</a>' +
-      (o.paidConfirmed ? '' : '<button type="button" class="btn btn-outline btn-sm" data-paylink="' + esc(o.id) + '" style="width:auto">🔗 Payment Link</button>') +
-      (o.paidConfirmed || (o.payment || '') === 'cod' ? '' :
-        '<button type="button" class="btn btn-buy btn-sm" data-markpaid="' + esc(o.id) + '" style="width:auto">✅ Payment Received</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-markunpaid="' + esc(o.id) + '" style="width:auto;color:var(--red)">❌ Not Received</button>') +
-      '<button type="button" class="btn btn-buy btn-sm" data-label="' + esc(o.id) + '" style="width:auto">🧾 Courier Label</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-delorder="' + esc(o.id) + '" style="width:auto;color:var(--red)">🗑️ Delete Order</button>' +
-    '</div></div>';
+
+    /* ── items ── */
+    '<div class="order-items oo-items">' + rows + '</div>' +
+
+    /* ── summary ── */
+    '<div class="oo-sum">' +
+      '<div class="oo-sum-r"><span>Subtotal (' + ooQty(o) + ' item' + (ooQty(o) === 1 ? '' : 's') + ')</span><b>' + money(+t.itemsTotal || (o.items || []).reduce((s, i) => s + (+i.price || 0) * (+i.qty || 1), 0)) + '</b></div>' +
+      (disc > 0 ? '<div class="oo-sum-r ok"><span>Discount</span><b>− ' + money(disc) + '</b></div>' : '') +
+      '<div class="oo-sum-r"><span>Shipping</span><b>' + ((+t.shipping || 0) > 0 ? money(+t.shipping) : 'FREE') + '</b></div>' +
+      '<div class="oo-sum-r oo-sum-t"><span>Total</span><b>' + money(+t.grand || 0) + '</b></div>' +
+      '<div class="oo-sum-m"><span>' + (String(o.payment || '').toUpperCase() || '—') + '</span>' +
+        (ooCoupon(o) ? '<span>🎟️ ' + esc(ooCoupon(o)) + '</span>' : '') +
+        (o.reseller ? '<span>🤝 ' + esc(o.reseller.code || '') + '</span>' : '') +
+      '</div>' +
+    '</div>' +
+
+    /* ── status + actions ── */
+    '<div class="oo-act">' +
+      '<label class="oo-st"><span>Update status</span>' +
+        '<select data-status="' + esc(o.id) + '" class="oo-sel"' + (busy ? ' disabled' : '') + ' aria-label="Update status for order ' + esc(o.id) + '">' + opts + '</select>' +
+        (busy ? '<span class="oo-spin" aria-hidden="true"></span>' : '') +
+      '</label>' +
+      '<div class="oc-btns oo-btns">' +
+        '<button type="button" class="oo-b pri" data-ooview="' + esc(o.id) + '">👁 View details</button>' +
+        '<button type="button" class="oo-b" data-ooprint="' + esc(o.id) + '">🖨 Print invoice</button>' +
+        '<button type="button" class="oo-b" data-oodl="' + esc(o.id) + '">⬇ Download</button>' +
+        '<button type="button" class="oo-b" data-ooedit="' + esc(o.id) + '">✏️ Edit</button>' +
+        '<button type="button" class="oo-b" data-label="' + esc(o.id) + '">🧾 Courier label</button>' +
+        (waOk ? '<a class="oo-b wa" href="' + esc(waLink(TPL_CONFIRM(o), phone)) + '" target="_blank" rel="noopener">💬 Confirmation</a>' : '') +
+        (waOk ? '<a class="oo-b" href="' + esc(waLink(TPL_DELIVERY(o), phone)) + '" target="_blank" rel="noopener">🚚 Delivery reminder</a>' : '') +
+        (st === 'cancelled' ? '' : '<button type="button" class="oo-b danger" data-oocancel="' + esc(o.id) + '">🚫 Cancel order</button>') +
+        '<button type="button" class="oo-b ghost" data-delorder="' + esc(o.id) + '">🗑 Delete</button>' +
+      '</div>' +
+    '</div>' +
+  '</article>';
 }
+
+/* ────────────────────────── progress timeline ────────────────────────── */
+function ooTimeline(o){
+  const st = ooStatusKey(o);
+  const cur = ooStep(st);
+  const dead = (st === 'cancelled' || st === 'returned');
+  const nodes = [];
+  /* an order waiting for money gets its own amber node before the flow */
+  if (st === 'pending') nodes.push({ k: 'pending', state: 'now', when: ORDER_WHEN.pending ? ORDER_WHEN.pending(o) : (o.date || o.createdAt) });
+  ORDER_FLOW.forEach((k, i) => {
+    let state = 'todo';
+    if (dead) state = 'todo';
+    else if (cur > ooStep(k)) state = 'done';
+    else if (cur === ooStep(k)) state = 'now';
+    /* `placed` and `confirmed` share step numbers with nothing else, but two
+       statuses can share a step (placed/pending) — compare by index too */
+    if (!dead && state === 'todo' && ORDER_FLOW.indexOf(st) > i) state = 'done';
+    nodes.push({ k: k, state: state, when: ORDER_WHEN[k] ? ORDER_WHEN[k](o) : '' });
+  });
+  if (dead) nodes.push({ k: st, state: 'dead', when: ORDER_WHEN[st] ? ORDER_WHEN[st](o) : '' });
+  return '<ol class="oo-tl">' + nodes.map(n => {
+    const m = ooSt(n.k);
+    return '<li class="oo-tl-i ' + n.state + '">' +
+      '<span class="oo-tl-d" aria-hidden="true">' + (n.state === 'done' ? '✓' : m.ic) + '</span>' +
+      '<span class="oo-tl-x"><b>' + esc(m.n) + '</b>' +
+        '<small>' + (n.when ? esc(fmtDT(n.when)) : (n.state === 'todo' ? '—' : '')) + '</small>' +
+      '</span></li>';
+  }).join('') + '</ol>';
+}
+
+/* ────────────────────────── order details modal ────────────────────────── */
+function orderDetailsHtml(o){
+  const c = o.customer || {}, t = o.totals || {};
+  const st = ooStatusKey(o), meta = ooSt(st), pay = ooPayState(o);
+  const disc = (+t.discount || 0) + (+t.bundle || 0) + (+t.online || 0) + (+t.pts || 0);
+  const stamps = [
+    ['Order placed', o.date || o.createdAt], ['Payment claimed', o.paidClaimedAt], ['Payment verified', o.paidAt],
+    ['Confirmed', o.confirmedAt], ['Processing', o.processingAt], ['Packed', o.packedAt], ['Dispatched', o.dispatchedAt],
+    ['Out for delivery', o.outForDeliveryAt || o.ofdAt], ['Delivered', o.deliveredAt], ['Auto-deliver by', o.deliverBy],
+    ['Cancelled', o.cancelledAt], ['Returned', o.returnedAt], ['Payment rejected', o.paymentRejectedAt],
+  ].filter(x => x[1]);
+  const rows = (o.items || []).map(i => {
+    const p = byId(i.id) || {};
+    const pic = p.img || i.img || ((typeof img === 'function') ? img('printed-cotton.jpg') : '');
+    const qty = +i.qty || 1, rate = +i.price || 0;
+    return '<tr><td class="oo-ti"><img src="' + esc(pic) + '" alt="" loading="lazy" onerror="imgSafe(this)">' +
+      '<span><b>' + esc(i.name || '') + '</b><small>' + esc(p.sku || i.sku || i.id || '') +
+      (i.colour ? ' · ' + esc(i.colour) : '') + (i.size ? ' · ' + esc(i.size) : '') + '</small></span></td>' +
+      '<td class="n">' + qty + '</td><td class="n">' + money(rate) + '</td><td class="n"><b>' + money(rate * qty) + '</b></td></tr>';
+  }).join('');
+  return '<div class="oo-modal">' +
+    '<div class="oo-m-hd">' +
+      '<div><b class="oo-m-id">#' + esc(o.id) + '</b>' +
+        '<span class="oo-m-when">' + esc(fmtDT(o.date || o.createdAt) || '') + ' · ' + esc(ooAgo(o)) + '</span></div>' +
+      '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + meta.ic + ' ' + esc(meta.n) + '</span>' +
+    '</div>' +
+    '<div class="oo-m-pay ' + pay.cls + '">' + esc(pay.txt) + ' · ' + esc(String(o.payment || '').toUpperCase()) +
+      ' · Total <b>' + money(+t.grand || 0) + '</b></div>' +
+
+    '<h4 class="oo-m-h">📦 Progress</h4>' + ooTimeline(o) +
+
+    '<h4 class="oo-m-h">👤 Customer</h4>' +
+    '<div class="oo-m-cust"><b>' + esc(c.name || '—') + '</b><span>📞 ' + esc(c.phone || '—') + '</span>' +
+      '<p>' + esc(ooFullAddress(c) || '—') + '</p></div>' +
+
+    '<h4 class="oo-m-h">🧾 Items</h4>' +
+    '<table class="oo-table"><thead><tr><th>Product</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Total</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table>' +
+
+    '<h4 class="oo-m-h">💰 Summary</h4>' +
+    '<div class="oo-m-sum">' +
+      '<div><span>Subtotal</span><b>' + money(+t.itemsTotal || 0) + '</b></div>' +
+      (disc > 0 ? '<div><span>Discount</span><b>− ' + money(disc) + '</b></div>' : '') +
+      '<div><span>Shipping</span><b>' + ((+t.shipping || 0) > 0 ? money(+t.shipping) : 'FREE') + '</b></div>' +
+      '<div class="tot"><span>Total</span><b>' + money(+t.grand || 0) + '</b></div>' +
+    '</div>' +
+
+    (stamps.length ? '<h4 class="oo-m-h">🕒 History</h4><ul class="oo-hist">' +
+      stamps.map(s => '<li><span>' + esc(s[0]) + '</span><b>' + esc(fmtDT(s[1])) + '</b></li>').join('') + '</ul>' : '') +
+
+    (o.note ? '<h4 class="oo-m-h">📝 Note</h4><p class="oo-m-note">' + esc(o.note) + '</p>' : '') +
+
+    '<div class="oo-m-act">' +
+      '<button type="button" class="oo-b pri" data-ooprint="' + esc(o.id) + '">🖨 Print invoice</button>' +
+      '<button type="button" class="oo-b" data-oodl="' + esc(o.id) + '">⬇ Download invoice</button>' +
+      '<button type="button" class="oo-b" data-ooedit="' + esc(o.id) + '">✏️ Edit order</button>' +
+      '<button type="button" class="oo-b" data-label="' + esc(o.id) + '">🧾 Courier label</button>' +
+      '<button type="button" class="oo-b ghost" data-close>Close</button>' +
+    '</div>' +
+  '</div>';
+}
+function ooFindOrder(id){
+  const s = String(id);
+  return (fsOrders || []).find(x => x && String(x.id) === s) || (Store.orders || []).find(x => x && String(x.id) === s) ||
+    adminAllOrders().find(x => x && String(x.id) === s) || null;
+}
+/* give the two order modals room to breathe on desktop without touching the
+   width of every other admin modal */
+function ooWidenModal(){
+  try{ const mc = document.querySelector('#modalRoot .m-card'); if (mc) mc.classList.add('oo-m-card'); }catch(e){}
+}
+function openOrderDetails(id){
+  const o = ooFindOrder(id);
+  if (!o){ toast('⚠️ Order not found'); return; }
+  try{ openModal(orderDetailsHtml(o)); ooWidenModal(); }catch(e){ toast('⚠️ Could not open the order'); }
+}
+
+/* ────────────────────────── invoice (real order data only) ────────────────────────── */
+function ooInvoiceHtml(o){
+  const c = o.customer || {}, t = o.totals || {};
+  const st = ooStatusKey(o), pay = ooPayState(o);
+  const disc = (+t.discount || 0) + (+t.bundle || 0) + (+t.online || 0) + (+t.pts || 0);
+  const sub = +t.itemsTotal || (o.items || []).reduce((s, i) => s + (+i.price || 0) * (+i.qty || 1), 0);
+  const rows = (o.items || []).map((i, n) => {
+    const qty = +i.qty || 1, rate = +i.price || 0;
+    return '<tr><td class="n">' + (n + 1) + '</td>' +
+      '<td><b>' + esc(i.name || '') + '</b><br><small>SKU: ' + esc(i.sku || byId(i.id) && byId(i.id).sku || i.id || '') +
+        (i.colour ? ' · Colour: ' + esc(i.colour) : '') + (i.size ? ' · Size: ' + esc(i.size) : '') + '</small></td>' +
+      '<td class="n">' + qty + '</td><td class="n">' + money(rate) + '</td><td class="n"><b>' + money(rate * qty) + '</b></td></tr>';
+  }).join('');
+  const invNo = 'INV-' + String(o.id || '').replace(/[^A-Za-z0-9]/g, '');
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Invoice ' + esc(o.id) + ' — SK Sarees</title><style>' +
+    '*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;padding:24px;color:#0F172A;background:#F1F5F9}' +
+    '.sheet{max-width:820px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.10);overflow:hidden}' +
+    '.hd{background:linear-gradient(135deg,#3B82F6,#1D4ED8);color:#fff;padding:22px 26px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}' +
+    '.hd h1{margin:0;font-size:1.3rem;letter-spacing:.3px}.hd p{margin:3px 0 0;font-size:.78rem;opacity:.92;line-height:1.5}' +
+    '.hd .inv{text-align:right}.hd .inv b{font-size:1.02rem;letter-spacing:.4px}.hd .inv span{display:block;font-size:.74rem;opacity:.9;margin-top:3px}' +
+    '.body{padding:22px 26px}' +
+    '.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px}' +
+    '.box{border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;background:#F8FAFC}' +
+    '.box h3{margin:0 0 6px;font-size:.68rem;letter-spacing:1.1px;text-transform:uppercase;color:#64748B}' +
+    '.box b{font-size:.95rem}.box p{margin:3px 0 0;font-size:.82rem;line-height:1.6;color:#334155}' +
+    'table{width:100%;border-collapse:collapse;margin-bottom:18px;font-size:.85rem}' +
+    'th{background:#F1F5F9;color:#475569;text-align:left;padding:9px 10px;font-size:.7rem;letter-spacing:.7px;text-transform:uppercase;border-bottom:1px solid #E2E8F0}' +
+    'td{padding:10px;border-bottom:1px solid #F1F5F9;vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap}' +
+    'td small{color:#64748B}' +
+    '.sum{margin-left:auto;width:min(320px,100%);font-size:.87rem}' +
+    '.sum div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #E2E8F0}' +
+    '.sum .tot{border-bottom:0;border-top:2px solid #0F172A;margin-top:6px;padding-top:10px;font-size:1.05rem}' +
+    '.sum .ok{color:#0E7D46}' +
+    '.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;font-size:.76rem;color:#475569}' +
+    '.pill{border:1px solid #CBD5E1;border-radius:999px;padding:4px 10px;background:#F8FAFC}' +
+    '.ft{padding:16px 26px;border-top:1px solid #E2E8F0;background:#F8FAFC;font-size:.74rem;color:#64748B;text-align:center;line-height:1.7}' +
+    '.print{max-width:820px;margin:0 auto 14px;text-align:right}' +
+    '.print button{background:#3B82F6;color:#fff;border:0;border-radius:9px;padding:10px 16px;font-size:.85rem;font-weight:700;cursor:pointer}' +
+    '@media (max-width:640px){.grid{grid-template-columns:1fr}.hd .inv{text-align:left}}' +
+    '@media print{body{background:#fff;padding:0}.sheet{box-shadow:none;border-radius:0}.print{display:none}}' +
+    '</style></head><body>' +
+    '<div class="print"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>' +
+    '<div class="sheet">' +
+      '<div class="hd"><div><h1>SK SAREES</h1>' +
+        '<p>2/130, Thoothanoor, Edanganasalai, Salem, Tamil Nadu 637502<br>📞 +91 78679 15699 · www.sksaree.shop</p></div>' +
+        '<div class="inv"><b>' + esc(invNo) + '</b><span>Order #' + esc(o.id) + '</span>' +
+        '<span>' + esc(fmtDT(o.date || o.createdAt) || '') + '</span></div></div>' +
+      '<div class="body">' +
+        '<div class="grid">' +
+          '<div class="box"><h3>Billed &amp; shipped to</h3><b>' + esc(c.name || '—') + '</b>' +
+            '<p>' + esc(ooFullAddress(c) || '—') + '<br>📞 ' + esc(c.phone || '—') + '</p></div>' +
+          '<div class="box"><h3>Payment</h3><b>' + esc(String(o.payment || '').toUpperCase() || '—') + '</b>' +
+            '<p>' + esc(pay.txt) + (ooCoupon(o) ? '<br>Coupon: ' + esc(ooCoupon(o)) : '') +
+            (o.reseller && o.reseller.code ? '<br>Reseller: ' + esc(o.reseller.code) : '') + '</p></div>' +
+        '</div>' +
+        '<table><thead><tr><th class="n">#</th><th>Product</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody></table>' +
+        '<div class="sum">' +
+          '<div><span>Subtotal</span><b>' + money(sub) + '</b></div>' +
+          (disc > 0 ? '<div class="ok"><span>Discount</span><b>− ' + money(disc) + '</b></div>' : '') +
+          '<div><span>Shipping</span><b>' + ((+t.shipping || 0) > 0 ? money(+t.shipping) : 'FREE') + '</b></div>' +
+          '<div class="tot"><span>Total paid</span><b>' + money(+t.grand || 0) + '</b></div>' +
+        '</div>' +
+        '<div class="meta"><span class="pill">' + ooIcon(st) + ' ' + esc(ooLabel(st)) + '</span>' +
+          '<span class="pill">🧾 ' + ooQty(o) + ' item' + (ooQty(o) === 1 ? '' : 's') + '</span>' +
+          (o.dispatchedAt ? '<span class="pill">🚚 Dispatched ' + esc(fmtDT(o.dispatchedAt)) + '</span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="ft">Thank you for shopping with SK Sarees 🪡<br>' +
+        'This is a computer-generated invoice for order ' + esc(o.id) + '. Prices include the shop\'s listed rates; shipping is FREE on every online order.</div>' +
+    '</div></body></html>';
+}
+function ooOpenDoc(html, title){
+  const win = window.open('', '_blank', 'width=900,height=1000');
+  if (win){ try{ win.document.open(); win.document.write(html); win.document.close(); return true; }catch(e){ return false; } }
+  toast('⚠️ Pop-up blocked — allow pop-ups for this site');
+  return false;
+}
+function printInvoice(id){
+  const o = ooFindOrder(id);
+  if (!o){ toast('⚠️ Order not found'); return; }
+  const html = ooInvoiceHtml(o).replace('</body>',
+    '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},500)};<\/script></body>');
+  if (ooOpenDoc(html, o.id)) toast('🖨 Invoice ready — ' + o.id);
+}
+function downloadInvoice(id){
+  const o = ooFindOrder(id);
+  if (!o){ toast('⚠️ Order not found'); return; }
+  try{
+    const blob = new Blob([ooInvoiceHtml(o)], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'INVOICE-' + String(o.id).replace(/[^A-Za-z0-9_-]/g, '') + '.html';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { try{ URL.revokeObjectURL(url); a.remove(); }catch(e){} }, 4000);
+    toast('⬇️ Invoice downloaded — open it and use Print → Save as PDF');
+  }catch(e){ toast('⚠️ Download failed on this browser'); }
+}
+
+/* ────────────────────────── edit order ────────────────────────── */
+function orderEditHtml(o){
+  const c = o.customer || {}, t = o.totals || {};
+  const fld = (id, label, val, type, extra) =>
+    '<label class="oo-ef"><span>' + label + '</span><input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '" ' + (extra || '') + '></label>';
+  const rows = (o.items || []).map((i, n) =>
+    '<div class="oo-ei" data-ix="' + n + '">' +
+      '<span class="oo-ei-n"><b>' + esc(i.name || '') + '</b><small>' + esc(i.sku || byId(i.id) && byId(i.id).sku || i.id || '') + ' · ' + money(+i.price || 0) + '</small></span>' +
+      '<span class="oo-ei-q"><button type="button" class="oo-q" data-oq="-1" data-ix="' + n + '" aria-label="Decrease quantity">−</button>' +
+        '<b id="ooq' + n + '">' + (+i.qty || 1) + '</b>' +
+        '<button type="button" class="oo-q" data-oq="1" data-ix="' + n + '" aria-label="Increase quantity">+</button></span>' +
+      '<b class="oo-ei-t" id="oot' + n + '">' + money((+i.price || 0) * (+i.qty || 1)) + '</b>' +
+    '</div>').join('');
+  return '<div class="oo-modal oo-edit">' +
+    '<b class="oo-m-h">✏️ Edit order #' + esc(o.id) + '</b>' +
+    '<p class="oo-m-note">Customer details, quantity, shipping and discount — எல்லாமே real order-லயே save ஆகும் (Firestore + இந்த device).</p>' +
+    '<h4 class="oo-m-h">👤 Customer</h4>' +
+    '<div class="oo-eg">' +
+      fld('ooeName', 'Name', c.name) + fld('ooePhone', 'Mobile', c.phone, 'tel', 'inputmode="numeric" maxlength="10"') +
+      fld('ooeAddr', 'Address', c.address) + fld('ooeCity', 'City', c.city) +
+      fld('ooeDist', 'District', c.district) + fld('ooeState', 'State', c.state) +
+      fld('ooePin', 'PIN code', c.pincode, 'text', 'inputmode="numeric" maxlength="6"') +
+    '</div>' +
+    '<h4 class="oo-m-h">🧾 Items</h4><div class="oo-eitems">' + rows + '</div>' +
+    '<p class="oo-m-warn">⚠️ Quantity மாத்துனா total தானா மாறும், ஆனா product stock திரும்ப adjust ஆகாது — stock-ஐ Products tab-ல பாருங்க.</p>' +
+    '<h4 class="oo-m-h">💰 Charges</h4>' +
+    '<div class="oo-eg">' +
+      fld('ooeShip', 'Shipping (₹)', +t.shipping || 0, 'number', 'min="0" step="1"') +
+      fld('ooeDisc', 'Extra discount (₹)', +t.extraDiscount || 0, 'number', 'min="0" step="1"') +
+      '<label class="oo-ef oo-ef-w"><span>Note (internal)</span><textarea id="ooeNote" rows="2">' + esc(o.note || '') + '</textarea></label>' +
+    '</div>' +
+    '<div class="oo-m-total">New total: <b id="ooeTotal">' + money(+t.grand || 0) + '</b></div>' +
+    '<div class="oo-m-act">' +
+      '<button type="button" class="oo-b pri" id="ooeSave">💾 Save changes</button>' +
+      '<button type="button" class="oo-b ghost" data-close>Cancel</button>' +
+    '</div>' +
+  '</div>';
+}
+function openEditOrder(id){
+  const o = ooFindOrder(id);
+  if (!o){ toast('⚠️ Order not found'); return; }
+  try{ openModal(orderEditHtml(o)); ooWidenModal(); }catch(e){ toast('⚠️ Could not open the editor'); return; }
+  const items = (o.items || []).map(i => ({ qty: +i.qty || 1, price: +i.price || 0 }));
+  const recalc = () => {
+    let sub = 0;
+    items.forEach((it, n) => {
+      sub += it.qty * it.price;
+      const q = document.getElementById('ooq' + n), tt = document.getElementById('oot' + n);
+      if (q) q.textContent = it.qty;
+      if (tt) tt.textContent = money(it.qty * it.price);
+    });
+    const ship = Math.max(0, Math.round(+((document.getElementById('ooeShip') || {}).value || 0)));
+    const xd = Math.max(0, Math.round(+((document.getElementById('ooeDisc') || {}).value || 0)));
+    /* the order's ORIGINAL discounts are kept as they are; the owner's extra
+       discount is additive and shipping is added on top */
+    const prevDisc = (+((o.totals || {}).discount) || 0) + (+((o.totals || {}).bundle) || 0) +
+      (+((o.totals || {}).online) || 0) + (+((o.totals || {}).pts) || 0);
+    const grand = Math.max(0, sub - prevDisc - xd + ship);
+    const gt = document.getElementById('ooeTotal'); if (gt) gt.textContent = money(grand);
+    return { sub: sub, ship: ship, xd: xd, grand: grand };
+  };
+  document.querySelectorAll('[data-oq]').forEach(b => b.addEventListener('click', () => {
+    const n = +b.dataset.ix, d = +b.dataset.oq;
+    if (!items[n]) return;
+    items[n].qty = Math.max(1, Math.min(99, items[n].qty + d));
+    recalc();
+  }));
+  ['ooeShip', 'ooeDisc'].forEach(i => { const el = document.getElementById(i); if (el) el.addEventListener('input', recalc); });
+  const sv = document.getElementById('ooeSave');
+  if (sv) sv.addEventListener('click', () => {
+    sv.disabled = true; sv.textContent = 'Saving…';
+    try{ saveEditOrder(o, items, recalc()); toast('💾 Order updated'); closeModal(); renderFilters(); renderOrderList(); }
+    catch(e){ sv.disabled = false; sv.textContent = '💾 Save changes'; toast('⚠️ Could not save: ' + String((e && e.message) || e).slice(0, 80)); }
+  });
+  recalc();
+}
+function saveEditOrder(o, items, calc){
+  const val = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  const phone = val('ooePhone').replace(/\D/g, '');
+  if (!val('ooeName')) throw new Error('Customer name is required');
+  if (!/^[6-9]\d{9}$/.test(phone)) throw new Error('Enter a valid 10-digit mobile number');
+  if (!val('ooePin') || !/^\d{6}$/.test(val('ooePin'))) throw new Error('Enter a valid 6-digit PIN code');
+  o.customer = Object.assign({}, o.customer, {
+    name: val('ooeName'), phone: phone, address: val('ooeAddr'), city: val('ooeCity'),
+    district: val('ooeDist'), state: val('ooeState'), pincode: val('ooePin'),
+  });
+  (o.items || []).forEach((it, n) => { if (items[n]) it.qty = items[n].qty; });
+  o.totals = Object.assign({}, o.totals, {
+    itemsTotal: calc.sub, shipping: calc.ship, extraDiscount: calc.xd, grand: calc.grand,
+  });
+  const note = val('ooeNote');
+  if (note) o.note = note; else delete o.note;
+  o.editedAt = new Date().toISOString();
+  /* same split as updateStatus(): a cloud order stays in fsOrders only, a
+     device order stays in Store.orders — never cross-contaminate */
+  const fi = (fsOrders || []).findIndex(x => x && String(x.id) === String(o.id));
+  if (fi >= 0){
+    fsOrders[fi] = o;
+    try{ if (FS.enabled()) FS.saveOrder(o).catch(() => {}); }catch(e){}
+  } else {
+    const li = (Store.orders || []).findIndex(x => x && String(x.id) === String(o.id));
+    if (li >= 0) Store.orders[li] = o;
+    try{ Store.saveOrders(); }catch(e){}
+    try{ if (FS.enabled()) FS.saveOrder(o).catch(() => {}); }catch(e){}
+  }
+  return true;
+}
+
+/* ────────────────────────── cancel ────────────────────────── */
+function cancelOrderFlow(id){
+  const o = ooFindOrder(id);
+  if (!o){ toast('⚠️ Order not found'); return; }
+  if (ooStatusKey(o) === 'cancelled'){ toast('ℹ️ This order is already cancelled'); return; }
+  if (!confirm('Cancel order ' + o.id + '?\n\n' + ((o.customer || {}).name || '') + ' · ' + money(ooGrand(o)) +
+    '\n\nStatus → Cancelled, reseller margin (if any) is reversed, and an unverified UPI payment is marked as not received.')) return;
+  o.cancelledAt = o.cancelledAt || new Date().toISOString();
+  updateStatus(String(o.id), 'cancelled');
+}
+
 
 /* ✅/❌ mark an order's payment as received / not received (writes Firestore so
    the customer's payment page can show the real result by itself) */
@@ -846,12 +1623,31 @@ function markPaid(id, paid){
   }catch(e){ toast('⚠️ Could not update'); }
 }
 function updateStatus(id, status){
+  /* ⏳ V66 duplicate-write guard — one order can never have two status writes
+     in flight (a double tap, or a change event that fires twice). The card's
+     <select> stays disabled until the Firestore write settles. */
+  const sid = String(id);
+  if (statusBusy.has(sid)){ toast('⏳ ' + id + ' — already saving, one moment…'); return; }
   /* find in cloud orders (fsOrders) OR device orders (Store.orders) */
   const fi = (fsOrders || []).findIndex(x => x.id === id);
   const o = fi >= 0 ? fsOrders[fi] : Store.orders.find(x => x.id === id);
   if (!o) return;
   const prevStatus = o.status;
+  if (String(prevStatus || 'placed') === String(status)){
+    /* nothing changed → nothing written (no duplicate update, no popup) */
+    try{ const sel = document.querySelector('select[data-status="' + sid + '"]'); if (sel) sel.value = String(status); }catch(e){}
+    return;
+  }
+  statusBusy.add(sid);
   o.status = status;
+  /* 🕒 V66 workflow timestamps — the progress timeline reads these */
+  const nowIso = new Date().toISOString();
+  if (status === 'confirmed') o.confirmedAt = o.confirmedAt || nowIso;
+  if (status === 'processing') o.processingAt = o.processingAt || nowIso;
+  if (status === 'packed') o.packedAt = o.packedAt || nowIso;
+  if (status === 'out_for_delivery') o.outForDeliveryAt = o.outForDeliveryAt || nowIso;
+  if (status === 'cancelled') o.cancelledAt = o.cancelledAt || nowIso;
+  if (status === 'returned') o.returnedAt = o.returnedAt || nowIso;
   /* 🔗 V47: status and payment result stay in sync for UPI orders */
   try{
     if (status === 'confirmed' && o.payment === 'upi'){ o.paidConfirmed = true; o.paymentRejected = false; if (!o.paidAt) o.paidAt = new Date().toISOString(); }
@@ -892,15 +1688,34 @@ function updateStatus(id, status){
   const extra = Object.assign({},
     status === 'shipped' ? { dispatchedAt: o.dispatchedAt, deliverBy: o.deliverBy } : {},
     status === 'delivered' ? { deliveredAt: o.deliveredAt } : {},
+    status === 'confirmed' ? { confirmedAt: o.confirmedAt } : {},
+    /* 🕒 V66 — the four new workflow statuses must reach Firestore too, or the
+       timeline would be empty on any other device */
+    status === 'processing' ? { processingAt: o.processingAt } : {},
+    status === 'packed' ? { packedAt: o.packedAt } : {},
+    status === 'out_for_delivery' ? { outForDeliveryAt: o.outForDeliveryAt } : {},
+    status === 'cancelled' ? { cancelledAt: o.cancelledAt } : {},
+    status === 'returned' ? { returnedAt: o.returnedAt } : {},
     payExtra);
+  /* ⏳ release the write guard only once Firestore has really settled (plus a
+     15s safety net) — until then the card shows a spinner and a locked select */
+  const release = () => { try{ statusBusy.delete(sid); }catch(e){} };
+  const write = () => {
+    if (!FS.enabled()){ release(); return; }
+    try{
+      const pr = FS.updateStatus(id, status, extra);
+      if (pr && pr.then) pr.then(release, release); else release();
+    }catch(e){ release(); }
+    setTimeout(release, 15000);
+  };
   if (fi >= 0){
     /* cloud order → update Firestore ONLY (never pollute sk_orders) */
     fsOrders[fi] = o;
-    if (FS.enabled()) FS.updateStatus(id, status, extra).catch(() => {});
+    write();
   } else {
     /* device order → local + Firestore */
-    Store.saveOrders();
-    if (FS.enabled()) FS.updateStatus(id, status, extra).catch(() => {});
+    try{ Store.saveOrders(); }catch(e){}
+    write();
   }
   toast('✅ ' + id + ' → ' + status);
   /* 💬 auto-offer: open WhatsApp to the customer with the status update + track link */
@@ -908,7 +1723,9 @@ function updateStatus(id, status){
     const cust = o.customer || {};
     if (cust.phone && /^[6-9]\d{9}$/.test(String(cust.phone).replace(/\D/g, ''))){
       const track = location.origin + '/orders.html?id=' + encodeURIComponent(id);
-      const labels = { placed:'🆕 Placed', pending:'⏳ Payment Pending', confirmed:'✅ Confirmed', shipped:'🚚 Dispatched', delivered:'✔ Delivered' };
+      const labels = { placed:'🆕 New', pending:'⏳ Payment Pending', confirmed:'✅ Confirmed', processing:'🧵 Processing',
+        packed:'📦 Packed', shipped:'🚚 Dispatched', out_for_delivery:'🛵 Out for Delivery', delivered:'✔ Delivered',
+        cancelled:'❌ Cancelled', returned:'↩️ Returned' };
       const msg = '🪡 SK Sarees — Order update!\n\n📦 Order ' + id + ' → ' + (labels[status] || status) + (status === 'delivered' ? ' 🎉 Enjoy your saree!' : '') +
         '\n\nTrack: ' + track + '\n\nThank you for shopping with SK SAREES! 💛';
       setTimeout(() => { try{ window.open(waLink(msg, cust.phone), '_blank', 'noopener'); }catch(e){} }, 400);
@@ -2484,6 +3301,18 @@ document.addEventListener('click', e => {
     prodPage = 1; renderProdBody(); toast('🗑️ Deleted from Admin + Firestore. Download and upload catalog.json to remove it for customers too.');
     return;
   }
+  /* 🧾 V66 order-card / details-modal actions */
+  const ov = e.target.closest('[data-ooview]');
+  if (ov){ e.preventDefault(); openOrderDetails(ov.dataset.ooview); return; }
+  const oe = e.target.closest('[data-ooedit]');
+  if (oe){ e.preventDefault(); openEditOrder(oe.dataset.ooedit); return; }
+  const op = e.target.closest('[data-ooprint]');
+  if (op){ e.preventDefault(); printInvoice(op.dataset.ooprint); return; }
+  const od = e.target.closest('[data-oodl]');
+  if (od){ e.preventDefault(); downloadInvoice(od.dataset.oodl); return; }
+  const oc = e.target.closest('[data-oocancel]');
+  if (oc){ e.preventDefault(); cancelOrderFlow(oc.dataset.oocancel); return; }
+
   /* ✅ V47: owner confirms (or rejects) a UPI payment → the customer's pay page
      flips to ✅ SUCCESS / ❌ FAILED automatically (it re-checks every 10 s) */
   const mp = e.target.closest('[data-markpaid]');
