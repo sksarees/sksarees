@@ -46,8 +46,15 @@ const CONFIG = {
   resellerMinPayout : 100,           // 💵 payout only when confirmed commission reaches ₹100
   resellerCoupon : 'SHARE5',         // 5% off coupon shown on the index banner
   couponCap      : 5,                 // 🔒 ALL % coupons capped at 5% (low-profit → more buying)
-  onlineDiscount : 5,                 // 💳 V51: 5% OFF when paying online (prepaid)
-  onlineDiscountCap : 999999,         // no practical cap — the discount is always applied
+  /* 🚫 V71 (owner request) — the automatic "5% off when you pay online"
+     discount is REMOVED. The value stays in CONFIG as 0 rather than being
+     deleted, so every existing code path (cartTotals, mscOfferPrice,
+     onlinePrice) computes a zero discount instead of an undefined one, and
+     orders already saved with a discount still render their own history.
+     Still alive and untouched: resellerMarginPct 5%, couponCap 5%, and the
+     SHARE5 / AP5 / LATE50 coupons. */
+  onlineDiscount : 0,                 // 🚫 V71: was 5 — online-payment discount removed
+  onlineDiscountCap : 0,              // 🚫 V71: no discount to cap
   displayMarkup : 1.10,               // 🏷️ V51: every product is shown 10% above its real price
   freeOnlineShipping : true,          // 🚚 V51: online (prepaid) orders carry NO courier charge
   latePromise   : 'If your saree arrives after the promised date, reply LATE with your Order ID on WhatsApp and get 5% off your next order (code LATE50).',
@@ -683,7 +690,10 @@ function viewedOrWishedProductIds(){
   return ids;
 }
 /* 💳 online-only price: 1% off for UPI payments (COD = full price) */
-const onlinePrice = p => Math.round((p.price || 0) * (100 - (CONFIG.onlineDiscount || 1)) / 100);
+/* 🚫 V71 — the `|| 1` fallback was a live bug: with onlineDiscount set to 0 it
+   would still have shaved 1% off. Now 0 means 0. (No caller today; kept correct
+   in case an older cached app.js uses it.) */
+const onlinePrice = p => Math.round((p.price || 0) * (100 - (CONFIG.onlineDiscount || 0)) / 100);
 /* 👀 "X people viewing now" — deterministic from id so it's stable per product */
 /* 🤝 Referral: my code → friend gets ₹50 off, I get ₹50 points */
 function myReferralCode(){
@@ -1301,7 +1311,7 @@ function waCartMsg(){
   let m = '🛍️ Hi! I love these sarees from SK Sarees and want to order:\n';
   Store.cart.forEach(i => { const p = byId(i.id); if (p) m += `\n✨ ${p.name} ×${i.qty} — ${money(p.price * i.qty)}\n   👉 ${location.origin}/product.html?id=${encodeURIComponent(p.id)}`; });
   const t = cartTotal();
-  m += `\n\n🚚 Courier: FREE on every order\n💳 Payment: UPI only (GPay / PhonePe / Paytm) — 5% off when you pay online\n🧺 Sarees total: ${money(t)}\nPlease confirm availability & delivery.`;
+  m += `\n\n🚚 Courier: FREE on every order\n💳 Payment: UPI only (GPay / PhonePe / Paytm)\n🧺 Sarees total: ${money(t)}\nPlease confirm availability & delivery.`;
   return m;
 }
 /* 💬 WhatsApp templates — fully defensive: any order (even with missing
@@ -3849,8 +3859,11 @@ function injectChrome(){
   if (!document.getElementById('modalRoot')) document.body.insertAdjacentHTML('beforeend', '<div id="modalRoot"></div>');
   if (!__barePage){ try{ abandonedCartBanner(); }catch(e){} }
   try{ injectBottomNav(); }catch(e){}
-  /* 💬 V69 — floating WhatsApp button (skips admin / pay / home by itself) */
-  try{ injectWaFloat(); }catch(e){}
+  /* 💬 V71 (owner request) — the floating WhatsApp button is REMOVED.
+     injectChrome() no longer injects it on any page. Every other WhatsApp
+     entry point is untouched: the PDP "Order on WhatsApp" button, the shop
+     bottom WhatsApp bar, the trust-section CTA, the pay page confirm button
+     and the header call/chat links all still work. */
 
   document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) closeModal(); });
 }

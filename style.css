@@ -7176,3 +7176,43 @@ body[data-page="pay"] .py2-wa{ color:#128C7E !important }
    deep wine : --cta:#8E1B3A; --cta-2:#71142D; --cta-3:#570F23; --cta-l:#B22C50; --cta-soft:#FBEAEE; --cta-tint:#F0CBD5;
    royal blue: --cta:#1D4ED8; --cta-2:#173FAE; --cta-3:#12328A; --cta-l:#3B6FE8; --cta-soft:#E8EEFC; --cta-tint:#CBDAF6;
 */
+
+/* ══════════════════════════════════════════════════════════════════════════
+   💬 V71 — FLOATING WHATSAPP BUTTON REMOVED (owner request)
+   app.js no longer injects it and injectChrome() no longer calls it. This is the
+   belt-and-braces rule: even if an older cached app.js puts a #waFloat node in
+   the DOM, it can never be seen. Every OTHER WhatsApp button keeps working —
+   .btn-wa, .hc-wa, .qv-chat, .im-wa-bar, .py2-wa-conf, .alr-cta, .orr-wa.
+   ══════════════════════════════════════════════════════════════════════════ */
+.wa-float, #waFloat, .wa-float-t{ display:none !important; visibility:hidden !important; pointer-events:none !important }
+body.has-wafloat{ padding-bottom:0 !important }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   👀 V71 — PRODUCT PAGE TOP LINE (owner request)
+   "view count product title kumela, office ware nu left la iruku, view count
+   right la varanum" → one flex row above the <h1>: category chip on the LEFT,
+   live Firestore view counter on the RIGHT.
+   The counter still renders NOTHING until a real number exists (.pd-views stays
+   display:none until initProductViews() adds .on), so the row collapses to just
+   the category chip and never shows an empty grey pill or a made-up count.
+   ══════════════════════════════════════════════════════════════════════════ */
+.pd-topline{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:8px; flex-wrap:wrap; margin:0 0 2px; min-height:24px;
+}
+.pd-topline > .pd-cat{ flex:0 1 auto; min-width:0; margin:0 }
+.pd-topline > .pd-views{ margin:0 0 0 auto; flex:0 0 auto; max-width:60% }
+.pd-topline .pd-views.on{
+  display:inline-flex; align-items:center; gap:5px;
+  background:#F8FAFC; border:1px solid #E2E8F0; border-radius:999px;
+  padding:3px 10px; font-size:.7rem; font-weight:700; color:#475569; line-height:1.35;
+  white-space:nowrap;
+}
+.pd-topline .pd-views.on b{ color:var(--cta, #1D4ED8); font-weight:800; font-size:.78rem }
+.pd-topline .pd-views .pdv-ic{ font-size:.82rem; line-height:1 }
+/* very narrow phones: keep both on one line by shrinking the chip, not wrapping */
+@media (max-width:360px){
+  .pd-topline{ flex-wrap:nowrap }
+  .pd-topline > .pd-cat{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .pd-topline .pd-views.on{ padding:3px 8px; font-size:.66rem }
+}

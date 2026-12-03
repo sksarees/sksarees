@@ -507,9 +507,22 @@ function renderAdmin(){
   ordersLoaded = !FS.enabled();   /* 💾 device-only mode has nothing to wait for */
   if (FS.enabled()){
     const pill = document.getElementById('cloudPill');
-    FS.onStatus = (st) => {
-      if (pill) pill.textContent = st === 'on' ? '🟢 Cloud sync on' : '💾 Saved on device';
+    /* 👀 V71 — the pill now also reports the product-view counter, because the
+       owner needs to see whether views are reaching Firestore at all. If any
+       write was refused on this device it says so and names the fix. */
+    const viewPillText = () => {
+      let fails = 0, err = '';
+      try{ fails = parseInt(localStorage.getItem('sk_view_fails') || '0', 10) || 0; }catch(e){}
+      try{ err = localStorage.getItem('sk_view_last_err') || ''; }catch(e){}
+      return fails > 0
+        ? ' · 👁 views NOT saved (' + (fails > 999 ? '999+' : fails) + ' refused' +
+          (err ? ': ' + String(err).slice(0, 40) : '') + ' — publish firebase/firestore.rules)'
+        : '';
     };
+    FS.onStatus = (st) => {
+      if (pill) pill.textContent = (st === 'on' ? '🟢 Cloud sync on' : '💾 Saved on device') + viewPillText();
+    };
+    try{ if (pill) pill.textContent = pill.textContent + viewPillText(); }catch(e){}
     /* Cloud orders stay in a RUNTIME list (fsOrders) — they are NEVER written
        into Store.orders / sk_orders, so the admin device's own "My Orders"
        page still shows only this device's orders. Admin view merges both. */

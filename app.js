@@ -40,8 +40,8 @@ async function init(){
     else if (page === 'combo') renderComboPage();
     else if (page === 'pay') renderPayPage();
     else if (page === 'collection') renderCollectionPage();   /* 🔎 V69 */
-  /* 💬 V69 — the floating button's message must match what is on screen */
-    try{ const wf = document.getElementById('waFloat'); if (wf) wf.href = waLink(waFloatMessage()); }catch(e2){}
+  /* 💬 V71 — the floating WhatsApp button is gone, so there is nothing to
+       re-target here. (waFloatMessage() is kept: it is a plain helper.) */
   }catch(e){ console.warn('page render error', e); }
   try{ renderStatsText(); }catch(e){}   /* fill hero visitor/order counters after render */
   try{ startActiveEngine(); }catch(e){} /* ⏱️ counts REAL browsing seconds (visible tab only) */
@@ -1543,8 +1543,11 @@ const TRUST_ITEMS = [
     t: () => loc('100% உண்மையான சேலை போட்டோ', '100% నిజమైన చీర ఫోటోలు', '100% ನಿಜವಾದ ಸೀರೆ ಫೋಟೋ', '100% real saree photos', '100% യഥാർത്ഥ സാരി ഫോട്ടോ'),
     s: () => loc('AI படம் இல்லை — WhatsApp-ல் நேரடி வீடியோ கேட்கலாம்', 'AI చిత్రాలు లేవు — WhatsApp లో లైవ్ వీడియో అడగండి', 'AI ಚಿತ್ರಗಳಿಲ್ಲ — WhatsApp ನಲ್ಲಿ ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'No AI images — ask for a live video on WhatsApp', 'AI ചിത്രങ്ങളില്ല — WhatsApp-ൽ ലൈവ് വീഡിയോ ചോദിക്കൂ') },
   { ic: '💵',
-    t: () => loc('UPI — 5% தள்ளுபடி + கூரியர் இலவசம்', 'UPI — 5% డిస్కౌంట్ + కొరియర్ ఉచితం', 'UPI — 5% ರಿಯಾಯಿತಿ + ಕೊರಿಯರ್ ಉಚಿತ', 'UPI — 5% off + free courier', 'UPI — 5% ഡിസ്കൗണ്ട് + കൊറിയർ സൗജന്യം'),
-    s: () => loc('மீதி சேலை தொகை டெலிவரியில் பணமாக', 'మిగిలిన చీర మొత్తం డెలివరీలో నగదు', 'ಉಳಿದ ಸೀರೆ ಮೊತ್ತ ಡೆಲಿವರಿಯಲ್ಲಿ ನಗದು', 'rest of the saree amount in cash at delivery', 'ബാക്കി സാരി തുക ഡെലിവറിയിൽ പണമായി') },
+    /* 🚫 V71 — this item promised BOTH the removed 5% online discount AND
+       "rest of the saree amount in cash at delivery", which contradicted the
+       UPI-only policy. Replaced by the one payment fact that is still true. */
+    t: () => loc('கூரியர் இலவசம் — எல்லா ஆர்டருக்கும்', 'కొరియర్ ఉచితం — ప్రతి ఆర్డర్‌కు', 'ಕೊರಿಯರ್ ಉಚಿತ — ಪ್ರತಿ ಆರ್ಡರ್‌ಗೂ', 'FREE courier on every order', 'കൊറിയർ സൗജന്യം — എല്ലാ ഓർഡറിനും'),
+    s: () => loc('UPI-ல முழு தொகையும் செலுத்துங்கள் — மறைமுக கட்டணம் இல்லை', 'UPI లో పూర్తి మొత్తం చెల్లించండి — దాగిన ఛార్జీలు లేవు', 'UPI ಯಲ್ಲಿ ಪೂರ್ಣ ಮೊತ್ತ ಪಾವತಿಸಿ — ಗುಪ್ತ ಶುಲ್ಕ ಇಲ್ಲ', 'pay the full amount by UPI — no hidden charges', 'UPI-ൽ പൂർണ്ണ തുക അടയ്ക്കൂ — മറഞ്ഞ ചാർജ് ഇല്ല') },
   { ic: '🔐',
     t: () => loc('பாதுகாப்பான UPI — SK SAREES பெயருக்கு', 'సురక్షిత UPI — SK SAREES పేరుకు', 'ಸುರಕ್ಷಿತ UPI — SK SAREES ಹೆಸರಿಗೆ', 'Secure UPI to verified name SK SAREES', 'സുരക്ഷിത UPI — SK SAREES പേരിലേക്ക്'),
     s: () => 'sk7867915699-1@oksbi' },
@@ -1572,7 +1575,7 @@ function productTrustCard(p){
   const rows = [
     ['🏪', loc('சேலம், தமிழ்நாட்டில் இருந்து அனுப்பப்படுகிறது', 'సేలం, తమిళనాడు నుండి పంపబడుతుంది', 'ಸೇಲಂ, ತಮಿಳುನಾಡಿನಿಂದ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'Ships from Salem, Tamil Nadu', 'സേലം, തമിഴ്നാട്ടിൽ നിന്ന് അയയ്ക്കുന്നു')],
     ['📸', loc('உண்மையான போட்டோ — WhatsApp-ல் வீடியோ கேட்கலாம்', 'నిజమైన ఫోటో — WhatsApp లో వీడియో అడగండి', 'ನಿಜವಾದ ಫೋಟೋ — WhatsApp ನಲ್ಲಿ ವೀಡಿಯೊ ಕೇಳಿ', 'Real photos — ask for video on WhatsApp', 'യഥാർത്ഥ ഫോട്ടോ — WhatsApp-ൽ വീഡിയോ ചോദിക്കൂ')],
-    ['🚚', loc('UPI pay — கூரியர் இலவசம் + 5% தள்ளுபடி', 'UPI పే — కొరియర్ ఉచితం + 5% డిస్కౌంట్', 'UPI ಪೇ — ಕೊರಿಯರ್ ಉಚಿತ + 5% ರಿಯಾಯಿತಿ', 'UPI payment — free courier + 5% off', 'UPI പേ — കൊറിയർ സൗജന്യം + 5% ഡിസ്കൗണ്ട്')],
+    ['🚚', loc('UPI pay — கூரியர் இலவசம்', 'UPI పే — కొరియర్ ఉచితం', 'UPI ಪೇ — ಕೊರಿಯರ್ ಉಚಿತ', 'UPI payment — FREE courier', 'UPI പേ — കൊറിയർ സൗജന്യം')],
     ['🔐', loc('UPI — SK SAREES பெயருக்கு மட்டும்', 'UPI — SK SAREES పేరుకు మాత్రమే', 'UPI — SK SAREES ಹೆಸರಿಗೆ ಮಾತ್ರ', 'UPI — paid only to SK SAREES', 'UPI — SK SAREES പേരിലേക്ക് മാത്രം')],
     ['🔄', loc('7 நாள் எளிதான மாற்று உண்டு', '7 రోజుల సులభ రీప్లేస్‌మెంట్ ఉంది', '7 ದಿನಗಳ ಸುಲಭ ಬದಲಿ ಇದೆ', '7-day easy replacement', '7 ദിവസത്തെ എളുപ്പ റീപ്ലേസ്മെന്റ്')],
   ];
@@ -1749,7 +1752,7 @@ function renderHome(){
     fq.id = 'homeFaqLd'; fq.type = 'application/ld+json';
     const faqData = [
       ['How can I order a saree?', 'Tap BUY NOW on any saree, enter your mobile number and complete checkout — or simply order on WhatsApp.'],
-      ['How do I pay?', 'Pay online by UPI — GPay, PhonePe, Paytm or any UPI app / QR. Online payment gets 5% off and free courier. We never ask for your UPI PIN, OTP or card details.'],
+      ['How do I pay?', 'Pay online by UPI — GPay, PhonePe, Paytm or any UPI app / QR. Courier is FREE on every order. We never ask for your UPI PIN, OTP or card details.'],
       ['How long does delivery take?', 'Tamil Nadu ' + (ZONES.tn.days[0]) + '-' + (ZONES.tn.days[1]) + ' days, Andhra/Karnataka ' + (ZONES.apka ? ZONES.apka.days[0] : 3) + '-' + (ZONES.apka ? ZONES.apka.days[1] : 4) + ' days, other states ' + (ZONES.other.days[0]) + '-' + (ZONES.other.days[1]) + ' days. Dispatch within ' + (CONFIG.dispatchHours || 12) + '-' + ((CONFIG.dispatchHours || 12) * 2) + ' hours.'],
       ['Do you deliver across South India?', 'Yes — we deliver to Tamil Nadu, Karnataka, Andhra Pradesh, Telangana, Kerala, Puducherry and all of India.'],
       ['Can I order through WhatsApp?', 'Yes! Every saree has a WhatsApp Order button — we confirm availability instantly.'],
@@ -1875,7 +1878,7 @@ function renderHome(){
     secHead('❓ ' + loc('அடிக்கடி கேட்கும் கேள்விகள்', 'సాధారణ ప్రశ్నలు', 'ಸಾಮಾನ್ಯ ಪ್ರಶ್ನೆಗಳು', 'Frequently Asked Questions', 'സാധാരണ ചോദ്യങ്ങൾ')) + '<div class="pd-faq" style="border:0;padding:0">' +
       [
         [loc('எப்படி ஆர்டர் செய்வது?', 'ఆర్డర్ ఎలా చేయాలి?', 'ಆರ್ಡರ್ ಹೇಗೆ ಮಾಡಬೇಕೆ?', 'How can I order?', 'എങ്ങനെ ഓർഡർ ചെയ്യാം?'), loc('Tap BUY NOW, enter your mobile number — checkout opens. Or order on WhatsApp.', 'BUY NOW నొక్కి mobile number ఇవ్వండి — checkout ఓపెన్ అవుతుంది. లేదా WhatsApp లో ఆర్డర్ చేయండి.', 'BUY NOW ಒತ್ತಿ mobile number ಕೊಡಿ — checkout ತೆರೆಯುತ್ತದೆ. ಅಥವಾ WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಮಾಡಿ.', 'Tap BUY NOW, enter your mobile number — checkout opens. Or order on WhatsApp.', 'BUY NOW അമർത്തി mobile number നൽകൂ — checkout തുറക്കും.')],
-        [loc('எப்படி pay பண்றது?', 'ఎలా చెల్లించాలి?', 'ಹೇಗೆ ಪಾವತಿಸಬೇಕು?', 'How do I pay?', 'എങ്ങനെ അടയ്ക്കാം?'), loc('UPI மட்டும் — GPay / PhonePe / Paytm / QR. ஆன்லைனில் pay பண்ணா 5% தள்ளுபடி + கூரியர் இலவசம். UPI PIN, OTP, கார்டு எதுவும் நாங்க கேட்க மாட்டோம்.', 'UPI మాత్రమే — GPay / PhonePe / Paytm / QR. ఆన్‌లైన్‌లో చెల్లిస్తే 5% డిస్కౌంట్ + కొరియర్ ఉచితం. UPI పిన్, OTP, కార్డ్ ఏదీ అడగము.', 'UPI ಮಾತ್ರ — GPay / PhonePe / Paytm / QR. ಆನ್‌ಲೈನ್ ಪಾವತಿಗೆ 5% ರಿಯಾಯಿತಿ + ಕೊರಿಯರ್ ಉಚಿತ. UPI ಪಿನ್, OTP, ಕಾರ್ಡ್ ಏನೂ ಕೇಳುವುದಿಲ್ಲ.', 'UPI only — GPay / PhonePe / Paytm / QR. Paying online gives 5% off + free courier. We never ask for a UPI PIN, OTP or card.', 'UPI മാത്രം — GPay / PhonePe / Paytm / QR. ഓൺലൈനിൽ അടച്ചാൽ 5% ഡിസ്കൗണ്ട് + കൊറിയർ സൗജന്യം. UPI പിൻ, OTP, കാർഡ് ഒന്നും ചോദിക്കില്ല.')],
+        [loc('எப்படி pay பண்றது?', 'ఎలా చెల్లించాలి?', 'ಹೇಗೆ ಪಾವತಿಸಬೇಕು?', 'How do I pay?', 'എങ്ങനെ അടയ്ക്കാം?'), loc('UPI மட்டும் — GPay / PhonePe / Paytm / QR. கூரியர் எல்லா ஆர்டருக்கும் இலவசம். UPI PIN, OTP, கார்டு எதுவும் நாங்க கேட்க மாட்டோம்.', 'UPI మాత్రమే — GPay / PhonePe / Paytm / QR. ప్రతి ఆర్డర్‌కూ కొరియర్ ఉచితం. UPI పిన్, OTP, కార్డ్ ఏదీ అడగము.', 'UPI ಮಾತ್ರ — GPay / PhonePe / Paytm / QR. ಪ್ರತಿ ಆರ್ಡರ್‌ಗೂ ಕೊರಿಯರ್ ಉಚಿತ. UPI ಪಿನ್, OTP, ಕಾರ್ಡ್ ಏನೂ ಕೇಳುವುದಿಲ್ಲ.', 'UPI only — GPay / PhonePe / Paytm / QR. Courier is FREE on every order. We never ask for a UPI PIN, OTP or card.', 'UPI മാത്രം — GPay / PhonePe / Paytm / QR. എല്ലാ ഓർഡറിനും കൊറിയർ സൗജന്യം. UPI പിൻ, OTP, കാർഡ് ഒന്നും ചോദിക്കില്ല.')],
         [loc('டெலிவரி எத்தனை நாள் ஆகும்?', 'డెలివరీ ఎన్ని రోజులు?', 'ಡೆಲಿವರಿ ಎಷ್ಟು ದಿನ?', 'How long does delivery take?', 'എത്ര ദിവസം ഡെലിവറി?'), loc('Tamil Nadu 2–3 days, Andhra/Karnataka 3–4 days, other states 5–7 days.', 'TN 2–3 రోజులు • AP/Karnataka 3–4 రోజులు • ఇతర రాష్ట్రాలు 5–7 రోజులు.', 'TN 2–3 ದಿನ • AP/Karnataka 3–4 ದಿನ • ಇತರ ರಾಜ್ಯಗಳು 5–7 ದಿನ.', 'Tamil Nadu 2–3 days, Andhra/Karnataka 3–4 days, other states 5–7 days.', 'TN 2–3 ദിവസം • AP/Karnataka 3–4 ദിവസം • മറ്റ് സംസ്ഥാനങ്ങൾ 5–7 ദിവസം.')],
         [loc('தென்னிந்தியா முழுவதும் டெலிவரி உண்டா?', 'దక్షిణ భారతదేశం అంతా డెలివరీ ఉందా?', 'ದಕ್ಷಿಣ ಭಾರತದಾದ್ಯಂತ ಡೆಲಿವರಿ ಇದೆಯೇ?', 'Do you deliver across South India?', 'ദക്ഷിണേന്ത്യയിലേക്ക് ഡെലിവറി ഉണ്ടോ?'), loc('Yes — all of South India and across India.', 'అవును — దక్షిణ భారతదేశం అంతటా — ఇండియా అంతటా డెలివరీ.', 'ಹೌದು! ದಕ್ಷಿಣ ಭಾರತದಾದ್ಯಂತ — ಇಡೀ ಇಂಡಿಯಾಕ್ಕೆ ಡೆಲಿವರಿ.', 'Yes — all of South India and across India.', 'ഉവ്വ്! ദക്ഷിണേന്ത്യയിലും ഇന്ത്യയിലും എല്ലായിടത്തും ഡെലിവറി.')],
         [loc('சேலையை மாற்றலாமா?', 'చీరను మార్చవచ్చా?', 'ಸೀರೆಯನ್ನು ಬದಲಾಯಿಸಬಹುದೇ?', 'Can I replace the saree?', 'സാരി മാറ്റാമോ?'), loc('சேதம் அல்லது தவறான பொருட்களுக்கு 7 நாள் எளிதான மாற்று.', 'ప్రమాదం / తప్పు ఉత్పత్తికి 7 రోజుల సులభ రీప్లేస్‌మెంట్.', 'ಹಾನಿ / ತಪ್ಪು ಉತ್ಪನ್ನಕ್ಕೆ 7 ದಿನಗಳ ಸುಲಭ ಬದಲಿ.', '7-day easy replacement for damaged or wrong items.', 'കേടായ / തെറ്റായ ഉൽപ്പന്നങ്ങൾക്ക് 7 ദിവസത്തെ എളുപ്പ റീപ്ലേസ്മെന്റ്.')],
@@ -1927,7 +1930,7 @@ function renderComboPage(){
   const hero = '<div class="cmb-hero"><span class="cmb-kick">🧵 FAMILY COMBO OFFER</span>' +
       '<h1>👨‍👩‍👧‍👦 Dhoti + Shirt &amp; Saree Combo Sets</h1>' +
       '<p>குடும்பமா ஒரே மாதிரி அழகு! Wedding, function, festival-க்கு பொருத்தமான <b>saree + dhoti + shirt</b> combo sets.<br>Combo set தேர்ந்தெடுங்கள் — <b>size (S36–XXL44) + quantity</b> சொல்லி WhatsApp-ல் order பண்ணுங்கள்! 💬</p>' +
-      '<div class="cmb-courier">🚚 Courier: <b>FREE</b> on every combo &nbsp;•&nbsp; 🔒 UPI — 5% OFF</div>' +
+      '<div class="cmb-courier">🚚 Courier: <b>FREE</b> on every combo &nbsp;•&nbsp; 🔒 UPI only</div>' +
     '</div>';
   /* 😊 no combo products yet — friendly WhatsApp ask (never a dead page) */
   if (!combos.length){
@@ -2326,7 +2329,10 @@ function catHeroImage(slug){
    V54 — SHOP PAGE in the marketplace grid style (Sort · Category · Gender ·
    Filters bar + clean 2-column cards).  Only REAL data is shown:
      • price / strike / % off      → the product itself
-     • “₹X with 1 Special Offer”   → the price after the real 5% online discount
+     • “₹X with 1 Special Offer”   → only when a real discount exists (🚫 V71:
+                                     the automatic 5% online discount is gone, so
+                                     mscOfferPrice() now returns the plain price
+                                     and the offer line disappears by itself)
      • rating + count              → ONLY reviews customers actually wrote
      • 🏪 Salem badge              → the real shop
    ══════════════════════════════════════════════════════════════════════════ */
@@ -4285,7 +4291,16 @@ function renderProduct(){
         vidBlock +
       '</div>' +
       '<div class="pd-info">' +
-        '<span class="pd-cat">' + (cat ? cat.emoji + ' ' + esc(cat.name) : '') + '</span>' +
+        /* 👀 V71 (owner request) — the category label ("Office Wear") and the live
+           view counter now share ONE row above the title: category LEFT, views
+           RIGHT. The counter is still filled from Firestore after render and
+           stays empty until a genuine number exists, so it never invents one.
+           .pd-topline is a plain flex row; h1 stays a direct child of .pd-info
+           so the `body[data-page="product"] .pd-info > h1` rules still apply. */
+        '<div class="pd-topline">' +
+          '<span class="pd-cat">' + (cat ? cat.emoji + ' ' + esc(cat.name) : '') + '</span>' +
+          '<div class="pd-views" id="pdViews" aria-live="polite"></div>' +
+        '</div>' +
         '<h1>' + esc(smartTitle(p)) + '</h1>' +
         starsHTML(p) +
         '<p class="pd-skuline">SKU: ' + esc(p.sku || p.id) + '</p>' +
@@ -4303,9 +4318,7 @@ function renderProduct(){
           : low
             ? '<div class="lowchip" style="margin:6px 0">🔥 <b>' + loc('இன்னும்', 'ఇంకా', 'ಇನ್ನೂ', 'Only', 'ഇനിയും') + ' ' + p.stock + ' ' + loc('மட்டுமே', 'మాత్రమే', 'ಮಾತ್ರ', 'left', 'മാത്രം') + '</b> — ' + loc('விரைவில் ஆர்டர் செய்யுங்கள்!', 'త్వరగా ఆర్డర్ చేయండి!', 'ಬೇಗ ಆರ್ಡರ್ ಮಾಡಿ!', 'order soon, stock is limited!', 'വേഗം ഓർഡർ ചെയ്യൂ!') + '</div>'
             : '<div class="instock" style="margin:6px 0">✅ <b>' + loc('கையிருப்பில் உள்ளது', 'స్టాక్‌లో ఉంది', 'ಸ್ಟಾಕ್ ಇದೆ', 'In stock', 'സ്റ്റോക്കിലുണ്ട്') + '</b> — ' + loc('இன்றே ஆர்டர் செய்யுங்கள், 24 மணி நேரத்தில் அனுப்பப்படும்', 'ఈరోజే ఆర్డర్ చేయండి, 24 గంటల్లో డిస్పాచ్', 'ಇಂದೇ ಆರ್ಡರ್ ಮಾಡಿ, 24 ಗಂಟೆಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'order today, dispatched within 24 hrs', 'ഇന്നുതന്നെ ഓർഡർ ചെയ്യൂ, 24 മണിക്കൂറിനുള്ളിൽ അയയ്ക്കും') + '</div>') +
-        /* 👀 V66 — real view counter, filled from Firestore after render.
-           Stays EMPTY until a genuine number exists (never a made-up count). */
-        '<div class="pd-views" id="pdViews" aria-live="polite"></div>' +
+        /* 👀 V71 — the view counter moved up next to the category label. */
         '<div class="qty-row"><b>' + L_QTY() + '</b>' + '<div class="qty"><button type="button" data-qm>−</button><span id="qtyVal">1</span><button type="button" data-qp>+</button></div><b id="qtyTotal" style="color:#B8860B;font-size:1.1rem;margin-left:auto">' + money(p.price) + '</b></div>' +
         /* 🔴 BUY NOW + sub-line + 📱 REAL VIDEO CTA + WhatsApp order */
         '<div class="pd-btns">' +
@@ -4643,6 +4656,28 @@ function revCardHTML(r){
        accept exactly one change from an anonymous visitor: views + 1;
      · if there is no data yet, the network is down, or the rules have not been
        published, the line stays empty — it never invents a number. */
+/* 👀 V71 — when a product-view write does not reach Firestore, say so instead of
+   swallowing it. The overwhelmingly common cause on this shop is that
+   firebase/firestore.rules has never been published: Firestore then answers
+   "permission-denied" to every anonymous write and the counter stays at 0
+   forever while the code looks correct. The reason is kept in three places so it
+   can actually be diagnosed: window.__viewWriteErr (console/tests),
+   localStorage sk_view_fails + sk_view_last_err (survives a reload), and the
+   admin console pill (see app-admin.js renderAdmin). */
+function viewWriteFailed(id, e){
+  let msg = '';
+  try{ msg = String((e && (e.message || e.code)) || (typeof FS !== 'undefined' && FS.lastError) || ''); }catch(e2){}
+  if (!msg) msg = 'write refused (rules not published, offline, or blocked)';
+  msg = msg.slice(0, 140);
+  try{ window.__viewWriteErr = { id: String(id || ''), at: Date.now(), error: msg }; }catch(e3){}
+  try{
+    const n = Math.min(99999, (parseInt(localStorage.getItem('sk_view_fails') || '0', 10) || 0) + 1);
+    localStorage.setItem('sk_view_fails', String(n));
+    localStorage.setItem('sk_view_last_err', msg);
+  }catch(e4){}
+  try{ console.warn('[SK Sarees] product view not recorded for ' + id + ': ' + msg); }catch(e5){}
+}
+
 function initProductViews(p){
   const id = String((p && p.id) || '');
   if (!id || !document.getElementById('pdViews')) return;
@@ -4662,19 +4697,36 @@ function initProductViews(p){
             'തവണ കണ്ടു')
       : '';
   };
-  /* count this visit at most once per device per day */
-  let bumped = false;
+  /* 👀 V71 — still at most one counted view per device per day, BUT the day is
+     only stamped AFTER Firestore confirms the write. The V66 order was the
+     reason views never accumulated: it wrote `sk_view_<id>` first, so when the
+     bump was refused (rules not published, offline, or an ad-blocker) that
+     visit was silently thrown away and never retried for the rest of the day.
+     Now a failed write leaves the flag clear, so the next product view — or the
+     next page load — tries again, and the reason is recorded for the admin. */
+  const key = 'sk_view_' + id;
+  const today = new Date().toISOString().slice(0, 10);
+  let already = false;
+  try{ already = localStorage.getItem(key) === today; }catch(e){ already = false; }
+  const markDay = () => { try{ localStorage.setItem(key, today); }catch(e){} };
+  /* One write ATTEMPT per product per page load. renderProduct() can run twice
+     for one visit (initial render + the router), and because a refused write
+     deliberately leaves the day flag clear, two attempts in the same tick would
+     both fire and double-count the moment the rules are published. The retry we
+     want is on the NEXT page load, not twice in this one. */
+  try{ window.__viewAttempted = window.__viewAttempted || {}; }catch(e){}
+  let attempted = false;
+  try{ attempted = !!window.__viewAttempted[id]; window.__viewAttempted[id] = true; }catch(e){}
   try{
-    const key = 'sk_view_' + id;
-    const today = new Date().toISOString().slice(0, 10);
-    if (localStorage.getItem(key) !== today){ localStorage.setItem(key, today); bumped = true; }
-  }catch(e){ bumped = true; }
-  try{
-    const work = bumped
-      ? Promise.resolve(FS.bumpProductView(id)).then(() => FS.productViews(id))
-      : Promise.resolve(FS.productViews(id));
-    work.then(n => paint(n)).catch(() => paint(0));
-  }catch(e){ paint(0); }
+    const work = (already || attempted)
+      ? Promise.resolve(FS.productViews(id))
+      : Promise.resolve(FS.bumpProductView(id)).then(wrote => {
+          if (wrote) markDay();
+          else viewWriteFailed(id, '');
+          return FS.productViews(id);
+        });
+    work.then(n => paint(n)).catch(e => { viewWriteFailed(id, e); paint(0); });
+  }catch(e){ viewWriteFailed(id, e); paint(0); }
   setTimeout(() => paint(0), 8000);   /* never leave the slot half-painted */
 }
 
@@ -4827,7 +4879,7 @@ async function viralShareProduct(p){
     '🪡 ** சேலை பாருங்க! ** சேலை பாருங்க! 🎉\n\n' +
     '✨ ' + p.name + '\n' +
     '💰 விலை: ' + money(p.price) + (off ? ' (' + off + '% OFF)' : '') + (p.mrp ? ' (MRP ' + money(p.mrp) + ')' : '') + '\n' +
-    '🚚 UPI-ல pay பண்ணா இலவச டெலிவரி + 5% OFF\n' +
+    '🚚 UPI-ல pay பண்ணா இலவச டெலிவரி\n' +
     '✅ 7 நாள் ரிட்டர்ன் • South India-வின் நம்பர் 1 சேலை ஸ்டோர் 🏆\n\n' +
     '👉 ' + url + '\n\n' +
     '🔥 Group-ல உள்ள அனைவருக்கும் பகிருங்க — உங்களுக்கும் ரெசலர் மார்கின் ' + (CONFIG.resellerMarginPct || 5) + '%! 🎁';
@@ -4929,7 +4981,7 @@ function renderCartPage(){
       (n < (CONFIG.bundleCount || 2)
         ? '<div class="bundle-note">🎁 Buy ' + (CONFIG.bundleCount || 2) + ' sarees — get <b>₹' + (CONFIG.bundleOff || 0) + ' off</b> automatically!</div>'
         : '<div class="bundle-note" style="color:var(--green);border-color:#bfe6cf;background:#e9f7ef">🎉 Bundle deal applied! You saved <b>₹' + (CONFIG.bundleOff || 0) + '</b></div>') +
-      '<p class="small muted" style="margin-top:8px">🔒 ' + loc('UPI-ல் pay பண்ணுங்க — கூரியர் இலவசம் + 5% தள்ளுபடி', 'UPI లో చెల్లించండి — కొరియర్ ఉచితం + 5% డిస్కౌంట్', 'UPI ನಲ್ಲಿ ಪಾವತಿಸಿ — ಕೊರಿಯರ್ ಉಚಿತ + 5% ರಿಯಾಯಿತಿ', 'Pay by UPI — FREE courier + 5% discount', 'UPI-ൽ അടയ്ക്കൂ — കൊറിയർ സൗജന്യം + 5% ഡിസ്കൗണ്ട്') + '</p>' +
+      '<p class="small muted" style="margin-top:8px">🔒 ' + loc('UPI-ல் pay பண்ணுங்க — கூரியர் இலவசம்', 'UPI లో చెల్లించండి — కొరియర్ ఉచితం', 'UPI ನಲ್ಲಿ ಪಾವತಿಸಿ — ಕೊರಿಯರ್ ಉಚಿತ', 'Pay by UPI — courier is FREE', 'UPI-ൽ അടയ്ക്കൂ — കൊറിയർ സൗജന്യം') + '</p>' +
       '<div style="display:grid;gap:10px;margin-top:14px">' +
         '<a class="btn btn-maroon btn-xl" href="checkout.html">' + loc('செக்அவுட் செல்லுங்கள் →', 'చెక్అవుట్‌కు వెళ్ళండి →', 'ಚೆಕ್ಔಟ್‌ಗೆ ಹೋಗಿ →', 'Proceed to Checkout →', 'ചെക്ക്ഔട്ടിലേക്ക് പോകൂ →') + '</a>' +
         '<a class="btn btn-wa" href="' + waLink(waCartMsg()) + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>' + loc('அல்லது WhatsApp-ல் ஆர்டர் செய்யுங்கள்', 'లేదా WhatsApp లో ఆర్డర్ చేయండి', 'ಅಥವಾ WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಮಾಡಿ', 'Order on WhatsApp Instead', 'അല്ലെങ്കിൽ WhatsApp-ൽ ഓർഡർ ചെയ്യൂ') + '</a>' +
@@ -5023,19 +5075,18 @@ function coTotals(){
      • COD                   = courier charge paid NOW + ₹500 saree CASH at delivery
      FLAT courier always — no free-shipping rule. */
   const codFee = 0;
-  /* 🚚 V51 PRICING (owner's marketplace rule)
-       ONLINE (prepaid) = sarees − 5% online discount, NO courier charge
-       COD              = sarees + courier (zone × qty) → only the courier
-                          charge is paid now, the saree amount is cash */
+  /* 🚚 PRICING (🚫 V71 — the online-payment discount is removed)
+       UPI (the only method) = sarees − coupon − bundle − points, courier FREE */
   const shipping = 0;   /* 🚫 V57: UPI only → courier is always FREE */
   const discount = couponDiscount(co.data.coupon, itemsTotal);
   const bundle = co.buyOnly ? 0 : bundleDiscount();   /* single-product order → NO bundle offer */
   const pts = co.data.usePoints ? Math.min(pointsRedeemable(), itemsTotal - discount - bundle) : 0;
-  /* 💳 V50 ONLINE PAYMENT DISCOUNT — a real, always-applied discount for prepaid
-     orders (5% of the saree total, max ₹50). COD pays no discount because the
-     money comes at delivery. Shown as a green "Save ₹X" chip, never hidden. */
-  const online = co.data.payment === 'cod' ? 0
-    : Math.min(CONFIG.onlineDiscountCap || 999999, Math.round(itemsTotal * (CONFIG.onlineDiscount || 0) / 100));
+  /* 🚫 V71 (owner request) — the automatic online-payment discount is GONE.
+     `online` stays in the totals object as 0 so every consumer (invoice, admin
+     Orders, pay page, tests) keeps working unchanged, and orders that were
+     already placed WITH the discount still show their own saved number —
+     cartTotals() only ever computes NEW orders. */
+  const online = 0;
   const totalDisc = discount + bundle + pts + online;
   const grand = Math.max(0, itemsTotal - totalDisc) + codFee + shipping;
   return { itemsTotal, codFee, shipping, discount, bundle, pts, online, grand, eta: deliveryEstimate(co.data.pincode, co.data.payment).text, zone: deliveryEstimate(co.data.pincode, co.data.payment).zone };
@@ -8607,15 +8658,11 @@ function homeTrustBarHTML(){
 /* ══════════════════════════════════════════════════════════════════════════
    💬 V69 — FLOATING WHATSAPP BUTTON (every customer page)
    The single fastest way this shop gets orders is a WhatsApp message, and the
-   owner asked for it to be reachable everywhere. The button carries a message
-   that already contains what she is looking at — product name, SKU and price on
-   a product page, the collection name on a landing page, her cart total in the
-   cart — so she does not have to type anything.
-   Honest by construction: it is a real wa.me link to CONFIG.waNumber, there is
-   no chatbot behind it, and there is no "2 agents online" invention.
-   Skipped on the admin console (not a customer surface), on the payment page
-   (deliberately bare — it has its own WhatsApp confirm buttons) and on the home
-   page (which already has a full-width WhatsApp bar at the bottom). */
+   🚫 V71 (owner request): the floating button itself is REMOVED — see
+   injectWaFloat() below. This message builder is kept because it is a plain,
+   harmless helper and other WhatsApp links may want the same "already written
+   for you" message. It invents nothing: a real wa.me link to CONFIG.waNumber,
+   no chatbot behind it, no "2 agents online". */
 function waFloatMessage(){
   try{
     const page = (document.body && document.body.dataset.page) || '';
@@ -8643,23 +8690,19 @@ function waFloatMessage(){
     return 'Hi ' + nm + '! 🪡 I want to buy a saree. Please send me the details.';
   }catch(e){ return 'Hi SK Sarees! I want to buy a saree.'; }
 }
+/* 🚫 V71 (owner request) — the floating WhatsApp button is REMOVED.
+   The function is kept as a hard no-op for two reasons: older cached copies of
+   data.js may still call it, and it must never come back by accident. It also
+   actively deletes a stray #waFloat node (e.g. one left by a previous render)
+   and drops the body hook, so nothing can paint it. */
 function injectWaFloat(){
   try{
-    if (document.getElementById('waFloat')) return;
-    const page = (document.body && document.body.dataset.page) || '';
-    if (/^(admin|pay|home)$/.test(page)) return;
-    const a = document.createElement('a');
-    a.id = 'waFloat'; a.className = 'wa-float';
-    a.href = waLink(waFloatMessage());
-    a.target = '_blank'; a.rel = 'noopener';
-    a.setAttribute('aria-label', 'Chat with SK Sarees on WhatsApp');
-    a.innerHTML = '<svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><path fill="currentColor" d="M16 3C9.4 3 4 8.3 4 14.9c0 2.6.8 5 2.3 7L4 29l7.3-2.2c1.5.8 3.1 1.2 4.7 1.2 6.6 0 12-5.3 12-11.9S22.6 3 16 3Zm0 21.6c-1.5 0-3-.4-4.3-1.2l-.3-.2-4.3 1.3 1.3-4.1-.2-.3a9.4 9.4 0 0 1-1.5-5.2C6.7 9.2 10.9 5 16 5s9.3 4.2 9.3 9.4-4.2 9.2-9.3 9.2Zm5.1-6.9c-.3-.1-1.7-.8-1.9-.9-.3-.1-.5-.1-.7.1-.2.3-.7.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.2-1.3-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5-.1-.1-.7-1.6-.9-2.2-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3Z"/></svg>' +
-      '<span class="wa-float-t">' + loc('WhatsApp', 'WhatsApp', 'WhatsApp', 'WhatsApp', 'WhatsApp') + '</span>';
-    a.addEventListener('click', () => { try{ track('wa_float_click', { page: page }); }catch(e){} });
-    document.body.appendChild(a);
-    document.body.classList.add('has-wafloat');
+    const old = document.getElementById('waFloat');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    document.body.classList.remove('has-wafloat');
   }catch(e){}
 }
+function removeWaFloat(){ try{ injectWaFloat(); }catch(e){} }
 
 /* ══════════════════════════════════════════════════════════════════════════
    ⭐ V69 — POST-DELIVERY REVIEW COLLECTION
