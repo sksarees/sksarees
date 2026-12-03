@@ -1596,10 +1596,11 @@ function trustSecHTML(opts){
       esc(CONFIG.upiId) + ' · ' + loc('பெயரை சரிபாத்து pay பண்ணுங்க', 'పేరు చెక్ చేసి చెల్లించండి', 'ಹೆಸರು ಪರಿಶೀಲಿಸಿ ಪಾವತಿಸಿ', 'check the name before paying', 'പേര് പരിശോധിച്ച് അടയ്ക്കൂ')],
     ['🔐', loc('UPI PIN யாருக்கும் சொல்ல வேண்டாம்', 'UPI పిన్ ఎవరికీ చెప్పకండి', 'UPI ಪಿನ್ ಯಾರಿಗೂ ಹೇಳಬೇಡಿ', 'we never ask for your UPI PIN', 'UPI പിൻ ആരോടും പറയരുത്'),
       loc('pay பண்ணுவது உங்க UPI ஆப்-ல தான் நடக்கும்', 'చెల్లింపు మీ UPI యాప్‌లోనే జరుగుతుంది', 'ಪಾವತಿ ನಿಮ್ಮ UPI ಆ್ಯಪ್‌ನಲ್ಲೇ ನಡೆಯುತ್ತದೆ', 'payment happens inside your own UPI app', 'പേയ്മെന്റ് നിങ്ങളുടെ UPI ആപ്പിൽ തന്നെ')],
-    /* 🛍️ V68 — UPI-only for new orders; existing COD balances still honoured.
-       Stated plainly so nobody is surprised at checkout. */
-    ['💳', loc('புதிய ஆர்டர் UPI-ல மட்டும்', 'కొత్త ఆర్డర్లు UPI మాత్రమే', 'ಹೊಸ ಆರ್ಡರ್‌ಗಳು UPI ಮಾತ್ರ', 'New orders are UPI only', 'പുതിയ ഓർഡറുകൾ UPI മാത്രം'),
-      loc('பழைய COD ஆர்டர் balance அப்படியே clear ஆகும்', 'పాత COD ఆర్డర్ బ్యాలెన్స్ అలాగే క్లియర్', 'ಹಳೆಯ COD ಆರ್ಡರ್ ಬ್ಯಾಲೆನ್ಸ್ ಹಾಗೆಯೇ ಕ್ಲಿಯರ್', 'existing COD order balances are still cleared', 'നിലവിലുള്ള COD ഓർഡർ ബാലൻസ് ഇപ്പോഴും ക്ലിയർ ആകും')],
+    /* 🚫 V70 (owner request): COD is no longer mentioned to customers at all.
+       The row keeps the part that matters — new orders are UPI only — and now
+       names the apps she already has. */
+    ['💳', loc('புதிய ஆர்டர் UPI-ல மட்டும்', 'కొత్త ఆర్డర్లు UPI మాత్రమೇ', 'ಹೊಸ ಆರ್ಡರ್‌ಗಳು UPI ಮಾತ್ರ', 'New orders are UPI only', 'പുതിയ ഓർഡറുകൾ UPI മാത്രം'),
+      loc('GPay · PhonePe · Paytm — எந்த UPI ஆப்பிலிருந்தும் pay பண்ணலாம்', 'GPay · PhonePe · Paytm — ఏదైనా UPI యాప్‌ నుంచి', 'GPay · PhonePe · Paytm — ಯಾವುದೇ UPI ಆ್ಯಪ್‌ನಿಂದ', 'pay from any UPI app — GPay, PhonePe, Paytm', 'GPay · PhonePe · Paytm — ഏത് UPI ആപ്പിൽ നിന്നും')],
     ['🏪', loc('சேலம் எடங்கணசாலையில் உண்மையான கடை', 'సేలంలో నిజమైన షాప్', 'ಸೇಲಂನಲ್ಲಿ ನಿಜವಾದ ಅಂಗಡಿ', 'a real shop in Salem you can visit', 'സേലത്ത് യഥാർത്ഥ കട'),
       '2/130, Thoothanoor, Edanganasalai, Salem 637502'],
     ['↩️', '<a href="return-policy.html">' + loc('மாற்று விதிமுறை படிக்க', 'రీప్లేస్ పాలసీ చదవండి', 'ಬದಲಿ ನೀತಿ ಓದಿ', 'Read the replacement policy', 'റീപ്ലേസ്മെന്റ് പോളിസി വായിക്കൂ') + '</a>',
@@ -8569,7 +8570,7 @@ function homeCatStripHTML(liveCats){
      • UPI-only for new orders (no COD badge, no COD option)
      • the real UPI id, so she can verify the payee name before paying
      • FREE courier — that is the real courier policy
-     • COD balances on EXISTING orders are still honoured and cleared
+     • the photos are of the real saree (no AI / stock images)
    No order counts, no "10,000+ happy customers", no star ratings we do not
    have. If a number cannot be proven it does not appear. */
 function homeTrustBarHTML(){
@@ -8581,8 +8582,11 @@ function homeTrustBarHTML(){
         upi ? esc(upi) : loc('UPI மட்டும்', 'UPI మాత్రమే', 'UPI ಮಾತ್ರ', 'UPI only', 'UPI മാത്രം')],
       ['🚚', loc('இலவச courier', 'ఉచిత కొరియర్', 'ಉಚಿತ ಕೊರಿಯರ್', 'FREE courier', 'സൗജന്യ കൊറിയർ'),
         loc('ஒவ்வொரு ஆர்டருக்கும்', 'ప్రతి ఆర్డర్‌కు', 'ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ', 'on every order', 'എല്ലാ ഓർഡറിനും')],
-      ['🧾', loc('COD balance cleared', 'COD బ్యాలెన్స్ క్లియర్', 'COD ಬ್ಯಾಲೆನ್ಸ್ ಕ್ಲಿಯರ್', 'COD balance cleared', 'COD ബാലൻസ് ക്ലിയർ'),
-        loc('பழைய ஆர்டர்களுக்கு; புதிய ஆர்டர் UPI', 'పాత ఆర్డర్లకు; కొత్తవి UPI', 'ಹಳೆಯ ಆರ್ಡರ್‌ಗಳಿಗೆ; ಹೊಸವು UPI', 'for existing orders — new orders are UPI', 'നിലവിലുള്ള ഓർഡറുകൾക്ക് — പുതിയവ UPI')],
+      /* 🚫 V70 (owner request): the COD-balance line is gone from the storefront. Replaced
+         by a claim we can actually stand behind — the photos are of the real
+         saree, and she can ask for a live video on WhatsApp before paying. */
+      ['📸', loc('100% உண்மையான சேலை போட்டோ', '100% నిజమైన చీర ఫోటోలు', '100% ನಿಜವಾದ ಸೀರೆ ಫೋಟೋ', 'Real photos of the actual saree', 'യഥാർത്ഥ സാരിയുടെ ഫോട്ടോ'),
+        loc('AI படம் இல்லை — WhatsApp-ல live video கேட்கலாம்', 'AI ఫోటో లేదు — WhatsApp లో లైవ్ వీడియో అడగండి', 'AI ಫೋಟೋ ಇಲ್ಲ — WhatsApp ನಲ್ಲಿ ಲೈವ್ ವೀಡಿಯೋ ಕೇಳಿ', 'no AI or stock images — ask for a live video on WhatsApp', 'AI ചിത്രമില്ല — WhatsApp-ൽ ലൈവ് വീഡിയോ ചോദിക്കൂ')],
       ['↩️', loc('7 நாள் மாற்று', '7 రోజుల రీప్లేస్‌మెంట్', '7 ದಿನ ರಿಪ್ಲೇಸ್‌ಮೆಂಟ್', '7-day replacement', '7 ദിവസം റീപ്ലേസ്‌മെന്റ്'),
         loc('சேதம் / தவறான சேலை', 'పాడైన / తప్పు చీర', 'ಹಾನಿ / ತಪ್ಪು ಸೀರೆ', 'damaged or wrong saree', 'കേടായ / തെറ്റായ സാരി')],
     ];

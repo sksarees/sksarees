@@ -7040,3 +7040,139 @@ body[data-page="admin"] .oo-toolsbtn{ display:none }
 .alr-go{ flex:0 0 auto; min-height:38px; display:flex; align-items:center; padding:0 13px; border:1.5px solid var(--em); border-radius:999px; color:var(--em); font-size:12px; font-weight:800; text-decoration:none; background:#fff }
 .alr-cta{ width:100%; box-sizing:border-box; margin-top:14px; min-height:50px; text-align:center }
 .alr-close{ display:block; width:100%; margin-top:8px; min-height:42px; border:0; border-radius:12px; background:transparent; color:var(--muted); font-weight:700; font-size:12.5px; cursor:pointer }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   🎨 V70 — BUTTON COLOUR (owner request: "total website buttons color change
+   pannu, customer pidikum pathu kudutha")
+
+   The brand stays emerald + gold (headers, footer, chips, links, trust bar).
+   Only the BUTTONS change, to a festive deep pink-magenta — the classic
+   kanjivaram green-body / pink-border pairing, and the colour family Indian
+   fashion shoppers already read as "buy" (Meesho / Myntra / Ajio).
+   It is a deliberate contrast against the green header, it is not the sale red
+   (#C1191F) and it is not the WhatsApp green, so nothing gets confused.
+
+   To switch to another colour later, edit ONLY the --cta-* values below (or copy
+   one of the three ALTERNATES at the very bottom of this block over them).
+   This block is last in the file, so it wins over every older !important rule.
+   The admin console (body[data-page="admin"]) is NOT touched — it keeps its own
+   teal/blue theme. Every pay-page selector here carries [data-page="pay"], so
+   the V67 pay-page isolation still holds.
+   ══════════════════════════════════════════════════════════════════════════ */
+:root{
+  --cta:#D81B60;            /* main button colour            */
+  --cta-2:#B0144F;          /* gradient end / hover text     */
+  --cta-3:#8E0F3F;          /* pressed                       */
+  --cta-l:#EE3D87;          /* gradient start (highlight)    */
+  --cta-soft:#FCE8F0;       /* tint behind soft buttons      */
+  --cta-tint:#F7CFDF;       /* tint border / active tint     */
+  --cta-ink:#FFFFFF;
+  --cta-grad:linear-gradient(135deg,var(--cta-l) 0%,var(--cta) 46%,var(--cta-2) 100%);
+  --cta-grad-h:linear-gradient(135deg,#F45C9B 0%,#E02470 46%,var(--cta) 100%);
+  --cta-shadow:0 6px 18px rgba(216,27,96,.26);
+}
+
+/* ── 1. filled primary CTAs ─────────────────────────────────────────────── */
+.btn-maroon, .btn-gold, .btn-buy, .btn-pay, .btn-pd-buy,
+.msc-buy, .hc-buy, .yl-buy, .qv-buy, .rvw-cont, .msheet-apply,
+.orr-go, .py-paybtn, .pg-qrreveal,
+.fp-go, .im-search-btn, .sh-btn, .sv-banner .sv-b-cta{
+  background:var(--cta-grad) !important;
+  border:0 !important;
+  color:var(--cta-ink) !important;
+  box-shadow:var(--cta-shadow) !important;
+}
+.btn-maroon svg, .btn-gold svg, .btn-buy svg, .btn-pay svg, .btn-pd-buy svg,
+.msc-buy svg, .yl-buy svg, .qv-buy svg, .rvw-cont svg{ fill:currentColor }
+
+/* disabled stays disabled — never paint a dead button as a live CTA */
+.btn[disabled], .btn-maroon[disabled], .btn-gold[disabled], .btn-buy[disabled],
+.btn-pay[disabled], .btn-pd-buy[disabled], .msc-buy[disabled],
+.yl-buy.dis, .yl-buy[disabled], .qv-buy[disabled], .rvw-cont[disabled]{
+  background:#fff !important; color:var(--muted) !important;
+  border:1.5px solid var(--line) !important; box-shadow:none !important; opacity:1 !important;
+}
+
+/* ── 2. hover / pressed (these beat the old green + red hover rules) ────── */
+.btn-maroon:hover, .btn-gold:hover, .btn-buy:hover, .btn-pay:hover, .btn-pd-buy:hover,
+.msc-buy:hover, .hc-buy:hover, .yl-buy:hover, .qv-buy:hover, .rvw-cont:hover,
+.msheet-apply:hover, .orr-go:hover, .py-paybtn:hover,
+.fp-go:hover, .im-search-btn:hover, .sh-btn:hover, .sv-banner .sv-b-cta:hover{
+  background:var(--cta-grad-h) !important; filter:none !important; color:#fff !important;
+}
+.btn-maroon:active, .btn-gold:active, .btn-buy:active, .btn-pay:active, .btn-pd-buy:active,
+.msc-buy:active, .hc-buy:active, .yl-buy:active, .qv-buy:active, .rvw-cont:active,
+.msheet-apply:active, .orr-go:active, .py-paybtn:active,
+.fp-go:active, .im-search-btn:active, .sh-btn:active, .sv-banner .sv-b-cta:active{
+  background:var(--cta-3) !important; transform:scale(.98);
+}
+
+/* ── 3. soft / outline CTAs — same family, lighter touch ────────────────── */
+.btn-outline, .btn-atc, .msc-add, .yl-cart, .yl-qv, .alr-go, .pd-btns .btn-atc,
+.fp-b, .ms-cta, .msc-qv{
+  background:#fff !important;
+  border:1.5px solid var(--cta) !important;
+  color:var(--cta-2) !important;
+  box-shadow:none !important;
+}
+.btn-outline:hover, .btn-atc:hover, .msc-add:hover, .yl-cart:hover, .yl-qv:hover, .alr-go:hover,
+.fp-b:hover, .ms-cta:hover, .msc-qv:hover{
+  background:var(--cta-soft) !important; color:var(--cta-3) !important;
+}
+.btn-outline:active, .btn-atc:active, .msc-add:active, .yl-cart:active, .yl-qv:active, .alr-go:active,
+.fp-b:active, .ms-cta:active, .msc-qv:active{
+  background:var(--cta-tint) !important;
+}
+.btn-outline svg, .btn-atc svg, .msc-add svg, .yl-cart svg, .yl-qv svg{ fill:currentColor }
+
+/* ── 4. the pay page (scoped, so the V67 isolation test still passes) ───── */
+body[data-page="pay"] .py2-cta, body[data-page="pay"] .py2-cta-s, body[data-page="pay"] .py2-qrpay{
+  background:var(--cta-grad) !important; border:0 !important; color:#fff !important;
+  box-shadow:0 8px 22px rgba(216,27,96,.30) !important;
+}
+body[data-page="pay"] .py2-cta:hover, body[data-page="pay"] .py2-cta-s:hover, body[data-page="pay"] .py2-qrpay:hover{
+  background:var(--cta-grad-h) !important;
+}
+body[data-page="pay"] .py2-cta:active, body[data-page="pay"] .py2-cta-s:active, body[data-page="pay"] .py2-qrpay:active{
+  background:var(--cta-3) !important; transform:scale(.98);
+}
+body[data-page="pay"] .py2-cta svg, body[data-page="pay"] .py2-qrpay svg{ fill:currentColor }
+/* "I've paid" stays an OUTLINE so it never competes with PAY NOW */
+body[data-page="pay"] .py2-claim{
+  background:#fff !important; border:1.5px solid var(--cta) !important;
+  color:var(--cta-2) !important; box-shadow:none !important;
+}
+body[data-page="pay"] .py2-claim:hover{ background:var(--cta-soft) !important }
+body[data-page="pay"] .py2-claim:active{ background:var(--cta-tint) !important }
+
+/* ── 5. text-only CTAs ──────────────────────────────────────────────────── */
+.msord-fb, .msord-fb2{ color:var(--cta-2) !important }
+.msord-fb.done{ color:var(--em) !important }
+.btn-ghost{ color:var(--muted) !important; background:transparent !important; border:0 !important; box-shadow:none !important }
+
+/* ── 6. WhatsApp stays WhatsApp green (it is a brand, not our CTA) ──────── */
+.btn-wa, .hc-wa, .qv-chat, .alr-cta, .im-wa-btn{
+  background:linear-gradient(135deg,#25D366,#128C7E) !important;
+  border:0 !important; color:#fff !important; box-shadow:0 4px 14px rgba(18,140,126,.24) !important;
+}
+.btn-wa:hover, .btn-wa:active, .hc-wa:hover, .qv-chat:hover, .alr-cta:hover, .alr-cta:active{
+  background:linear-gradient(135deg,#2BE073,#159A68) !important;
+}
+.wa-float{ background:linear-gradient(135deg,#25D366,#128C7E) !important; color:#fff !important; box-shadow:0 4px 16px rgba(18,140,126,.38) !important }
+.orr-wa{ background:#fff !important; border:1px solid #128C7E !important; color:#128C7E !important; box-shadow:none !important }
+body[data-page="pay"] .py2-wa-conf{
+  background:#EAFBF1 !important; border:1.5px solid #25D366 !important; color:#0B5C36 !important;
+  box-shadow:0 4px 14px rgba(18,140,126,.16) !important;
+}
+body[data-page="pay"] .py2-wa{ color:#128C7E !important }
+
+/* ── 7. things that deliberately did NOT change ─────────────────────────── */
+/* sale red stays red (--mc-sale #C1191F), the brand emerald + gold stay as the
+   page/chip/link colours, GPay / PhonePe / Paytm keep their own brand colours,
+   the wishlist heart, the star rating and the admin console are untouched. */
+
+/* ALTERNATES — to switch, copy one line over the --cta-* values above:
+   saffron   : --cta:#F2650C; --cta-2:#D2510A; --cta-3:#A83F07; --cta-l:#FF8A3D; --cta-soft:#FFF0E4; --cta-tint:#FFD9BC;
+   deep wine : --cta:#8E1B3A; --cta-2:#71142D; --cta-3:#570F23; --cta-l:#B22C50; --cta-soft:#FBEAEE; --cta-tint:#F0CBD5;
+   royal blue: --cta:#1D4ED8; --cta-2:#173FAE; --cta-3:#12328A; --cta-l:#3B6FE8; --cta-soft:#E8EEFC; --cta-tint:#CBDAF6;
+*/
