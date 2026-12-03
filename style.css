@@ -6815,3 +6815,228 @@ body{ background:var(--bg); color:var(--ink) }
 .msheet-reset{ flex:0 0 auto; min-height:46px; padding:0 18px; border-radius:12px; border:1px solid #E6E4DC; background:#fff; color:#222222; font-weight:800; font-size:13px; cursor:pointer }
 .msheet-apply{ flex:1; min-height:46px; border-radius:12px; border:0; background:linear-gradient(135deg,#0E7A5F,#043A2C); color:#fff; font-weight:800; font-size:14px; cursor:pointer; box-shadow:0 2px 8px rgba(6,78,59,.25) }
 .msheet-apply:active{ transform:translateY(1px) }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   💳 V69 — PAYMENT PAGE: BARE + BLURRED QR + WHATSAPP CONFIRM
+   Scoped to body[data-page="pay"] so nothing else on the site is touched.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 1) safety net — even if some chrome is injected, a payment page never shows
+      a second header, a sale strip, a footer or a bottom nav. */
+body[data-page="pay"] #siteHeader,
+body[data-page="pay"] #siteFooter,
+body[data-page="pay"] .promo-strip,
+body[data-page="pay"] #botNav,
+body[data-page="pay"] .bot-nav,
+body[data-page="pay"] .im-wa-bar,
+body[data-page="pay"] .lang-bar{ display:none !important }
+body[data-page="pay"]{ background:#F8F8F5 }
+body[data-page="pay"] .py2-top{ position:sticky; top:0; z-index:40; box-shadow:0 1px 0 rgba(6,78,59,.10) }
+body.py2-lock[data-page="pay"]{ overflow:hidden }
+
+/* 2) the blurred QR teaser */
+body[data-page="pay"] .py2-qr{ margin-top:14px }
+body[data-page="pay"] .py2-qrmini{ display:block; width:100%; position:relative; border:1px solid #E6E4DC; border-radius:16px; background:#fff; padding:12px; cursor:pointer; overflow:hidden; box-shadow:0 1px 4px rgba(6,78,59,.06); min-height:112px }
+body[data-page="pay"] .py2-qrblur{ display:flex; align-items:center; justify-content:center; height:96px; filter:blur(5px); opacity:.55; transform:scale(1.04); pointer-events:none }
+body[data-page="pay"] .py2-qrblur svg{ height:96px; width:96px }
+body[data-page="pay"] .py2-qrph{ font-size:56px; line-height:1; color:#064E3B; opacity:.5 }
+body[data-page="pay"] .py2-qrtap{ position:absolute; left:10px; right:10px; top:12px; bottom:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; text-align:center }
+body[data-page="pay"] .py2-qrtap b{ font-size:13.5px; font-weight:800; color:#064E3B; background:rgba(255,255,255,.92); border:1px solid #D3E5DC; border-radius:999px; padding:7px 13px; box-shadow:0 1px 4px rgba(6,78,59,.10) }
+body[data-page="pay"] .py2-qrtap small{ font-size:10.5px; color:#6B7771; background:rgba(255,255,255,.86); border-radius:6px; padding:1px 5px }
+body[data-page="pay"] .py2-qrmini:active{ background:#EAF3EF }
+body[data-page="pay"] .py2-qrlab{ text-align:center; font-size:11.5px; color:#6B7771; margin:8px 0 0 }
+
+/* 3) the full-screen QR */
+body[data-page="pay"] .py2-qrbox{ position:fixed; inset:0; z-index:9000; background:rgba(4,26,20,.9); padding:14px; overflow-y:auto; -webkit-overflow-scrolling:touch }
+body[data-page="pay"] .py2-qrbox[hidden]{ display:none }
+body[data-page="pay"] .py2-qrbox.show{ display:flex; align-items:center; justify-content:center; animation:py2fade .18s ease-out }
+@keyframes py2fade{ from{ opacity:0 } to{ opacity:1 } }
+body[data-page="pay"] .py2-qrfs{ width:100%; max-width:400px; background:#fff; border-radius:20px; padding:16px 16px 18px; text-align:center; box-shadow:0 18px 50px rgba(0,0,0,.4); position:relative }
+body[data-page="pay"] .py2-qrx-top{ position:absolute; top:10px; right:10px; min-height:38px; min-width:74px; border-radius:999px; border:1px solid #E6E4DC; background:#F8F8F5; color:#222; font-weight:800; font-size:12.5px; cursor:pointer }
+body[data-page="pay"] .py2-qramt{ font-size:26px; font-weight:800; color:#064E3B; margin:6px 0 10px; letter-spacing:-.4px }
+body[data-page="pay"] .py2-qrin{ display:flex; align-items:center; justify-content:center; background:#fff; border:1px solid #E6E4DC; border-radius:16px; padding:12px; margin:0 auto; max-width:290px }
+body[data-page="pay"] .py2-qrin svg{ width:100%; height:auto; max-width:266px; display:block }
+body[data-page="pay"] .py2-qrfs .py2-qrlab{ font-size:12.5px; color:#222; margin:10px 0 2px }
+body[data-page="pay"] .py2-qrfs .py2-qrlab b{ color:#064E3B }
+body[data-page="pay"] .py2-qroid{ font-size:11px; color:#6B7771; margin:0 0 12px }
+body[data-page="pay"] .py2-qrpay{ display:flex; align-items:center; justify-content:center; min-height:50px; border-radius:13px; background:linear-gradient(135deg,#0E7A5F,#043A2C); color:#fff; font-weight:800; font-size:15px; text-decoration:none; box-shadow:0 3px 10px rgba(6,78,59,.28) }
+body[data-page="pay"] .py2-qrb{ display:flex; gap:8px; margin-top:9px }
+body[data-page="pay"] .py2-qrb .py2-qrx{ flex:1; min-height:46px; border-radius:12px; border:1px solid #E6E4DC; background:#F8F8F5; color:#222; font-weight:800; font-size:13px; cursor:pointer }
+body[data-page="pay"] .py2-qrnote{ font-size:10.5px; color:#6B7771; line-height:1.45; margin:11px 0 0 }
+
+/* 4) the WhatsApp "confirm my order" CTA */
+body[data-page="pay"] .py2-wa-conf{ display:flex; align-items:center; gap:10px; width:100%; min-height:56px; margin-top:10px; padding:10px 14px; border-radius:14px; background:linear-gradient(135deg,#25D366,#128C7E); color:#fff; text-decoration:none; font-weight:800; box-shadow:0 3px 12px rgba(18,140,126,.3); text-align:left }
+body[data-page="pay"] .py2-wa-conf b{ display:block; font-size:14.5px; line-height:1.25 }
+body[data-page="pay"] .py2-wa-conf small{ display:block; font-size:10.5px; font-weight:600; opacity:.92; margin-top:2px; line-height:1.35 }
+body[data-page="pay"] .py2-wa-conf:active{ transform:translateY(1px) }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   📱 V69 — ADMIN ORDERS ON A PHONE (scoped to body[data-page="admin"])
+   Desktop first: the fold wrapper is invisible and the mobile-only nodes are
+   hidden, so nothing above 640 px changes at all.
+   ══════════════════════════════════════════════════════════════════════════ */
+body[data-page="admin"] .oo-fold{ display:contents }
+body[data-page="admin"] .oo-mob,
+body[data-page="admin"] .oo-quick,
+body[data-page="admin"] .oo-toolsbtn{ display:none }
+
+@media (max-width:640px){
+  /* ── one glance line per order ───────────────────────────────────────── */
+  body[data-page="admin"] .oo-mob{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 11px 2px; font-size:.78rem }
+  body[data-page="admin"] .oo-mob-n{ font-weight:800; color:var(--oo-ink); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  body[data-page="admin"] .oo-mob-p{ color:var(--oo-mut); font-variant-numeric:tabular-nums; white-space:nowrap }
+  body[data-page="admin"] .oo-mob-a{ margin-left:auto; font-weight:800; color:var(--oo-acc); white-space:nowrap; font-size:.86rem }
+
+  /* ── the three thumb actions ─────────────────────────────────────────── */
+  body[data-page="admin"] .oo-quick{ display:flex; gap:6px; padding:9px 11px 11px }
+  body[data-page="admin"] .oo-q{ flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px; padding:0 10px; border-radius:11px; font-size:.76rem; font-weight:800; text-decoration:none; border:1px solid var(--oo-line); background:#fff; color:var(--oo-ink); cursor:pointer; white-space:nowrap }
+  body[data-page="admin"] .oo-q-wa{ background:#25D366; border-color:#1DA851; color:#fff }
+  body[data-page="admin"] .oo-q-call{ background:#EFF6FF; border-color:#BFDBFE; color:#1D4ED8 }
+  body[data-page="admin"] .oo-q-det{ background:var(--oo-soft); border-color:var(--oo-line) }
+  body[data-page="admin"] .oo-card.oo-open .oo-q-det{ background:var(--oo-acc); border-color:var(--oo-acc); color:#fff }
+  /* flex, not grid: a card with no valid mobile number simply has 2 buttons */
+  body[data-page="admin"] .oo-q-det{ flex:0 0 auto; min-width:98px }
+
+  /* ── the fold ────────────────────────────────────────────────────────── */
+  body[data-page="admin"] .oo-fold{ display:block }
+  body[data-page="admin"] .oo-card:not(.oo-open) .oo-fold{ display:none }
+  body[data-page="admin"] .oo-card.oo-open .oo-fold{ border-top:1px dashed var(--oo-line); margin-top:2px }
+  /* a money-critical alert is never folded away */
+  body[data-page="admin"] .oo-alert{ padding:9px 11px }
+  body[data-page="admin"] .oo-alert-b{ display:grid; grid-template-columns:1fr 1fr; gap:6px }
+  body[data-page="admin"] .oo-alert-b .btn{ width:100% !important; min-height:44px }
+
+  /* ── the sticky filter bar ───────────────────────────────────────────── */
+  body[data-page="admin"] .oo-tools{ position:sticky; top:0; z-index:30; box-shadow:0 2px 10px rgba(15,23,42,.07) }
+  body[data-page="admin"] .oo-toolsbtn{ display:flex; align-items:center; gap:6px; width:100%; min-height:44px; padding:0 12px; border-radius:11px; border:1px solid var(--oo-line); background:var(--oo-soft); color:var(--oo-ink); font-size:.78rem; cursor:pointer }
+  body[data-page="admin"] .oo-toolsbtn b{ font-weight:800 }
+  body[data-page="admin"] .oo-toolsbtn i{ margin-left:auto; font-style:normal; transition:transform .15s ease }
+  body[data-page="admin"] .oo-tools.open .oo-toolsbtn i{ transform:rotate(180deg) }
+  body[data-page="admin"] .oo-toolsbtn .oo-toolsn{ display:inline-flex; align-items:center; justify-content:center; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:var(--oo-acc); color:#fff; font-size:.66rem; font-weight:800 }
+  body[data-page="admin"] .oo-tools:not(.oo-open) .oo-tools-fold{ display:none }
+  body[data-page="admin"] .oo-tools.open .oo-tools-fold{ display:block; padding-top:8px }
+  body[data-page="admin"] .oo-tools.open .oo-search{ margin-bottom:8px }
+
+  /* ── KPIs: one swipeable row of pills instead of a 3×2 grid ──────────── */
+  body[data-page="admin"] .oo-kpis{ display:flex; grid-template-columns:none; overflow-x:auto; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; gap:6px; padding-bottom:2px; scrollbar-width:none }
+  body[data-page="admin"] .oo-kpis::-webkit-scrollbar{ display:none }
+  body[data-page="admin"] .oo-kpi{ flex:0 0 auto; scroll-snap-align:start; min-width:88px }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   🔎 V69 — COLLECTION LANDING PAGES + homepage collection links
+   Storefront scope only (no page-root selector), mobile first.
+   ══════════════════════════════════════════════════════════════════════════ */
+.cl{ padding-bottom:26px }
+.cl-loading{ text-align:center; padding:52px 16px; color:#6B7771 }
+.cl-spin{ width:38px; height:38px; margin:0 auto 12px; border-radius:50%; border:3px solid #D3E5DC; border-top-color:#064E3B; animation:py2spin .9s linear infinite }
+.cl-crumb{ font-size:11.5px; color:#6B7771; margin:2px 0 10px }
+.cl-crumb a{ color:#064E3B; text-decoration:none; font-weight:700 }
+.cl-hd{ background:#fff; border:1px solid #E6E4DC; border-left:4px solid #064E3B; border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 1px 4px rgba(6,78,59,.06) }
+.cl-hd h1{ font-size:20px; line-height:1.25; margin:0 0 6px; color:#222222; font-weight:800 }
+.cl-count{ font-size:12px; color:#6B7771; margin:0 0 8px }
+.cl-count b{ color:#064E3B; font-size:13px }
+.cl-intro{ font-size:13px; line-height:1.6; color:#3C4741; margin:0 0 12px }
+.cl-cta{ display:flex; gap:8px; flex-wrap:wrap }
+.cl-cta .btn{ flex:1 1 auto; min-height:46px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; font-size:13.5px }
+.cl-trust{ font-size:10.5px; line-height:1.5; color:#6B7771; margin:10px 0 0 }
+.cl-more{ text-align:center; margin-top:14px }
+.cl-more .btn{ width:auto; min-width:220px; min-height:46px }
+.cl-more small{ font-weight:700; opacity:.8 }
+.cl-eol{ font-size:12px; color:#6B7771; margin:6px 0 }
+.cl-empty{ background:#fff; border:1px dashed #D3E5DC; border-radius:16px; padding:26px 16px; text-align:center }
+.cl-e-ic{ font-size:34px; line-height:1 }
+.cl-empty b{ display:block; font-size:15px; color:#222; margin:8px 0 6px }
+.cl-empty p{ font-size:12.5px; color:#6B7771; line-height:1.6; margin:0 0 14px }
+.cl-rel{ margin-top:22px }
+.cl-rel h2{ font-size:14.5px; font-weight:800; color:#222; margin:0 0 8px }
+.cl-relrow{ display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; padding:2px 16px 8px; margin:0 -16px; scrollbar-width:none }
+.cl-relrow::-webkit-scrollbar{ display:none }
+.cl-relc{ scroll-snap-align:start; flex:0 0 auto; min-width:132px; text-decoration:none; background:#fff; border:1px solid #D3E5DC; border-radius:13px; padding:10px 12px; text-align:center }
+.cl-relc span{ font-size:19px; display:block }
+.cl-relc b{ display:block; font-size:12px; color:#064E3B; margin-top:3px; font-weight:800 }
+.cl-relc small{ display:block; font-size:10px; color:#6B7771; margin-top:2px }
+.cl-404{ padding:48px 16px; text-align:center }
+.cl-404 h1{ font-size:19px; margin-bottom:8px }
+.cl-404 p{ font-size:13px; color:#6B7771; margin-bottom:16px }
+
+/* homepage collection tiles */
+.sv-colls{ display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; padding:2px 16px 8px; margin:0 -16px; scrollbar-width:none }
+.sv-colls::-webkit-scrollbar{ display:none }
+.sv-coll{ scroll-snap-align:start; flex:0 0 auto; min-width:126px; text-decoration:none; background:#fff; border:1px solid #E6E4DC; border-top:3px solid #C9A24A; border-radius:13px; padding:10px 12px; text-align:center; box-shadow:0 1px 3px rgba(6,78,59,.06) }
+.sv-coll span{ font-size:20px; display:block }
+.sv-coll b{ display:block; font-size:12px; color:#064E3B; margin-top:3px; font-weight:800; white-space:nowrap }
+.sv-coll small{ display:block; font-size:10px; color:#6B7771; margin-top:2px }
+.sv-coll:active{ background:#EAF3EF }
+.f-alias{ font-size:11px; line-height:1.6; opacity:.85; max-width:640px; margin:-8px auto 16px; text-align:center }
+.f-alias a{ color:inherit }
+@media (min-width:640px){ .sv-colls{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); overflow:visible; margin:0; padding:2px 0 8px } .sv-coll{ min-width:0 } .cl-relrow{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); overflow:visible; margin:0; padding:2px 0 8px } .cl-relc{ min-width:0 } }
+@media (min-width:900px){ .cl-hd{ padding:18px } .cl-hd h1{ font-size:26px } .cl-intro{ font-size:14px; max-width:820px } }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   💬 V69 — FLOATING WHATSAPP BUTTON (re-added; the base rule had been lost in
+   an earlier cleanup, which left orphan suppression rules behind).
+   Three older rules still stand and are NOT overridden, on purpose:
+     · @media(min-width:900px) → hidden on desktop (twice, since V43/V51)
+     · body[data-page="shop"]  → hidden on the shop page (V52: "no bottom
+       floating buttons on the shop page")
+     · body[data-page="pay"]   → hidden on the payment page (V46, kept by V69)
+   So the button appears on mobile for product / cart / checkout / orders /
+   profile / collection / reels / combo / blog / feed — the pages where a
+   question actually turns into an order.
+   ══════════════════════════════════════════════════════════════════════════ */
+.wa-float{ position:fixed; right:12px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:800; display:flex; align-items:center; gap:7px; min-height:48px; padding:0 14px 0 12px; border-radius:999px; background:linear-gradient(135deg,#25D366,#128C7E); color:#fff; text-decoration:none; font-weight:800; font-size:13px; box-shadow:0 4px 16px rgba(18,140,126,.38); border:0 }
+.wa-float svg{ flex:0 0 auto }
+.wa-float-t{ white-space:nowrap }
+.wa-float:active{ transform:translateY(1px) }
+@media (max-width:420px){ .wa-float{ padding:0 12px; min-width:48px; justify-content:center } }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ⭐ V69 — POST-DELIVERY REVIEW MODAL (storefront palette: green + gold)
+   ══════════════════════════════════════════════════════════════════════════ */
+.orr{ padding:18px 16px 20px }
+.orr-h{ display:block; font-size:17px; font-weight:900; color:var(--em); letter-spacing:-.2px }
+.orr-sub{ margin:3px 0 12px; font-size:11.5px; font-weight:700; color:var(--muted); letter-spacing:.2px }
+.orr-one{ display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--em-tint); border-radius:12px; background:var(--em-soft) }
+.orr-one img{ width:46px; height:58px; object-fit:cover; border-radius:8px; flex:0 0 auto }
+.orr-one b{ font-size:13px; line-height:1.3; color:var(--ink) }
+.orr-pick{ display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch }
+.orr-pi{ flex:0 0 auto; width:96px; display:flex; flex-direction:column; gap:5px; align-items:center; padding:7px 6px; border:1px solid var(--line,#E2E6E3); border-radius:12px; background:#fff; cursor:pointer }
+.orr-pi.on{ border-color:var(--em); background:var(--em-soft); box-shadow:0 0 0 2px var(--em-tint) inset }
+.orr-pi img{ width:100%; height:66px; object-fit:cover; border-radius:8px }
+.orr-noimg{ width:100%; height:66px; display:flex; align-items:center; justify-content:center; font-size:22px; background:var(--gold-soft); border-radius:8px }
+.orr-pi span{ font-size:10.5px; font-weight:700; line-height:1.25; color:var(--ink); text-align:center; max-height:2.6em; overflow:hidden }
+.orr-stars{ display:flex; gap:6px; margin:14px 0 4px }
+.orr-star{ flex:1 1 0; min-height:46px; border:1px solid var(--em-tint); border-radius:12px; background:#fff; color:#D8D8D2; font-size:22px; line-height:1; cursor:pointer }
+.orr-star.on{ color:var(--gold); border-color:var(--gold); background:var(--gold-soft) }
+.orr-lbl{ display:block; margin:13px 0 5px; font-size:11.5px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:var(--muted) }
+.orr-in{ width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid var(--em-tint); border-radius:12px; background:#fff; font:inherit; font-size:14px; color:var(--ink) }
+.orr-ta{ resize:vertical; min-height:74px; line-height:1.5 }
+.orr-photo{ margin-top:12px }
+.orr-go{ width:100%; margin-top:14px; min-height:52px; font-size:14.5px }
+.orr-wa{ display:block; width:100%; margin-top:9px; min-height:44px; border:1px solid #128C7E; border-radius:12px; background:#fff; color:#128C7E; font-weight:800; font-size:13px; cursor:pointer }
+.msord-fb.done{ background:var(--em-soft); border-color:var(--em-tint); color:var(--em); }
+@media (max-width:420px){ .orr{ padding:16px 13px 18px } .orr-pi{ width:84px } }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   🔔 V69 — PRICE-DROP / BACK-IN-STOCK ALERT MODAL (was dead code)
+   ══════════════════════════════════════════════════════════════════════════ */
+.alr{ padding:18px 16px 18px }
+.alr-h{ display:block; font-size:17px; font-weight:900; color:var(--em); letter-spacing:-.2px; margin-bottom:10px }
+.alr-list{ max-height:44vh; overflow-y:auto; -webkit-overflow-scrolling:touch }
+.alr-row{ display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--em-tint) }
+.alr-row img{ width:52px; height:62px; object-fit:cover; border-radius:9px; flex:0 0 auto; background:var(--bg) }
+.alr-b{ flex:1 1 auto; min-width:0 }
+.alr-b b{ display:block; font-size:12.5px; font-weight:800; color:var(--ink); line-height:1.3; max-height:2.6em; overflow:hidden }
+.alr-b small{ display:block; margin-top:3px; font-size:11.5px; font-weight:700; color:var(--muted); line-height:1.4 }
+.alr-b s{ color:var(--muted); font-weight:600 }
+.alr-b em{ font-style:normal; color:var(--em); font-weight:900 }
+.alr-go{ flex:0 0 auto; min-height:38px; display:flex; align-items:center; padding:0 13px; border:1.5px solid var(--em); border-radius:999px; color:var(--em); font-size:12px; font-weight:800; text-decoration:none; background:#fff }
+.alr-cta{ width:100%; box-sizing:border-box; margin-top:14px; min-height:50px; text-align:center }
+.alr-close{ display:block; width:100%; margin-top:8px; min-height:42px; border:0; border-radius:12px; background:transparent; color:var(--muted); font-weight:700; font-size:12.5px; cursor:pointer }

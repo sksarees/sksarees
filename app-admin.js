@@ -519,6 +519,7 @@ function renderAdmin(){
     FS.listenOrders(list => {
       fsOrders = (list && list.length ? list : []).filter(o => !adminDeletedOrder(o && o.id));
       fsOrders.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      ooMergeClaims(fsOrders, fsClaims);   /* 💳 V67 */
       ordersLoaded = true; ordersCloudErr = '';
       watchNewOrders(fsOrders);                    /* 🔔 new order alert */
       if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
@@ -528,6 +529,8 @@ function renderAdmin(){
       ordersLoaded = true;
       if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
     });
+    /* 💳 V67 — customer payment claims, fetched once (no extra listener) */
+    try{ FS.listClaims().then(l => { fsClaims = l || []; ooMergeClaims(fsOrders, fsClaims); if (adminTab === 'orders'){ renderFilters(); renderOrderList(); } }).catch(() => {}); }catch(e){}
     /* local device orders also trigger the alert */
     try{
       Store.orders.forEach(o => { if (o && o.id && __seenOrders.indexOf(o.id) === -1){ __seenOrders.push(o.id); notifyAdmin('🛒 New Order! ' + o.id, ((o.customer||{}).name||'') + ' • ' + money((o.totals||{}).grand||0), 'new-order'); } });
@@ -844,6 +847,14 @@ function ooAgo(o){
 }
 /* payment badge — the V65 contract is untouched: paidClaimed is only the
    customer's word, paidConfirmed is set by the owner. */
+/* 💳 V67 — the UPI / UTR reference the customer typed on the pay page.
+   It is proof-of-payment metadata for the owner, never a verification. */
+function ooUpiRef(o){
+  try{
+    const r = String((o && (o.upiRef || o.utr || o.upiReference || o.paymentRef)) || '').trim();
+    return r ? r : '';
+  }catch(e){ return ''; }
+}
 function ooPayState(o){
   const upi = String((o && o.payment) || '') === 'upi';
   if (!upi) return { k: 'cod', cls: 'oo-p-cod', txt: '💵 COD (legacy)' };
@@ -1123,6 +1134,135 @@ function renderOrderList(pre){
       if (s){ s.disabled = true; s.closest('.oo-card').classList.add('oo-busy'); }
     });
   }catch(e){}
+  /* 📱 V69 — reshape for a thumb (a no-op above 640 px, see the CSS) */
+  try{ ooMobileize(); }catch(e){}
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   📱 V69 — ADMIN ORDERS ON A PHONE
+   The desktop card is a full page per order: status badges, payment alert,
+   customer, address, items, totals, status select, print, download, view.
+   On a 360 px screen the owner had to scroll past four screens before the
+   second order appeared, and the filters pushed the list even further down.
+   This reshapes the SAME data for a thumb:
+     • one glance line  → 👤 name · 📞 mobile · ₹ amount
+     • three big actions → 💬 WhatsApp · 📞 Call · ▾ Details
+     • everything else folds behind "Details" (and stays folded per card)
+     • the filter/date/sort block folds behind one sticky ⚙ button
+   Desktop is untouched: `.oo-fold` is `display:contents` above 640 px, and the
+   mobile-only nodes are `display:none` there. No order data is read or written
+   beyond what the card already contained. */
+let ooToolsOpen = false;
+const ooOpenCards = new Set();
+
+function ooMobileBindings(){
+  if (window.__ooMobBound) return;
+  window.__ooMobBound = true;
+  document.addEventListener('click', e => {
+    const f = e.target.closest && e.target.closest('[data-oofold]');
+    if (f){
+      const card = f.closest('.oo-card');
+      if (card){
+        const open = card.classList.toggle('oo-open');
+        const id = card.dataset.oid || '';
+        if (open) ooOpenCards.add(id); else ooOpenCards.delete(id);
+        f.setAttribute('aria-expanded', open ? 'true' : 'false');
+        f.innerHTML = open ? '▴ Hide' : '▾ Details';
+      }
+      return;
+    }
+    const t = e.target.closest && e.target.closest('#ooToolsBtn');
+    if (t){
+      ooToolsOpen = !ooToolsOpen;
+      const tools = t.closest('.oo-tools');
+      if (tools) tools.classList.toggle('oo-open', ooToolsOpen);
+      t.setAttribute('aria-expanded', ooToolsOpen ? 'true' : 'false');
+    }
+  });
+}
+
+function ooMobileize(){
+  try{
+    ooMobileBindings();
+    /* ── 1) every order card ───────────────────────────────────────────── */
+    document.querySelectorAll('#orderList .oo-card').forEach(card => {
+      if (card.dataset.ooMob === '1') return;
+      card.dataset.ooMob = '1';
+      const id = card.dataset.oid || '';
+      const secs = ['.oo-cust', '.oo-items', '.oo-sum', '.oo-act']
+        .map(sel => card.querySelector(sel)).filter(Boolean);
+      if (!secs.length) return;
+      /* fold the long sections into one wrapper (display:contents on desktop) */
+      const fold = document.createElement('div');
+      fold.className = 'oo-fold';
+      secs[0].parentNode.insertBefore(fold, secs[0]);
+      secs.forEach(s => fold.appendChild(s));
+      /* the glance line — built from what the card ALREADY says */
+      const nameEl = card.querySelector('.oo-cust-n b');
+      const phoneEl = card.querySelector('.oo-cust-p');
+      const amtEl = card.querySelector('.oo-sum-t b');
+      const name = (nameEl && nameEl.textContent || '—').trim();
+      const digits = String((phoneEl && phoneEl.textContent) || '').replace(/[^\d]/g, '').slice(-10);
+      const amt = String((amtEl && amtEl.textContent) || '').trim();
+      const mob = document.createElement('div');
+      mob.className = 'oo-mob';
+      mob.innerHTML = '<span class="oo-mob-n">👤 ' + esc(name) + '</span>' +
+        (digits ? '<span class="oo-mob-p">📞 ' + esc(digits) + '</span>' : '') +
+        (amt ? '<span class="oo-mob-a">' + esc(amt) + '</span>' : '');
+      const alertBox = card.querySelector('.oo-alert');
+      (alertBox || fold).parentNode.insertBefore(mob, alertBox || fold);
+      /* the three thumb actions — real links the card already had */
+      const wa = card.querySelector('.oo-mini.wa');
+      const call = card.querySelector('.oo-mini.call');
+      const quick = document.createElement('div');
+      quick.className = 'oo-quick';
+      quick.innerHTML =
+        (wa && wa.getAttribute('href') ? '<a class="oo-q oo-q-wa" href="' + esc(wa.getAttribute('href')) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
+        (call && call.getAttribute('href') ? '<a class="oo-q oo-q-call" href="' + esc(call.getAttribute('href')) + '">📞 Call</a>' : '') +
+        '<button type="button" class="oo-q oo-q-det" data-oofold="' + esc(id) + '" aria-expanded="' + (ooOpenCards.has(id) ? 'true' : 'false') + '">' +
+          (ooOpenCards.has(id) ? '▴ Hide' : '▾ Details') + '</button>';
+      fold.parentNode.insertBefore(quick, fold);
+      if (ooOpenCards.has(id)) card.classList.add('oo-open');
+    });
+    /* ── 2) the filter / date / sort block ─────────────────────────────── */
+    const tools = document.querySelector('.oo-tools');
+    /* a status chip only repaints #orderList, so the folded panel's badge has
+       to be refreshed here too — otherwise it would keep saying "no filters"
+       while the list in front of her is filtered. */
+    if (tools && tools.dataset.ooMob === '1'){
+      const live = tools.querySelector('#ooToolsBtn');
+      if (live){
+        let n2 = 0; try{ n2 = ooActiveFilterCount(); }catch(e){}
+        const badge = live.querySelector('.oo-toolsn');
+        if (n2 > 0){
+          if (badge) badge.textContent = String(n2);
+          else live.insertAdjacentHTML('beforeend', ' <span class="oo-toolsn">' + n2 + '</span> <i aria-hidden="true">▾</i>');
+        }else if (badge){
+          badge.remove();
+        }
+      }
+      return;
+    }
+    if (tools && tools.dataset.ooMob !== '1'){
+      tools.dataset.ooMob = '1';
+      const rows = Array.prototype.filter.call(tools.children,
+        el => el.classList && (el.classList.contains('oo-row') || el.classList.contains('oo-chips')));
+      if (rows.length){
+        const tf = document.createElement('div');
+        tf.className = 'oo-tools-fold';
+        rows[0].parentNode.insertBefore(tf, rows[0]);
+        rows.forEach(r => tf.appendChild(r));
+        let n = 0;
+        try{ n = ooActiveFilterCount(); }catch(e){}
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'oo-toolsbtn'; btn.id = 'ooToolsBtn';
+        btn.setAttribute('aria-expanded', ooToolsOpen ? 'true' : 'false');
+        btn.innerHTML = '⚙ <b>Filters · dates · sort</b>' + (n ? ' <span class="oo-toolsn">' + n + '</span>' : '') + ' <i aria-hidden="true">▾</i>';
+        tools.insertBefore(btn, tf);
+        tools.classList.toggle('oo-open', ooToolsOpen);
+      }
+    }
+  }catch(e){}
 }
 
 /* the coupon is not stored on every order shape (checkout keeps it on the
@@ -1187,6 +1327,7 @@ function orderCard(o){
       '<div class="oo-hd-r">' +
         '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + meta.ic + ' ' + esc(meta.n) + '</span>' +
         '<span class="oo-badge ' + pay.cls + '">' + esc(pay.txt) + '</span>' +
+        (ooUpiRef(o) ? '<span class="oo-badge oo-b-ref" title="UPI / UTR reference given by the customer">🧾 ' + esc(ooUpiRef(o)) + '</span>' : '') +
       '</div>' +
     '</header>' +
 
@@ -1314,6 +1455,8 @@ function orderDetailsHtml(o){
     '</div>' +
     '<div class="oo-m-pay ' + pay.cls + '">' + esc(pay.txt) + ' · ' + esc(String(o.payment || '').toUpperCase()) +
       ' · Total <b>' + money(+t.grand || 0) + '</b></div>' +
+    (ooUpiRef(o) ? '<div class="oo-m-ref">🧾 UPI / UTR reference: <b>' + esc(ooUpiRef(o)) + '</b>' +
+      (o.claimAmount ? ' · claimed <b>' + money(+o.claimAmount) + '</b>' : '') + '</div>' : '') +
 
     '<h4 class="oo-m-h">📦 Progress</h4>' + ooTimeline(o) +
 
@@ -1418,6 +1561,7 @@ function ooInvoiceHtml(o){
             '<p>' + esc(ooFullAddress(c) || '—') + '<br>📞 ' + esc(c.phone || '—') + '</p></div>' +
           '<div class="box"><h3>Payment</h3><b>' + esc(String(o.payment || '').toUpperCase() || '—') + '</b>' +
             '<p>' + esc(pay.txt) + (ooCoupon(o) ? '<br>Coupon: ' + esc(ooCoupon(o)) : '') +
+            (ooUpiRef(o) ? '<br>UPI / UTR ref: ' + esc(ooUpiRef(o)) : '') +
             (o.reseller && o.reseller.code ? '<br>Reseller: ' + esc(o.reseller.code) : '') + '</p></div>' +
         '</div>' +
         '<table><thead><tr><th class="n">#</th><th>Product</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead>' +
@@ -2603,13 +2747,19 @@ function feedProducts(limit){
    Admin → 📡 Feed tab → 🗺️ sitemap.xml, then upload it to the site root. */
 function sitemapUrls(){
   const base = String(feedBase() || 'https://www.sksaree.shop').replace(/\/+$/, '');
-  const liveFolders = ['kanchipuram','cotton','georgette','designer','office-wear',
-                       'daily-wear','fancy','bridal','gayathri-silk'];
+  /* 🔎 V69 — the old list was nine /folder/ URLs that do not exist on GitHub
+     Pages (there is no server rewrite), so the sitemap was submitting 404s.
+     These are real files, and a collection is only listed when real products
+     are behind it. */
   const rows = [
     { u: '/',            freq: 'daily',  pri: '1.0' },
     { u: '/shop.html',   freq: 'daily',  pri: '0.9' },
   ];
-  liveFolders.forEach(f => rows.push({ u: '/' + f + '/', freq: 'weekly', pri: '0.8' }));
+  try{
+    Object.keys(typeof COLLECTIONS !== 'undefined' ? COLLECTIONS : {}).forEach(slug => {
+      if (collCount(slug) >= 3) rows.push({ u: '/' + slug + '.html', freq: 'weekly', pri: '0.8' });
+    });
+  }catch(e){}
   [
     { u: '/combo.html',         freq: 'weekly',  pri: '0.7' },
     { u: '/reels.html',         freq: 'weekly',  pri: '0.7' },
@@ -3197,6 +3347,26 @@ async function sendPushTo(i){
 /* ============================ REVIEWS ============================ */
 let fsReviews = [];
 let fsOrders = [];   /* cloud orders — runtime ONLY, never saved to sk_orders */
+let fsClaims = [];   /* 💳 V67 — customer payment claims (payment_claims/*) */
+/* Merge every claim into the cloud order it belongs to, so the Orders tab
+   shows "Customer says paid — VERIFY" + the UPI reference even when the
+   customer's own order update was refused by the security rules.
+   paidConfirmed is NEVER touched here — that stays the owner's decision. */
+function ooMergeClaims(list, claims){
+  try{
+    const m = {};
+    (claims || []).forEach(c => { if (c && c.orderId) m[String(c.orderId)] = c; });
+    (list || []).forEach(o => {
+      const c = o && m[String(o.id)]; if (!c) return;
+      if (!o.paidConfirmed){ o.paidClaimed = true; o.paymentClaimed = true; }
+      if (!o.paidClaimedAt && c.claimedAt) o.paidClaimedAt = c.claimedAt;
+      if (!ooUpiRef(o) && c.ref) o.upiRef = c.ref;
+      o.claimAmount = +c.amount || 0;
+    });
+  }catch(e){}
+  return list || [];
+}
+
 function renderReviews(){
   const list = [];
   try{

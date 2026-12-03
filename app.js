@@ -39,6 +39,9 @@ async function init(){
     else if (page === 'reels') renderReelsPage();
     else if (page === 'combo') renderComboPage();
     else if (page === 'pay') renderPayPage();
+    else if (page === 'collection') renderCollectionPage();   /* 🔎 V69 */
+  /* 💬 V69 — the floating button's message must match what is on screen */
+    try{ const wf = document.getElementById('waFloat'); if (wf) wf.href = waLink(waFloatMessage()); }catch(e2){}
   }catch(e){ console.warn('page render error', e); }
   try{ renderStatsText(); }catch(e){}   /* fill hero visitor/order counters after render */
   try{ startActiveEngine(); }catch(e){} /* ⏱️ counts REAL browsing seconds (visible tab only) */
@@ -48,6 +51,11 @@ async function init(){
   try{ startOfferTimers(); }catch(e){}  /* ⏰ Meesho-style "offer ends in" countdowns */
   try{ initReelCards(); }catch(e){}     /* 🎞️ swipeable shop cards */
   try{ initReelDoubleTap(); }catch(e){} /* ❤️ double-tap reel = like */
+  /* 🔔 V69 — price-drop + back-in-stock alerts. `showPriceDrops()` existed for
+     months but nothing ever called it, and `sk_notify` was never re-checked, so
+     both features were silently dead. Once a day, customer pages only, and only
+     with real computed changes. Small delay so it never competes with paint. */
+  try{ setTimeout(() => { try{ showPriceDrops(); }catch(e2){} }, 4200); }catch(e){}
 
 }
 document.addEventListener('DOMContentLoaded', init);
@@ -59,6 +67,7 @@ window.addEventListener('skcatalogready', () => {
     else if (page === 'shop') renderShop();
     else if (page === 'reels') renderReelsPage();
     else if (page === 'combo') renderComboPage();
+    else if (page === 'collection') renderCollectionPage();   /* 🔎 V69 */
   }catch(e){}
 });
 
@@ -1841,6 +1850,9 @@ function renderHome(){
     (underShow.length ? secHead('💰 ' + loc('SAREES UNDER ₹699', '₹699 కంటే తక్కువ చీరలు', '₹699 ಗಿಂತ ಕಡಿಮೆ ಸೀರೆಗಳು', 'SAREES UNDER ₹699', '₹699-ൽ താഴെ സാരികൾ') + (underMin ? ' <small class="sk-from">— ' + loc('Starting From ₹', 'నుండి ₹', 'ನಿಂದ ₹', 'Starting From ₹', 'തുടങ്ങുന്നത് ₹') + underMin + '</small>' : ''), 'shop.html?min=0&max=699') + '<div class="hc-grid">' + underShow.map(homeCardHTML).join('') + '</div></div>' : '') +
     /* 🛍️ V68 — SHOP BY PRICE: real bands, real counts, real links */
     homePriceBandsHTML() +
+    /* V69 - COLLECTIONS: internal links to the real landing pages, each
+       showing the count that is actually behind it right now. */
+    homeCollectionsHTML() +
     /* ═══ 9. NEW ARRIVALS ═══ */
     secHead('✨ ' + t('newArrivals'), 'shop.html') + '<div class="hc-grid">' + fresh.map(homeCardHTML).join('') + '</div></div>' +
     /* ═══ 10. WHY SK SAREES ═══ */
@@ -6011,7 +6023,11 @@ function msOrderRow(o){
          customer could not copy it for WhatsApp support or the Track-by-ID box. */
       '<span class="msord-sub" style="font-weight:800;letter-spacing:.2px">#' + esc(o.id) + '</span>' +
       '<span class="msord-meta">' + loc('சைஸ்', 'సైజ్', 'ಸೈಜ್', 'Size', 'സൈസ്') + ': ' + loc('ஃப்ரீ', 'ఫ్రీ', 'ಫ್ರೀ', 'Free', 'ഫ്രീ') + ' · ' + loc('எண்', 'క్యూ', 'ಕ್ವಾ', 'Qty', 'എണ്ണം') + ': ' + msOQty(o) + '</span>' +
-      (s.key === 'delivered' ? '<button type="button" class="msord-fb" data-feedback="' + esc(o.id) + '">' + loc('கருத்து சொல்லுங்க', 'ఫీడ్‌బ్యాక్ ఇవ్వండి', 'ಫೀಡ್‌ಬ್ಯಾಕ್ ನೀಡಿ', 'ADD FEEDBACK', 'ഫീഡ്ബാക്ക് നൽകൂ') + '</button>' : '') +
+      /* ⭐ V69 — a delivered order asks for a real review, and once she has
+         written one the button turns into a thank-you instead of nagging. */
+      (s.key === 'delivered' ? (o.reviewedAt
+        ? '<button type="button" class="msord-fb done" data-feedback="' + esc(o.id) + '">✅ ' + loc('நன்றி! உங்கள் கருத்து பதிவாகிவிட்டது', 'ధన్యవాదాలు! మీ రివ్యూ నమోదైంది', 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ರಿವ್ಯೂ ದಾಖಲಾಗಿದೆ', 'Thanks — your review is saved', 'നന്ദി! നിങ്ങളുടെ അവലോകനം ലഭിച്ചു') + '</button>'
+        : '<button type="button" class="msord-fb" data-feedback="' + esc(o.id) + '">⭐ ' + loc('ரேட்டிங் கொடுங்க', 'రేటింగ్ ఇవ్వండి', 'ರೇಟಿಂಗ್ ನೀಡಿ', 'RATE YOUR SAREE', 'റേറ്റിംഗ് നൽകൂ') + '</button>') : '') +
     '</div>' +
     '<span class="msord-go">›</span>' +
   '</article>';
@@ -7255,13 +7271,26 @@ document.addEventListener('click', function(e){
     try{ const g = document.getElementById('grid'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); }catch(err){}
     return;
   }
-  /* ⭐ feedback button on a delivered order */
+  /* ⭐ V69 — review button on a delivered order */
   const fbk = e.target.closest && e.target.closest('[data-feedback]');
-  if (fbk){
+  if (fbk){ e.preventDefault(); try{ orderReviewModal(fbk.dataset.feedback); }catch(e2){} return; }
+  /* the modal itself: pick an item, tap a star, choose a photo */
+  const orp = e.target.closest && e.target.closest('[data-orpick]');
+  if (orp){ e.preventDefault(); try{ __orr.idx = +orp.dataset.orpick || 0; orderReviewDraw(); }catch(e2){} return; }
+  const ors = e.target.closest && e.target.closest('[data-orstar]');
+  if (ors){ e.preventDefault(); try{ __orr.stars = +ors.dataset.orstar || 5; orderReviewDraw(); }catch(e2){} return; }
+  const org = e.target.closest && e.target.closest('#orGo');
+  if (org){ e.preventDefault(); try{ orderReviewSubmit(); }catch(e2){} return; }
+  const orw = e.target.closest && e.target.closest('#orWa');
+  if (orw){
     e.preventDefault();
-    const o = (Store.orders || []).find(x => x && x.id === fbk.dataset.feedback) || {};
-    const it = (o.items || [])[0] || {};
-    window.open(waLink('⭐ Hi SK Sarees! Feedback for order ' + (o.id || '') + ' — ' + (it.name || 'saree') + ': '), '_blank', 'noopener');
+    try{
+      const o = (Store.orders || []).find(x => x && x.id === __orr.oid) || {};
+      const it = (o.items || [])[__orr.idx] || {};
+      window.open(waLink('⭐ Hi ' + ((typeof CONFIG !== 'undefined' && CONFIG.storeName) || 'SK Sarees') +
+        '! Feedback for order ' + (o.id || '') + ' — ' + (it.name || 'saree') + ': '), '_blank', 'noopener');
+      try{ track('review_wa_open', { orderId: o.id || '' }); }catch(e3){}
+    }catch(e2){}
     return;
   }
   const rvwC = e.target.closest && e.target.closest('#rvwContinue');
@@ -7734,22 +7763,23 @@ const PY2_IC = {
 
 /* ── QR: reveal / hide / download ─────────────────────────────────────────── */
 function payRevealQr(due, note){
+  /* 💳 V69 — opens the QR FULL SCREEN (sharp) instead of unfolding it inline.
+     The blurred mini preview stays on the page behind the overlay. */
   try{
     const box = document.getElementById('payQrBox');
-    const tg = document.getElementById('payQrToggle');
     if (!box) return;
     box.hidden = false;
-    if (tg) tg.style.display = 'none';
+    box.classList.add('show');
+    try{ document.body.classList.add('py2-lock'); }catch(e){}
     setTimeout(() => { try{ drawPayQR(due, note); }catch(e){} }, 30);
-    try{ box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }catch(e){}
+    try{ track('pay_qr_open', { order: ((__payOrder || {}).id || '') }); }catch(e){}
   }catch(e){}
 }
 function payHideQr(){
   try{
     const box = document.getElementById('payQrBox');
-    const tg = document.getElementById('payQrToggle');
-    if (box) box.hidden = true;
-    if (tg) tg.style.display = '';
+    if (box){ box.hidden = true; box.classList.remove('show'); }
+    try{ document.body.classList.remove('py2-lock'); }catch(e){}
   }catch(e){}
 }
 function payDownloadQr(){
@@ -7912,6 +7942,7 @@ function payPaint(){
       '<p class="py2-st-amt">' + amt(due) + '</p>' +
       '<p class="py2-st-oid">#' + esc(o.id || '') + '</p>' +
       '<div class="py2-stamp">✅ ' + L('ஆர்டர் confirm ஆகிடுச்சு', 'ఆర్డర్ నిర్ధారించబడింది', 'ಆರ್ಡರ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ', 'Order confirmed', 'ഓർഡർ സ്ഥിരീകരിച്ചു') + '</div>' +
+      '<a class="py2-wa py2-wa-conf" href="' + waLink('Hi SK Sarees! 🎉 Order #' + esc(o.id || '') + ' payment confirmed. Please send the tracking details when it dispatches. 🙏') + '" target="_blank" rel="noopener">💬 <b>' + L('tracking-ஐ WhatsApp-ல கேளுங்க', 'ట్రాకింగ్‌ను WhatsApp లో అడగండి', 'ಟ್ರ್ಯಾಕಿಂಗ್ ಅನ್ನು WhatsApp ನಲ್ಲಿ ಕೇಳಿ', 'Ask for tracking on WhatsApp', 'ട്രാക്കിംഗ് WhatsApp-ൽ ചോദിക്കൂ') + '</b></a>' +
       '<p class="py2-st-next">' + L('டிஸ்பேட்ச் ஆனதும் tracking விவரம் WhatsApp-ல் அனுப்புவோம்.', 'డిస్పాచ్ అయిన తర్వాత ట్రాకింగ్ వివరాలు WhatsApp లో పంపుతాము.', 'ಡಿಸ್ಪಾಚ್ ಆದ ಮೇಲೆ ಟ್ರ್ಯಾಕಿಂಗ್ ವಿವರ WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸುತ್ತೇವೆ.', 'We will WhatsApp your tracking details once dispatched.', 'ഡിസ്പാച്ച് ചെയ്ത ശേഷം ട്രാക്കിംഗ് വിവരങ്ങൾ WhatsApp-ൽ അയയ്ക്കും.') + '</p>' +
       waBtn(payWaMessage()) +
     '</section>';
@@ -7939,6 +7970,12 @@ function payPaint(){
       '<div class="py2-live"><span class="py2-spin" aria-hidden="true"></span><span id="payPollLbl">' + L('தானா check பண்ணிட்டே இருக்கோம்…', 'స్వయంగా తనిఖీ చేస్తున్నాము…', 'ಸ್ವಯಂ ಪರಿಶೀಲಿಸುತ್ತಿದ್ದೇವೆ…', 'Auto-checking your payment…', 'സ്വയം പരിശോധിക്കുന്നു…') + '</span></div>' +
       '<button type="button" class="py2-again" id="payCheck">🔄 ' + L('இப்போவே check பண்ணு', 'ఇప్పుడే తనిఖీ చేయి', 'ಈಗಲೇ ಪರಿಶೀಲಿಸಿ', 'Check now', 'ഇപ്പോൾ പരിശോധിക്കുക') + '</button>' +
       waBtn(payWaMessage()) +
+      /* 💳 V69 — the customer just paid; this is the button they asked for:
+         "pay pannathum WhatsApp-la order confirm panna contact pandra option" */
+      '<a class="py2-wa py2-wa-conf" href="' + waLink(payConfirmWaMessage()) + '" target="_blank" rel="noopener">' +
+        '<span class="py2-wa-ic" aria-hidden="true">💬</span><span><b>' +
+        L('WhatsApp-ல ஆர்டரை confirm பண்ணுங்க', 'WhatsApp లో ఆర్డర్ కన్ఫర్మ్ చేయండి', 'WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಕನ್ಫರ್ಮ್ ಮಾಡಿ', 'Confirm my order on WhatsApp', 'WhatsApp-ൽ ഓർഡർ സ്ഥിരീകരിക്കൂ') +
+        '</b><small>' + L('order id + தொகை + UTR ref தானா போகும்', 'ఆర్డర్ ఐడి + మొత్తం + UTR రెఫ్ వెళ్తుంది', 'ಆರ್ಡರ್ ಐಡಿ + ಮೊತ್ತ + UTR ರೆಫ್ ಹೋಗುತ್ತದೆ', 'sends the order id, amount and UTR ref', 'ഓർഡർ ഐഡി + തുക + UTR റെഫ് അയയ്ക്കും') + '</small></span></a>' +
       '<p class="py2-st-note">✅ ' + L('SK Sarees confirm பண்ணதும் இந்த page தானா மாறும் — நீங்க எதுவும் பண்ண வேண்டாம்.', 'SK Sarees కన్ఫర్మ్ చేసిన తర్వాత ఈ పేజీ తనంతట తాను మారుతుంది — మీరు ఏమీ చేయనవసరం లేదు.', 'SK Sarees ದೃಢೀಕರಿಸಿದ ಮೇಲೆ ಈ ಪೇಜ್ ತಾನಾಗಿಯೇ ಬದಲಾಗುತ್ತದೆ — ನೀವೇನೂ ಮಾಡಬೇಕಿಲ್ಲ.', 'This page updates by itself once SK Sarees confirms — you don’t need to do anything.', 'SK Sarees സ്ഥിരീകരിച്ചാൽ ഈ പേജ് തനിയെ മാറും — നിങ്ങൾ ഒന്നും ചെയ്യേണ്ട.') + '</p>' +
     '</section>';
 
@@ -7999,14 +8036,30 @@ function payPaint(){
         '<span>' + L('இப்போதே PAY பண்ணு', 'ఇప్పుడే PAY చేయి', 'ಈಗಲೇ PAY ಮಾಡಿ', 'PAY NOW', 'ഇപ്പോൾ PAY ചെയ്യൂ') + '</span><b>' + amt(due) + '</b></a>' +
       '<p class="py2-ctanote">' + L('GPay · PhonePe · Paytm · BHIM — எந்த UPI app-ும் திறக்கும். திறக்கலையா? கீழே QR ஸ்கேன் பண்ணுங்க.', 'GPay · PhonePe · Paytm · BHIM — ఏ UPI యాప్ అయినా తెరుచుకుంటుంది. తెరవకపోతే? క్రింద QR స్కాన్ చేయండి.', 'GPay · PhonePe · Paytm · BHIM — ಯಾವುದೇ UPI ಆ್ಯಪ್ ತೆರೆಯುತ್ತದೆ. ತೆರೆಯದಿದ್ದರೆ? ಕೆಳಗೆ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.', 'Opens GPay, PhonePe, Paytm, BHIM or any UPI app. Not opening? Scan the QR below.', 'GPay · PhonePe · Paytm · BHIM — ഏത് UPI ആപ്പും തുറക്കും. തുറന്നില്ലെങ്കിൽ? താഴെ QR സ്കാൻ ചെയ്യൂ.') + '</p>' +
 
+      /* 💳 V69 — QR: a small BLURRED preview on the page (so she can see there
+         is a QR without the page becoming a wall of black-and-white), and one
+         tap opens it FULL SCREEN, sharp, with download + "open UPI app".
+         Same element ids as V67 (payQrToggle / payQrBox / payQr / payQrHide /
+         payQrDl) so nothing else in the pay engine had to change. */
       '<div class="py2-qr">' +
-        '<button type="button" class="py2-qrshow" id="payQrToggle">👁 ' + L('QR code-ஐ பார்க்க', 'QR కోడ్ చూడండి', 'QR ಕೋಡ್ ನೋಡಿ', 'Show QR code', 'QR കോഡ് കാണുക') + '</button>' +
-        '<div class="py2-qrbox" id="payQrBox" hidden>' +
-          '<div class="py2-qrin" id="payQr"></div>' +
-          '<p class="py2-qrlab">' + L('எந்த UPI app-லிருந்தும் ஸ்கேன் பண்ணுங்க', 'ఏ UPI యాప్ నుంచైనా స్కాన్ చేయండి', 'ಯಾವುದೇ UPI ಆ್ಯಪ್‌ನಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ', 'Scan with any UPI app', 'ഏത് UPI ആപ്പിലും സ്കാൻ ചെയ്യൂ') + '</p>' +
-          '<div class="py2-qrb">' +
-            '<button type="button" class="py2-qrx" id="payQrHide">🙈 ' + L('மறை', 'దాచు', 'ಮರೆಮಾಡಿ', 'Hide', 'മറയ്ക്കുക') + '</button>' +
-            '<button type="button" class="py2-qrx" id="payQrDl">⬇ ' + L('QR download', 'QR డౌన్‌లోడ్', 'QR ಡೌನ್‌ಲೋಡ್', 'Download QR', 'QR ഡൺലോഡ്') + '</button>' +
+        '<button type="button" class="py2-qrmini" id="payQrToggle" aria-haspopup="dialog" aria-label="' + L('QR code-ஐ திற', 'QR కోడ్ తెరవండి', 'QR ಕೋಡ್ ತೆರೆಯಿರಿ', 'Open the QR code', 'QR കോഡ് തുറക്കൂ') + '">' +
+          '<span class="py2-qrblur" id="payQrMini" aria-hidden="true"></span>' +
+          '<span class="py2-qrtap"><b>👆 ' + L('QR code-ஐ திறக்க tap பண்ணுங்க', 'QR కోడ్ తెరవడానికి నొక్కండి', 'QR ಕೋಡ್ ತೆರೆಯಲು ಒತ್ತಿ', 'Tap to open the QR code', 'QR കോഡ് തുറക്കാൻ ടാപ്പ് ചെയ്യൂ') + '</b>' +
+            '<small>' + L('பெருசா தெரியும் · scan பண்ணலாம் · download பண்ணலாம்', 'పెద్దగా కనిపిస్తుంది · స్కాన్ · డౌన్‌లోడ్', 'ದೊಡ್ಡದಾಗಿ ಕಾಣುತ್ತದೆ · ಸ್ಕಾನ್ · ಡೌನ್‌ಲೋಡ್', 'Shows full size · scan it · download it', 'വലുതായി കാണാം · സ്കാൻ · ഡൗൺലോഡ്') + '</small></span>' +
+        '</button>' +
+        '<p class="py2-qrlab">' + L('எந்த UPI app-லிருந்தும் ஸ்கேன் பண்ணுங்க', 'ఏ UPI యాప్ నుంచైనా స్కాన్ చేయండి', 'ಯಾವುದೇ UPI ಆ್ಯಪ್‌ನಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ', 'Scan from any UPI app', 'ഏത് UPI ആപ്പിൽ നിന്നും സ്കാൻ ചെയ്യൂ') + '</p>' +
+        '<div class="py2-qrbox" id="payQrBox" hidden role="dialog" aria-modal="true" aria-label="UPI QR code">' +
+          '<div class="py2-qrfs">' +
+            '<button type="button" class="py2-qrx py2-qrx-top" id="payQrHide" aria-label="Close">✕ ' + L('மூடு', 'మూసివేయి', 'ಮುಚ್ಚಿ', 'Close', 'അടയ്ക്കൂ') + '</button>' +
+            '<p class="py2-qramt">' + amt(due) + '</p>' +
+            '<div class="py2-qrin" id="payQr"></div>' +
+            '<p class="py2-qrlab">' + esc(CONFIG.upiName || 'SK SAREES') + ' · <b>' + esc(CONFIG.upiId) + '</b></p>' +
+            '<p class="py2-qroid">#' + esc(o.id || '') + '</p>' +
+            '<a class="py2-qrpay" id="payQrPay" href="' + esc(upiLink(due, note)) + '">▶ ' + L('UPI app-ல திற', 'UPI యాప్‌లో తెరవండి', 'UPI ಆ್ಯಪ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ', 'Open in a UPI app', 'UPI ആപ്പിൽ തുറക്കൂ') + '</a>' +
+            '<div class="py2-qrb">' +
+              '<button type="button" class="py2-qrx" id="payQrDl">⬇ ' + L('QR download', 'QR డౌన్‌లోడ్', 'QR ಡೌನ್‌ಲೋಡ್', 'Download QR', 'QR ഡൗൺലോഡ്') + '</button>' +
+            '</div>' +
+            '<p class="py2-qrnote">🔒 ' + L('பணம் SK SAREES UPI-க்கு மட்டும் போகும். பெயரை சரிபார்த்து pay பண்ணுங்க.', 'డబ్బు SK SAREES UPI కి మాత్రమే వెళుతుంది. పేరు చెక్ చేసి చెల్లించండి.', 'ಹಣ SK SAREES UPI ಗೆ ಮಾತ್ರ ಹೋಗುತ್ತದೆ. ಹೆಸರು ಪರಿಶೀಲಿಸಿ ಪಾವತಿಸಿ.', 'Money goes only to the SK SAREES UPI id. Check the name before you pay.', 'പണം SK SAREES UPI-ക്ക് മാത്രം പോകും. പേര് പരിശോധിച്ച് പേയ് ചെയ്യൂ.') + '</p>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -8054,6 +8107,25 @@ function payPaint(){
   bindPayPage(o, due, note);
 }
 
+/* 💳 V69 — after she pays, one tap sends the order confirmation to the owner's
+   WhatsApp with the order id, the real amount and the UTR she typed. This is a
+   CONTACT path only: it never marks anything paid — `payDoClaim` is still the
+   only writer of `paidClaimed`, and only the owner can set `paidConfirmed`. */
+function payConfirmWaMessage(){
+  try{
+    const o = __payOrder || {};
+    const due = PayLink.amountDue(o) || 0;
+    const ref = String(o.upiRef || '').trim();
+    return '✅ *PAID — PLEASE CONFIRM MY ORDER*\n\n' +
+      '🧾 Order: #' + (o.id || '') +
+      (o.customer && o.customer.name ? '\n👤 Name: ' + o.customer.name : '') +
+      (o.customer && o.customer.phone ? '\n📞 Phone: ' + o.customer.phone : '') +
+      '\n💰 Amount paid: ₹' + due +
+      (ref ? '\n🔢 UPI / UTR ref: ' + ref : '') +
+      '\n📅 Paid on: ' + new Date().toLocaleString('en-IN') +
+      '\n\nI have paid by UPI to ' + (CONFIG.upiId || 'SK SAREES') + '. Please verify and confirm my order. 🙏';
+  }catch(e){ return 'Hi SK Sarees! I have paid, please confirm my order.'; }
+}
 function payWaMessage(){
   try{
     const o = __payOrder || {};
@@ -8070,6 +8142,16 @@ function bindPayPage(o, due, note){
     on('payQrToggle', () => payRevealQr(due, note));
     on('payQrHide', () => payHideQr());
     on('payQrDl', () => payDownloadQr());
+    /* 💳 V69 — the blurred teaser is a REAL QR of this order, drawn small.
+       Tapping anywhere on it (or pressing Escape / the backdrop) opens it big. */
+    try{ drawPayQrMini(due, note); }catch(e){}
+    try{
+      const bx = document.getElementById('payQrBox');
+      if (bx) bx.addEventListener('click', ev => { if (ev.target === bx) payHideQr(); });
+      document.addEventListener('keydown', ev => {
+        if (ev.key === 'Escape' && bx && !bx.hidden) payHideQr();
+      });
+    }catch(e){}
     on('payPaidBtn', () => payOpenClaim(o, due));
     on('payCheck', payCheckNow);
     on('payRetry', () => { __payForce = true; payPaint(); payPollStart(); });
@@ -8088,6 +8170,20 @@ function bindPayPage(o, due, note){
   }catch(e){}
 }
 
+/* 💳 V69 — the small blurred QR teaser. Same intent, smaller cells; if the QR
+   library is not there yet it shows a neutral placeholder rather than a fake
+   pattern (a made-up QR would be worse than none). */
+function drawPayQrMini(amount, note){
+  const host = document.getElementById('payQrMini'); if (!host) return;
+  try{
+    const lib = (typeof qrcode !== 'undefined') ? qrcode : (window.qrcode || null);
+    if (!lib){ host.innerHTML = '<span class="py2-qrph">▦</span>'; return; }
+    const qr = lib(0, 'M');
+    qr.addData(upiLink(amount, note));
+    qr.make();
+    host.innerHTML = qr.createSvgTag({ cellSize: 2, margin: 0, scalable: true });
+  }catch(e){ host.innerHTML = '<span class="py2-qrph">▦</span>'; }
+}
 /* the QR for THIS order (never the cart) */
 function drawPayQR(amount, note){
   const box = document.getElementById('payQr'); if (!box) return;
@@ -8123,6 +8219,131 @@ function payClaimPaid(o, due){
   payOpenClaim(o, due);
 }
 
+
+/* ══════════════════════════════════════════════════════════════════════════
+   🔎 V69 — COLLECTION LANDING PAGES
+   fancy-sarees.html · silk-sarees.html · soft-silk-sarees.html ·
+   gayathri-silk-sarees.html · cotton-sarees.html · daily-wear-sarees.html ·
+   office-wear-sarees.html
+   One shared renderer so every page stays consistent and none of them can drift
+   into invented content:
+     • the grid is the REAL catalogue filtered by COLLECTIONS[slug].match
+     • the count, the price range and the "from ₹" figure are computed here
+     • the cards are the same V68 shop cards (Quick View / Add / Buy Now / heart)
+     • ItemList JSON-LD points at the real product.html?id=… URLs
+     • a collection with fewer than 1 product renders an honest empty state
+   Each page keeps its own H1, intro copy and meta description (in the HTML
+   shell), so they are not thin duplicates of one another.
+   ══════════════════════════════════════════════════════════════════════════ */
+let __collShown = 24;
+function collProducts(slug){
+  try{
+    const c = (typeof COLLECTIONS !== 'undefined') ? COLLECTIONS[slug] : null;
+    if (!c) return [];
+    return (PRODUCTS || []).filter(p => p && !p.hidden && collMatch(c.match, p));
+  }catch(e){ return []; }
+}
+function collPrices(list){
+  const pr = (list || []).map(p => +p.price || 0).filter(x => x > 0).sort((a, b) => a - b);
+  return pr.length ? { min: pr[0], max: pr[pr.length - 1] } : null;
+}
+function renderCollectionPage(){
+  const app = document.getElementById('app'); if (!app) return;
+  const slug = String((document.body && document.body.dataset.coll) || '');
+  const c = (typeof COLLECTIONS !== 'undefined') ? COLLECTIONS[slug] : null;
+  try{ bindV68Clicks(); }catch(e){}          /* Quick View / chips on the cards */
+  if (!c){
+    app.innerHTML = '<div class="wrap page cl-404">' +
+      '<h1>' + loc('இந்த பக்கம் கிடைக்கல', 'ఈ పేజీ దొరకలేదు', 'ಈ ಪುಟ ಸಿಗಲಿಲ್ಲ', 'This collection is not available', 'ഈ കളക്ഷൻ ലഭ്യമല്ല') + '</h1>' +
+      '<p>' + loc('எல்லா சேலைகளையும் இங்கே பாருங்க', 'అన్ని చీరలు ఇక్కడ చూడండి', 'ಎಲ್ಲಾ ಸೀರೆಗಳನ್ನು ಇಲ್ಲಿ ನೋಡಿ', 'Browse every saree in the shop instead.', 'എല്ലാ സാരികളും ഷോപ്പിൽ കാണൂ.') + '</p>' +
+      '<a class="btn btn-maroon" href="shop.html">🛍️ ' + loc('கடைக்கு போ', 'షాప్‌కు వెళ్ళండి', 'ಅಂಗಡಿಗೆ ಹೋಗಿ', 'Go to the shop', 'ഷോപ്പിലേക്ക് പോകൂ') + '</a></div>';
+    return;
+  }
+  const list = collProducts(slug);
+  const range = collPrices(list);
+  const shown = list.slice(0, __collShown);
+  const waMsg = 'Hi SK Sarees! I saw the ' + c.h1 + ' collection on your website (' +
+    location.origin + '/' + c.file + '). Please send me the available sarees and prices. 🙏';
+  try{ track('collection_view', { slug: slug, count: list.length }); }catch(e){}
+
+  app.innerHTML =
+    '<div class="wrap page cl">' +
+      '<nav class="cl-crumb" aria-label="Breadcrumb">' +
+        '<a href="index.html">' + loc('முகப்பு', 'హోమ్', 'ಮುಖಪುಟ', 'Home', 'ഹോം') + '</a> › ' +
+        '<a href="shop.html">' + loc('கடை', 'షాప్', 'ಅಂಗಡಿ', 'Shop', 'ഷോപ്പ്') + '</a> › ' +
+        '<span>' + esc(c.h1) + '</span></nav>' +
+
+      '<header class="cl-hd">' +
+        '<h1>' + c.emoji + ' ' + esc(c.h1) + '</h1>' +
+        (list.length
+          ? '<p class="cl-count"><b>' + list.length + '</b> ' + loc('சேலைகள் இருப்பில்', 'చీరలు స్టాక్‌లో', 'ಸೀರೆಗಳು ಸ್ಟಾಕ್‌ನಲ್ಲಿ', 'sarees in stock', 'സാരികൾ സ്റ്റോക്കിൽ') +
+            (range ? ' · ' + loc('தொடக்கம்', 'నుండి', 'ಆರಂಭ', 'from', 'തുടക്കം') + ' <b>' + money(range.min) + '</b>' +
+                     (range.max > range.min ? ' – ' + money(range.max) : '') : '') + '</p>'
+          : '') +
+        '<p class="cl-intro">' + esc(c.intro) + '</p>' +
+        '<div class="cl-cta">' +
+          '<a class="btn btn-maroon" href="' + esc(c.shop) + '">⚙ ' + loc('filter பண்ணு', 'ఫిల్టర్ చేయండి', 'ಫಿಲ್ಟರ್ ಮಾಡಿ', 'Refine in the shop', 'ഫിൽട്ടർ ചെയ്യൂ') + '</a>' +
+          '<a class="btn btn-wa" href="' + waLink(waMsg) + '" target="_blank" rel="noopener">💬 ' + loc('WhatsApp-ல ஆர்டர்', 'WhatsApp లో ఆర్డర్', 'WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್', 'Order on WhatsApp', 'WhatsApp-ൽ ഓർഡർ') + '</a>' +
+        '</div>' +
+        '<p class="cl-trust">🔒 Secure UPI · 🚚 FREE courier · ↩️ 7-day replacement · 🪡 ' +
+          loc('சேலம் எடங்கணசாலையில் உண்மையான கடை', 'సేలంలో నిజమైన షాప్', 'ಸೇಲಲ್ಲಿ ನಿಜವಾದ ಅಂಗಡಿ', 'a real shop in Edanganasalai, Salem', 'സേലത്തുള്ള യഥാർത്ഥ കട') + '</p>' +
+      '</header>' +
+
+      (list.length
+        ? '<div class="mshop-grid" id="clGrid">' + shown.map(mscCardHTML).join('') + '</div>' +
+          '<div class="cl-more">' +
+            (shown.length < list.length
+              ? '<button type="button" class="btn btn-outline" id="clMore">' + loc('இன்னும் பாரு', 'ఇంకా చూడండి', 'ಇನ್ನಷ್ಟು ನೋಡಿ', 'Load more sarees', 'കൂടുതൽ കാണൂ') + ' ↓ <small>(' + (list.length - shown.length) + ')</small></button>'
+              : '<p class="cl-eol">✅ ' + loc('இந்த collection-ல இருக்கிற எல்லா சேலையும் இதுதான்', 'ఈ కలెక్షన్‌లోని అన్ని చీరలు ఇవే', 'ಈ ಕಲೆಕ್ಷನ್‌ನ ಎಲ್ಲಾ ಸೀರೆಗಳು ಇವೇ', 'that is every saree in this collection', 'ഈ കളക്ഷനിലെ എല്ലാ സാരികളും ഇതാണ്') + '</p>') +
+          '</div>'
+        : '<div class="cl-empty">' +
+            '<div class="cl-e-ic">🪡</div>' +
+            '<b>' + loc('இப்போ இந்த collection-ல சேலை இல்ல', 'ప్రస్తుతం ఈ కలెక్షన్‌లో చీరలు లేవు', 'ಪ್ರಸ್ತುತ ಈ ಕಲೆಕ್ಷನ್‌ನಲ್ಲಿ ಸೀರೆಗಳಿಲ್ಲ', 'No sarees in this collection right now', 'ഇപ്പോൾ ഈ കളക്ഷനിൽ സാരികളില്ല') + '</b>' +
+            '<p>' + loc(' புது சேலைகள் வந்துட்டே இருக்கும். எல்லா சேலைகளையும் பாருங்க, அல்லது WhatsApp-ல கேளுங்க.', 'కొత్త చీరలు వస్తూనే ఉంటాయి. అన్నీ చూడండి లేదా WhatsApp లో అడగండి.', 'ಹೊಸ ಸೀರೆಗಳು ಬರುತ್ತಿರುತ್ತವೆ. ಎಲ್ಲವನ್ನೂ ನೋಡಿ ಅಥವಾ WhatsApp ನಲ್ಲಿ ಕೇಳಿ.', ' New sarees keep arriving. Browse everything, or ask us on WhatsApp.', ' പുതിയ സാരികൾ വന്നുകൊണ്ടിരിക്കും. എല്ലാം കാണൂ അല്ലെങ്കിൽ WhatsApp-ൽ ചോദിക്കൂ.') + '</p>' +
+            '<div class="cl-cta"><a class="btn btn-maroon" href="shop.html">🛍️ ' + loc('எல்லா சேலைகளும்', 'అన్ని చీరలు', 'ಎಲ್ಲಾ ಸೀರೆಗಳು', 'Explore all sarees', 'എല്ലാ സാരികളും') + '</a>' +
+            '<a class="btn btn-wa" href="' + waLink(waMsg) + '" target="_blank" rel="noopener">💬 WhatsApp</a></div>' +
+          '</div>') +
+
+      /* other real collections — internal links, each with its true count */
+      (function(){
+        const others = Object.keys(COLLECTIONS).filter(k => k !== slug && collCount(k) >= 3);
+        if (!others.length) return '';
+        return '<section class="cl-rel"><h2>' + loc('வேற collection-ம் பாருங்க', 'ఇతర కలెక్షన్లు', 'ಇತರ ಕಲೆಕ್ಷನ್‌ಗಳು', 'More collections', 'മറ്റ് കളക്ഷനുകൾ') + '</h2>' +
+          '<div class="cl-relrow">' + others.map(k => {
+            const o = COLLECTIONS[k];
+            return '<a class="cl-relc" href="' + esc(o.file) + '"><span>' + o.emoji + '</span><b>' + esc(o.h1) + '</b><small>' + collCount(k) + ' ' + loc('சேலைகள்', 'చీరలు', 'ಸೀರೆಗಳು', 'sarees', 'സാരികൾ') + '</small></a>';
+          }).join('') + '</div></section>';
+      })() +
+    '</div>';
+
+  /* Load more — real batches, never a duplicate, never invented products */
+  const more = document.getElementById('clMore');
+  if (more) more.addEventListener('click', () => {
+    __collShown += 24;
+    try{ renderCollectionPage(); }catch(e){}
+    try{ const g = document.getElementById('clGrid'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); }catch(e){}
+  });
+  /* ItemList structured data — only real, reachable product URLs */
+  try{
+    const old = document.getElementById('ld-coll'); if (old) old.remove();
+    if (list.length){
+      const sc = document.createElement('script');
+      sc.type = 'application/ld+json'; sc.id = 'ld-coll';
+      sc.textContent = JSON.stringify({
+        '@context': 'https://schema.org', '@type': 'ItemList', name: c.h1,
+        numberOfItems: list.length,
+        itemListElement: list.slice(0, 40).map((p, i) => ({
+          '@type': 'ListItem', position: i + 1,
+          /* productUrl() is already absolute — prefixing the origin again used
+             to produce https://host/https://host/product.html?id=… */
+          url: productUrl(p),
+          name: String(p.name || p.id)
+        }))
+      });
+      document.head.appendChild(sc);
+    }
+  }catch(e){}
+}
 
 /* ══════════════════════════════════════════════════════════════════════════
    V45 — REELS STORY BAR (reels.html)
@@ -8377,6 +8598,184 @@ function homeTrustBarHTML(){
    band that has fewer than FACET_MIN sarees in it. A band that is empty is
    never shown, and the count printed on the chip is the count that will
    actually be on the shop page when she lands there. */
+/* 🔎 V69 — homepage collection links. Only collections with at least
+   FACET_MIN real products are advertised, and each tile shows its live count. */
+/* ══════════════════════════════════════════════════════════════════════════
+   💬 V69 — FLOATING WHATSAPP BUTTON (every customer page)
+   The single fastest way this shop gets orders is a WhatsApp message, and the
+   owner asked for it to be reachable everywhere. The button carries a message
+   that already contains what she is looking at — product name, SKU and price on
+   a product page, the collection name on a landing page, her cart total in the
+   cart — so she does not have to type anything.
+   Honest by construction: it is a real wa.me link to CONFIG.waNumber, there is
+   no chatbot behind it, and there is no "2 agents online" invention.
+   Skipped on the admin console (not a customer surface), on the payment page
+   (deliberately bare — it has its own WhatsApp confirm buttons) and on the home
+   page (which already has a full-width WhatsApp bar at the bottom). */
+function waFloatMessage(){
+  try{
+    const page = (document.body && document.body.dataset.page) || '';
+    const nm = (typeof CONFIG !== 'undefined' && CONFIG.storeName) || 'SK Sarees';
+    if (page === 'product'){
+      const p = (typeof byId === 'function') ? byId(currentProductId()) : null;
+      if (p) return 'Hi ' + nm + '! 🪡\n\nI want to ask about this saree:\n' + smartTitle(p) +
+        '\nID: ' + (p.sku || p.id) + '\nPrice: ' + money(p.price) + '\n\nIs it available?';
+      return 'Hi ' + nm + '! I want to ask about a saree on your website.';
+    }
+    if (page === 'collection'){
+      const slug = String((document.body && document.body.dataset.coll) || '');
+      const c = (typeof COLLECTIONS !== 'undefined') ? COLLECTIONS[slug] : null;
+      return 'Hi ' + nm + '! 🪡\n\nI saw your ' + ((c && c.h1) || 'saree') +
+        ' collection on the website. Please send me the available sarees and prices. 🙏';
+    }
+    if (page === 'cart' || page === 'checkout'){
+      let n = 0, tot = 0;
+      try{ (Store.cart || []).forEach(i => { n += (+i.qty || 1); tot += (+i.price || 0) * (+i.qty || 1); }); }catch(e){}
+      return 'Hi ' + nm + '! 🛒\n\nI have ' + n + ' item' + (n === 1 ? '' : 's') +
+        ' in my cart (about ' + money(tot) + '). Please help me complete the order. 🙏';
+    }
+    if (page === 'shop') return 'Hi ' + nm + '! 🛍️ I am browsing your sarees — please help me pick one.';
+    if (page === 'orders') return 'Hi ' + nm + '! 📦 I have a question about my order.';
+    return 'Hi ' + nm + '! 🪡 I want to buy a saree. Please send me the details.';
+  }catch(e){ return 'Hi SK Sarees! I want to buy a saree.'; }
+}
+function injectWaFloat(){
+  try{
+    if (document.getElementById('waFloat')) return;
+    const page = (document.body && document.body.dataset.page) || '';
+    if (/^(admin|pay|home)$/.test(page)) return;
+    const a = document.createElement('a');
+    a.id = 'waFloat'; a.className = 'wa-float';
+    a.href = waLink(waFloatMessage());
+    a.target = '_blank'; a.rel = 'noopener';
+    a.setAttribute('aria-label', 'Chat with SK Sarees on WhatsApp');
+    a.innerHTML = '<svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><path fill="currentColor" d="M16 3C9.4 3 4 8.3 4 14.9c0 2.6.8 5 2.3 7L4 29l7.3-2.2c1.5.8 3.1 1.2 4.7 1.2 6.6 0 12-5.3 12-11.9S22.6 3 16 3Zm0 21.6c-1.5 0-3-.4-4.3-1.2l-.3-.2-4.3 1.3 1.3-4.1-.2-.3a9.4 9.4 0 0 1-1.5-5.2C6.7 9.2 10.9 5 16 5s9.3 4.2 9.3 9.4-4.2 9.2-9.3 9.2Zm5.1-6.9c-.3-.1-1.7-.8-1.9-.9-.3-.1-.5-.1-.7.1-.2.3-.7.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.2-1.3-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5-.1-.1-.7-1.6-.9-2.2-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3Z"/></svg>' +
+      '<span class="wa-float-t">' + loc('WhatsApp', 'WhatsApp', 'WhatsApp', 'WhatsApp', 'WhatsApp') + '</span>';
+    a.addEventListener('click', () => { try{ track('wa_float_click', { page: page }); }catch(e){} });
+    document.body.appendChild(a);
+    document.body.classList.add('has-wafloat');
+  }catch(e){}
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ⭐ V69 — POST-DELIVERY REVIEW COLLECTION
+   Real social proof is the cheapest growth lever this shop has, and until now
+   nobody ever asked a customer for it after delivery: the button opened an empty
+   WhatsApp chat and the words disappeared. This writes into the review pipeline
+   that already exists (localStorage `sk_reviews_<pid>` + Firestore `reviews`),
+   so the next shopper sees it on the product page with a genuine
+   "✅ Verified customer" badge, and products that collect real reviews can
+   finally carry honest aggregateRating structured data.
+   Nothing is invented: the form starts empty, the stars default to 5 only as a
+   starting position, the review is only saved when she writes at least four
+   characters, and the order id + item she actually bought travel with it. */
+let __orr = { oid: '', idx: 0, stars: 5 };
+
+function orderReviewItems(o){
+  const out = [];
+  try{
+    (o && o.items || []).forEach(it => {
+      const pid = String((it && (it.id || it.pid)) || '').trim();
+      if (pid) out.push({ pid: pid, name: (it && it.name) || pid, img: cleanImg((it && (it.img || it.image)) || ''), qty: (+it && it.qty) || 1 });
+    });
+  }catch(e){}
+  return out;
+}
+function orderReviewModal(orderId){
+  const o = (Store.orders || []).find(x => x && x.id === orderId);
+  if (!o){ toast('⚠️ Order not found on this device'); return; }
+  const its = orderReviewItems(o);
+  if (!its.length){ toast('⚠️ This order has no product we can review'); return; }
+  __orr = { oid: o.id, idx: Math.min(__orr.oid === o.id ? __orr.idx : 0, its.length - 1), stars: 5 };
+  try{ window.__revPhoto = ''; }catch(e){}
+  orderReviewDraw();
+  try{ track('review_open', { orderId: o.id, items: its.length }); }catch(e){}
+}
+function orderReviewDraw(){
+  const o = (Store.orders || []).find(x => x && x.id === __orr.oid);
+  if (!o) return;
+  const its = orderReviewItems(o);
+  if (!its.length) return;
+  const it = its[Math.min(__orr.idx, its.length - 1)] || its[0];
+  const nm = String((Store.profile && (Store.profile.name || Store.profile.fullName)) || (o.customer && o.customer.name) || '');
+  const stars = [1, 2, 3, 4, 5].map(n =>
+    '<button type="button" class="orr-star' + (n <= __orr.stars ? ' on' : '') + '" data-orstar="' + n + '" aria-label="' + n + ' star">★</button>').join('');
+  const pick = its.length > 1
+    ? '<div class="orr-pick">' + its.map((x, i) =>
+        '<button type="button" class="orr-pi' + (i === __orr.idx ? ' on' : '') + '" data-orpick="' + i + '">' +
+        (x.img ? '<img src="' + esc(x.img) + '" alt="" loading="lazy" onerror="imgSafe(this)">' : '<span class="orr-noimg">🪡</span>') +
+        '<span>' + esc(x.name) + '</span></button>').join('') + '</div>'
+    : '<div class="orr-one">' + (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy" onerror="imgSafe(this)">' : '') +
+      '<b>' + esc(it.name) + '</b></div>';
+  openModal(
+    '<div class="orr">' +
+      '<b class="orr-h">⭐ ' + loc('உங்கள் சேலை எப்படி இருந்தது?', 'మీ చీర ఎలా ఉంది?', 'ನಿಮ್ಮ ಸೀರೆ ಹೇಗಿತ್ತು?', 'How was your saree?', 'നിങ്ങളുടെ സാരി എങ്ങനെയുണ്ട്?') + '</b>' +
+      '<p class="orr-sub">' + loc('ஆர்டர்', 'ఆర్డర్', 'ಆರ್ಡರ್', 'Order', 'ഓർഡർ') + ' #' + esc(o.id) + ' · ' +
+        loc('வாங்கியவர் மட்டும்', 'కొన్నవారు మాత్రమే', 'ಖರೀದಿಸಿದವರು ಮಾತ್ರ', 'verified buyer', 'വാങ്ങിയ ആൾ') + '</p>' +
+      pick +
+      '<div class="orr-stars" role="group" aria-label="rating">' + stars + '</div>' +
+      '<label class="orr-lbl" for="orName">' + loc('உங்கள் பெயர்', 'మీ పేరు', 'ನಿಮ್ಮ ಹೆಸರು', 'Your name', 'നിങ്ങളുടെ പേര്') + '</label>' +
+      '<input id="orName" class="orr-in" maxlength="40" value="' + esc(nm) + '" placeholder="' + loc('பெயர் (விருப்பம்)', 'పేరు', 'ಹೆಸರು', 'Name (optional)', 'പേര്') + '">' +
+      '<label class="orr-lbl" for="orText">' + loc('உங்கள் அனுபவம்', 'మీ అనుభవం', 'ನಿಮ್ಮ ಅನುಭವ', 'Your experience', 'നിങ്ങളുടെ അനുഭവം') + '</label>' +
+      '<textarea id="orText" class="orr-in orr-ta" rows="3" maxlength="1200" placeholder="' +
+        esc(loc('தரம், நிறம், டெலிவரி — எப்படி இருந்தது?', 'నాణ్యత, రంగు, డెలివరీ — ఎలా ఉంది?', 'ಗುಣಮಟ್ಟ, ಬಣ್ಣ, ಡೆಲಿವರಿ — ಹೇಗಿತ್ತು?', 'Fabric, colour, delivery — how was it?', 'ഗുണനിലവാരം, നിറം, ഡെലിവറി — എങ്ങനെയുണ്ട്?')) + '"></textarea>' +
+      '<label class="rv-photo-btn orr-photo" id="rvPhotoLbl" for="rvPhoto">📷 ' +
+        loc('போட்டோ சேர்க்க (விருப்பம்)', 'ఫోటో జోడించండి', 'ಫೋಟೋ ಸೇರಿಸಿ', 'Add a photo (optional)', 'ഫോട്ടോ ചേർക്കുക') + '</label>' +
+      '<input id="rvPhoto" type="file" accept="image/*" style="display:none" onchange="attachReviewPhoto(this)">' +
+      '<button type="button" class="btn btn-maroon orr-go" id="orGo">' + loc('ரिव्यூ பதிவு செய்', 'రివ్యూ పోస్ట్ చేయి', 'ರಿವ್ಯೂ ಪೋಸ್ಟ್ ಮಾಡಿ', 'POST MY REVIEW', 'അവലോകനം പോസ്റ്റ് ചെയ്യൂ') + '</button>' +
+      '<button type="button" class="orr-wa" id="orWa">💬 ' + loc('WhatsApp-ல சொல்றேன்', 'WhatsApp లో చెప్తాను', 'WhatsApp ನಲ್ಲಿ ಹೇಳ್ತೀನಿ', 'I will say it on WhatsApp instead', 'WhatsApp-ൽ പറയാം') + '</button>' +
+    '</div>');
+}
+function orderReviewSubmit(){
+  const o = (Store.orders || []).find(x => x && x.id === __orr.oid);
+  if (!o) return;
+  const its = orderReviewItems(o);
+  const it = its[Math.min(__orr.idx, its.length - 1)] || its[0];
+  const text = String((document.getElementById('orText') || {}).value || '').trim();
+  /* Firestore's validReview() rejects anything under 4 characters — V65 fixed
+     the same silent failure on the product page, so say it here too. */
+  if (text.length < 4){
+    toast('✍️ ' + loc('கொஞ்சம் detail-ஆ எழுதுங்க (4 எழுத்துக்கு மேல)', 'కొంచెం వివరంగా రాయండి (4 అక్షరాలు)', 'ಸ್ವಲ್ಪ ವಿವರವಾಗಿ ಬರೆಯಿರಿ (4 ಅಕ್ಷರ)', 'Please write at least 4 characters', '4 അക്ഷരമെങ്കിലും എഴുതൂ'));
+    return;
+  }
+  const rev = {
+    name: String((document.getElementById('orName') || {}).value || '').trim().slice(0, 40) || 'Verified customer',
+    rating: Math.min(5, Math.max(1, +__orr.stars || 5)),
+    text: text.slice(0, 1200),
+    photo: String(window.__revPhoto || ''),
+    verified: true,          /* she bought it — this order id is the proof */
+    orderId: String(o.id || ''),
+    purchased: true,
+    date: Date.now()
+  };
+  try{
+    const list = LS.get('sk_reviews_' + it.pid, []);
+    list.push(rev); LS.set('sk_reviews_' + it.pid, list);
+  }catch(e){}
+  if (typeof FS !== 'undefined' && FS.enabled()) FS.saveReview(it.pid, rev).catch(() => {});
+  try{ window.__revPhoto = ''; }catch(e){}
+  try{ o.reviewedAt = Date.now(); Store.saveOrders(); }catch(e){}
+  try{ track('review_submitted', { orderId: o.id, pid: it.pid, rating: rev.rating }); }catch(e){}
+  closeModal();
+  toast('✅ ' + loc('நன்றி! உங்கள் ரिव्यூ பதிவாகிவிட்டது', 'ధన్యవాదాలు! మీ రివ్యూ నమోదైంది', 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ರಿವ್ಯೂ ದಾಖಲಾಗಿದೆ', 'Thank you! Your review is saved', 'നന്ദി! നിങ്ങളുടെ അവലോകനം ലഭിച്ചു'));
+  try{ if (typeof renderOrdersPage === 'function') renderOrdersPage(); else if (typeof renderOrders === 'function') renderOrders(); }catch(e){}
+}
+
+function homeCollectionsHTML(){
+  try{
+    const keys = Object.keys(typeof COLLECTIONS !== 'undefined' ? COLLECTIONS : {})
+      .filter(k => collCount(k) >= (typeof FACET_MIN !== 'undefined' ? FACET_MIN : 3));
+    if (!keys.length) return '';
+    return '<div class="wrap"><div class="sk-sec"><h2 class="sk-h">🪡 ' +
+      loc('Collection-ஆ பாருங்க', 'కలెక్షన్‌గా చూడండి', 'ಕಲೆಕ್ಷನ್ ನೋಡಿ', 'Shop by Collection', 'കളക്ഷൻ ആയി കാണൂ') +
+      ' <a class="sk-all" href="shop.html">' + loc('எல்லாம்', 'అన్నీ', 'ಎಲ್ಲಾ', 'View all', 'എല്ലാം') + ' →</a></h2>' +
+      '<div class="sv-colls">' + keys.map(k => {
+        const c = COLLECTIONS[k];
+        return '<a class="sv-coll" href="' + esc(c.file) + '"><span>' + c.emoji + '</span><b>' + esc(c.h1) +
+          '</b><small>' + collCount(k) + ' ' + loc('சேலைகள்', 'చీరలు', 'ಸೀರೆಗಳು', 'sarees', 'സാരികൾ') + '</small></a>';
+      }).join('') + '</div></div></div>';
+  }catch(e){ return ''; }
+}
 function homePriceBandsHTML(){
   try{
     const f = shopFacets();

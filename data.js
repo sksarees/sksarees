@@ -8,6 +8,12 @@
 const SVG_WA = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>';
 const CONFIG = {
   storeName : 'SK SAREES',
+  /* 🔎 V69 — how customers actually search for this shop. The owner's words:
+     "sk fancy saree google search panna namma webpage than open aganum".
+     The visible brand stays SK SAREES; these aliases go into the structured
+     data, the meta tags and the footer text so Google can connect the phrase
+     to this site. Nothing here is a claim about anybody else's business. */
+  aliasNames : ['SK Fancy Saree', 'SK Fancy Sarees', 'SK Fancy Saree Salem', 'SK Sarees Salem', 'SK Saree Shop'],
   waNumber  : '917867915699',
   waDisplay : '78679 15699',
   upiId     : 'sk7867915699-1@oksbi',
@@ -2301,15 +2307,74 @@ function trackWishPrices(){
     return drops;
   }catch(e){ return []; }
 }
-function showPriceDrops(){
+/* 🔔 V69 — back-in-stock: has a saree she asked about actually returned?
+   `sk_notify` is written by the product-page "Notify Me" button (phone + lead).
+   Each entry is checked against the live catalogue; once we have told her, the
+   entry is marked so it never nags again. No invented stock — only what the
+   catalogue really says right now. */
+function notifyBackInStock(){
   try{
+    const list = JSON.parse(localStorage.getItem('sk_notify') || '[]');
+    if (!Array.isArray(list) || !list.length) return [];
+    const back = [];
+    let dirty = false;
+    list.forEach(n => {
+      if (!n || !n.id || n.doneAt) return;
+      const p = byId(n.id);
+      if (!p) return;
+      const stock = (p.stock == null) ? 1 : +p.stock;
+      if (stock > 0){ n.doneAt = Date.now(); dirty = true; back.push({ id: n.id, name: p.name, img: p.img, price: p.price }); }
+    });
+    if (dirty) localStorage.setItem('sk_notify', JSON.stringify(list.slice(-100)));
+    return back;
+  }catch(e){ return []; }
+}
+/* 🔔 V69 — one honest alert modal for BOTH real events. It used to exist for
+   price drops alone and was never called; now boot calls it (once a day, on
+   customer pages only) and it carries a WhatsApp button so she can act on it
+   straight away. Everything in it is computed from live data. */
+function showPriceDrops(force){
+  try{
+    const page = (document.body && document.body.dataset.page) || '';
+    if (/^(admin|pay)$/.test(page)) return;
+    const today = new Date().toDateString();
+    if (!force && localStorage.getItem('sk_alerts_day') === today) return;
     const drops = trackWishPrices();
-    if (!drops.length) return;
+    const back = notifyBackInStock();
+    if (!drops.length && !back.length){ return; }
+    localStorage.setItem('sk_alerts_day', today);
+    const nm = CONFIG.storeName || 'SK Sarees';
     let list = '';
-    drops.forEach(d => { list += '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)"><img src="' + esc(d.img) + '" style="width:54px;height:42px;object-fit:cover;border-radius:8px"><div style="flex:1;min-width:0"><b style="font-size:.85rem">' + esc(d.name) + '</b><br><small><s>' + money(d.from) + '</s> <b style="color:var(--green)">' + money(d.to) + '</b> 🔥 Price dropped!</small></div><a class="btn btn-outline btn-sm" style="width:auto;min-height:34px;padding:6px 10px" href="product.html?id=' + encodeURIComponent(d.id) + '">View</a></div>'; });
-    openModal('<h2 style="font-size:1.05rem;font-weight:800;margin-bottom:6px">💸 Price Drop Alert!</h2>' +
-      '<p class="small muted" style="margin-bottom:4px">Your wishlist sarees are cheaper now:</p>' + list +
-      '<a class="btn btn-maroon" style="margin-top:10px" href="shop.html">🛍️ Shop More Deals</a>');
+    drops.forEach(d => {
+      list += '<div class="alr-row"><img src="' + esc(cleanImg(d.img)) + '" alt="" loading="lazy" onerror="imgSafe(this)">' +
+        '<div class="alr-b"><b>' + esc(d.name) + '</b>' +
+        '<small><s>' + money(d.from) + '</s> <em>' + money(d.to) + '</em> 🔥 ' +
+        loc('விலை குறைஞ்சிருக்கு!', 'ధర తగ్గింది!', 'ಬೆಲೆ ಇಳಿದಿದೆ!', 'price dropped!', 'വില കുറഞ്ഞു!') + '</small></div>' +
+        '<a class="alr-go" href="product.html?id=' + encodeURIComponent(d.id) + '">' + loc('பாருங்க', 'చూడండి', 'ನೋಡಿ', 'View', 'കാണൂ') + '</a></div>';
+    });
+    back.forEach(b => {
+      list += '<div class="alr-row"><img src="' + esc(cleanImg(b.img)) + '" alt="" loading="lazy" onerror="imgSafe(this)">' +
+        '<div class="alr-b"><b>' + esc(b.name) + '</b>' +
+        '<small>✅ ' + loc('மீண்டும் இருப்பில்! நீங்க கேட்ட சேலை வந்துடுச்சு', 'తిరిగి స్టాక్‌లో! మీరు అడిగిన చీర వచ్చింది', 'ಮತ್ತೆ ಸ್ಟಾಕ್‌ನಲ್ಲಿ! ನೀವು ಕೇಳಿದ ಸೀರೆ ಬಂದಿದೆ', 'back in stock — the saree you asked about', 'വീണ്ടും സ്റ്റോക്കിൽ!') +
+        ' · <em>' + money(b.price) + '</em></small></div>' +
+        '<a class="alr-go" href="product.html?id=' + encodeURIComponent(b.id) + '">' + loc('பாருங்க', 'చూడండి', 'ನೋಡಿ', 'View', 'കാണൂ') + '</a></div>';
+    });
+    const waTxt = (drops.length && back.length)
+      ? '🔔 Alert from ' + nm + ': ' + drops.length + ' wishlist price drop(s) and ' + back.length + ' saree(s) you asked about are back in stock!'
+      : (drops.length
+        ? '💸 Price drop alert from ' + nm + ': ' + drops.map(x => x.name + ' is now ' + money(x.to) + ' (was ' + money(x.from) + ')').join('; ') + ' — I want to order.'
+        : '🔔 ' + back.map(x => x.name).join('; ') + ' — you said this is back in stock. I want to order it.');
+    openModal('<div class="alr">' +
+      '<b class="alr-h">' + (back.length ? '🔔 ' : '💸 ') +
+        (back.length && drops.length ? loc('உங்களுக்கு ஒரு நல்ல செய்தி!', 'మీ కోసం శుభవార్త!', 'ನಿಮಗೊಂದು ಸಂತಸದ ಸುದ್ದಿ!', 'Good news for you!', 'നിങ്ങൾക്ക് ഒരു സന്തോഷവാർത്ത!')
+          : (back.length ? loc('நீங்க கேட்ட சேலை வந்துடுச்சு!', 'మీరు అడిగిన చీర వచ్చింది!', 'ನೀವು ಕೇಳಿದ ಸೀರೆ ಬಂದಿದೆ!', 'The saree you asked about is back!', 'നിങ്ങൾ ചോദിച്ച സാരി തിരികെ വന്നു!')
+          : loc('விலை குறைஞ்சிருக்கு!', 'ధర తగ్గింది!', 'ಬೆಲೆ ಇಳಿದಿದೆ!', 'Price drop alert!', 'വില ഇടിഞ്ഞു!'))) + '</b>' +
+      '<div class="alr-list">' + list + '</div>' +
+      '<a class="btn btn-maroon alr-cta" href="' + esc(waLink(waTxt)) + '" target="_blank" rel="noopener" onclick="try{track(\'alert_wa_click\')}catch(e){}">💬 ' +
+        loc('WhatsApp-ல ஆர்டர் பண்ணுங்க', 'WhatsApp లో ఆర్డర్ చేయండి', 'WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಮಾಡಿ', 'Order it on WhatsApp', 'WhatsApp-ൽ ഓർഡർ ചെയ്യൂ') + '</a>' +
+      '<button type="button" class="alr-close" data-close>' + loc('பிறகு பார்க்கிறேன்', 'తర్వాత చూస్తాను', 'ನಂತರ ನೋಡ್ತೀನಿ', 'Maybe later', 'പിന്നീട് നോക്കാം') + '</button>' +
+      '</div>');
+    try{ track('alerts_shown', { drops: drops.length, back: back.length }); }catch(e){}
   }catch(e){}
 }
 
@@ -3344,21 +3409,25 @@ function renderFooter(){
       <span class="logo-badge">${SK_LOGOSVG}</span>
       <div><b>${CONFIG.storeName}</b><small>Premium Sarees • Salem</small></div>
     </div>
+    <p class="f-alias">${CONFIG.storeName} is also searched as <b>SK Fancy Saree</b> / <b>SK Fancy Sarees</b>, Salem ·
+      2/130 Thoothanoor, Edanganasalai, Salem 637502 · <a href="https://wa.me/917867915699" target="_blank" rel="noopener">WhatsApp 7867915699</a></p>
     <div class="f-cta-row" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:18px">
       <a class="btn btn-wa btn-xl" style="width:auto;min-width:220px" href="${CONFIG.waGroup}" target="_blank" rel="noopener">📢 Join WhatsApp Group</a>
       <a class="btn btn-gold btn-xl" style="width:auto;min-width:200px" href="share-earn.html">💰 Share &amp; Earn 5% — Every Order!</a>
     </div>
     <div class="f-grid">
       <div>
-        <h4>Saree Categories</h4>
-        <a href="/kanchipuram/">👑 Kanchipuram Sarees</a>
-        <a href="shop.html?cat=soft-silk">✨ Soft Silk Sarees</a>
-        <a href="/cotton/">🌿 Cotton Sarees</a>
-        <a href="shop.html?cat=wedding">💍 Wedding Sarees</a>
-        <a href="shop.html?cat=party">🎉 Party Wear Sarees</a>
-        <a href="/daily-wear/">🌤️ Daily Wear Sarees</a>
-        <a href="/bridal/">👰 Bridal Sarees</a>
-        <a href="/combo.html">🧵 Dhoti + Shirt Combos</a>
+        <h4>Saree Collections</h4>
+        <a href="fancy-sarees.html">💫 Fancy Sarees</a>
+        <a href="silk-sarees.html">👑 Silk Sarees</a>
+        <a href="soft-silk-sarees.html">✨ Soft Silk Sarees</a>
+        <a href="gayathri-silk-sarees.html">🦚 Gayathri Silk Sarees</a>
+        <a href="cotton-sarees.html">🌿 Cotton Sarees</a>
+        <a href="daily-wear-sarees.html">🌤️ Daily Wear Sarees</a>
+        <a href="office-wear-sarees.html">💼 Office Wear Sarees</a>
+        <a href="combo.html">🧵 Couple Combo (Dhoti + Shirt + Saree)</a>
+        <a href="shop.html?q=bridal">👰 Bridal Sarees</a>
+        <a href="shop.html?cat=half-saree">🎀 Half Sarees</a>
       </div>
       <div>
         <h4>Shop</h4>
@@ -3482,6 +3551,94 @@ function fbqId(id){
 /* ============================ 15. SEO — JSON-LD schema ============================
    Injects structured data on every page (LocalBusiness), product pages
    (Product), and the home page (FAQ + WebSite). Helps Google show rich results. */
+/* 🔎 V69 — REAL COLLECTION LANDING PAGES.
+   Each entry must be backed by actual catalogue products: the count, the price
+   range and the grid are all computed at render time, and a collection that has
+   nothing in it renders an honest empty state instead of a thin page.
+   These replace nine /folder/ URLs (kanchipuram, cotton, georgette, designer,
+   office-wear, daily-wear, fancy, bridal, gayathri-silk) that the old sitemap
+   and footer linked to — none of those folders exist on GitHub Pages, so
+   Google was handed 404s and customers hit dead ends.
+   match: cat / cats / fabric / name — combined with OR, all substring-safe. */
+const COLLECTIONS = {
+  'fancy-sarees': {
+    file: 'fancy-sarees.html', emoji: '💫', h1: 'Fancy Sarees',
+    match: { fabric: 'fancy' },
+    title: 'Fancy Sarees Online — SK Fancy Sarees, Salem | SK Sarees',
+    desc: 'Shop fancy sarees online from SK Fancy Sarees (SK Sarees), Edanganasalai, Salem. Heavy borders, sequin and zari work, festive colours — real photos of the actual saree in stock, FREE courier, secure UPI payment.',
+    intro: 'Fancy sarees are the styles our Salem shop is known for — heavy borders, sequin and zari work, and festive colours. Every saree below is a real photo of the actual piece in our stock, with its own product ID, so you can ask for exactly that one on WhatsApp.',
+    shop: 'shop.html?fabric=fancy'
+  },
+  'silk-sarees': {
+    file: 'silk-sarees.html', emoji: '👑', h1: 'Silk Sarees',
+    match: { cat: 'silk' },
+    title: 'Silk Sarees Online — Art Silk, Semi Silk & Embossed Silk | SK Sarees Salem',
+    desc: 'Buy silk sarees online from Salem: 3D embossed art silk, semi silk and silk-blend sarees with real stock photos, product IDs, MRP and discount. FREE courier on every order, secure UPI payment.',
+    intro: 'Our silk range is honest about what it is: 3D embossed art silk, semi silk and silk-blend weaves — the festive-look sarees that drape well and travel well. We do not sell them as pure Kanchipuram silk, and we do not price them like it either.',
+    shop: 'shop.html?cat=silk'
+  },
+  'soft-silk-sarees': {
+    file: 'soft-silk-sarees.html', emoji: '✨', h1: 'Soft Silk Sarees',
+    match: { cat: 'soft-silk' },
+    title: 'Soft Silk Sarees Online — Lightweight & Easy to Drape | SK Sarees Salem',
+    desc: 'Soft silk sarees from Salem: lightweight, easy to drape, comfortable for long functions. Real photos, product ID, MRP and discount on every saree. FREE courier, secure UPI payment.',
+    intro: 'Soft silk sarees are the ones customers come back for: light on the body, easy to pleat, and comfortable through a long function. Each listing shows the real saree, its product ID and its price.',
+    shop: 'shop.html?cat=soft-silk'
+  },
+  'gayathri-silk-sarees': {
+    file: 'gayathri-silk-sarees.html', emoji: '🦚', h1: 'Gayathri Silk Sarees',
+    match: { cat: 'gayathri-silk' },
+    title: 'Gayathri Silk Sarees Online — Best Price from Salem | SK Sarees (SK Fancy Sarees)',
+    desc: 'Gayathri silk sarees at the best price from SK Sarees (SK Fancy Sarees), Edanganasalai, Salem. Real stock photos and product IDs, FREE courier, secure UPI payment, 7-day replacement.',
+    intro: 'Gayathri silk sarees are our most-asked-for budget silk: a festive sheen, a soft fall, and a price that works for gifting and for buying in twos and threes. Every saree here is a real photo of the piece we have in stock.',
+    shop: 'shop.html?cat=gayathri-silk'
+  },
+  'cotton-sarees': {
+    file: 'cotton-sarees.html', emoji: '🌿', h1: 'Cotton Sarees',
+    match: { cat: 'cotton', fabric: 'cotton' },
+    title: 'Cotton Sarees Online — Kalyani Cotton & Checked Cotton | SK Sarees Salem',
+    desc: 'Buy cotton sarees online from Salem: Kalyani cotton, checked cotton and everyday cotton sarees that breathe in South Indian heat. Real photos, product IDs, FREE courier, UPI payment.',
+    intro: 'Cotton sarees for the way South India actually dresses: Kalyani cotton, checks, and everyday weaves that breathe in the heat and wash without drama. Filter by price or colour and order on WhatsApp if you prefer.',
+    shop: 'shop.html?fabric=cotton'
+  },
+  'daily-wear-sarees': {
+    file: 'daily-wear-sarees.html', emoji: '🌤️', h1: 'Daily Wear Sarees',
+    match: { cat: 'daily' },
+    title: 'Daily Wear Sarees Online — Comfortable Everyday Sarees | SK Sarees Salem',
+    desc: 'Daily wear sarees online from Salem — comfortable, easy-care sarees for college, work and home functions. Real photos and product IDs, FREE courier, secure UPI payment.',
+    intro: 'Our biggest collection: sarees made for everyday wear — easy to drape, easy to wash, and priced so you can buy more than one. Each card shows the real saree, its product ID, price and MRP.',
+    shop: 'shop.html?cat=daily'
+  },
+  'office-wear-sarees': {
+    file: 'office-wear-sarees.html', emoji: '💼', h1: 'Office Wear Sarees',
+    match: { cat: 'office' },
+    title: 'Office Wear Sarees Online — Formal & Elegant Sarees for Work | SK Sarees Salem',
+    desc: 'Office wear sarees online from Salem — crisp checks, muted colours and elegant borders for work. Real stock photos, product IDs, FREE courier, secure UPI payment.',
+    intro: 'Office wear sarees that look sharp on a Monday and still feel fine at 6 PM: crisp checks, muted colours, and borders that read as elegant rather than loud. Every listing is a real photo with its product ID.',
+    shop: 'shop.html?cat=office'
+  },
+};
+/* how many real products back a collection — used by the homepage rail, the
+   footer and the sitemap so a dead collection is never advertised */
+function collCount(slug){
+  try{
+    const c = (typeof COLLECTIONS !== 'undefined') ? COLLECTIONS[slug] : null;
+    if (!c) return 0;
+    return (PRODUCTS || []).filter(p => p && !p.hidden && collMatch(c.match, p)).length;
+  }catch(e){ return 0; }
+}
+function collMatch(m, p){
+  try{
+    if (!m || !p) return false;
+    const hay = (String(p.name || '') + ' ' + String(p.desc || '')).toLowerCase();
+    const fab = String(p.fabric || '').toLowerCase();
+    if (m.cat && String(p.cat || '') === m.cat) return true;
+    if (m.cats && m.cats.indexOf(String(p.cat || '')) >= 0) return true;
+    if (m.fabric && fab.indexOf(String(m.fabric).toLowerCase()) >= 0) return true;
+    if (m.name && hay.indexOf(String(m.name).toLowerCase()) >= 0) return true;
+    return false;
+  }catch(e){ return false; }
+}
 function seoInject(){
   try{
     if (document.getElementById('ld-seo')) return;
@@ -3514,7 +3671,7 @@ function seoInject(){
     /* LocalBusiness (all pages) */
     ld.push({
       '@context':'https://schema.org','@type':'LocalBusiness','@id': base + '#business',
-      name:'SK Sarees', image: base + 'images/hero-banner.jpg',
+      name:'SK Sarees', alternateName: (CONFIG.aliasNames || []).slice(), image: base + 'images/hero-banner.jpg',
       url: location.origin + '/', telephone:'+917867915699',
       address:{ '@type':'PostalAddress', streetAddress:'2/130, Thoothanoor, Edanganasalai', addressLocality:'Salem', addressRegion:'Tamil Nadu', postalCode:'637502', addressCountry:'IN' },
       geo:{ '@type':'GeoCoordinates', latitude:11.6694, longitude:78.1408 },
@@ -3533,7 +3690,19 @@ function seoInject(){
       if (p){
         ld.push({ '@context':'https://schema.org','@type':'Product', name:p.name, image:p.img, sku:p.sku || p.id, brand:{ '@type':'Brand', name:CONFIG.storeName },
           offers:{ '@type':'Offer', priceCurrency:'INR', price:p.price, availability: (p.stock != null && p.stock <= 0) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', url: location.href, itemCondition:'https://schema.org/NewCondition' },
-          aggregateRating: (p.reviews && p.rating > 0) ? { '@type':'AggregateRating', ratingValue:p.rating, reviewCount:p.reviews + realReviewCount(p.id) } : undefined });
+          /* ✅ V69 HONESTY — never build a rating out of the catalogue fields.
+             `p.rating` / `p.reviews` are unchecked admin numbers (they are 0 for
+             almost the whole catalogue) and Google treats a fabricated
+             aggregateRating as a structured-data violation. Only reviews that
+             customers actually wrote count, exactly like the live PDP schema. */
+          aggregateRating: (function(){
+            try{
+              const n = realReviewCount(p.id);
+              if (!(n > 0)) return undefined;
+              const avg = (typeof realAvgRating === 'function') ? realAvgRating(p) : 0;
+              return (avg > 0) ? { '@type':'AggregateRating', ratingValue: avg, reviewCount: n, bestRating: 5 } : undefined;
+            }catch(e){ return undefined; }
+          })() });
         /* Breadcrumb */
         const cat = catOf(p.cat);
         ld.push({ '@context':'https://schema.org','@type':'BreadcrumbList', itemListElement:[
@@ -3642,17 +3811,28 @@ function injectChrome(){
   try{
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(repoBase() + 'sw.js').catch(()=>{});
   }catch(e){}
-  if (!document.getElementById('siteHeader')){
-    const h = document.createElement('div'); h.id = 'siteHeader';
-    document.body.insertBefore(h, document.getElementById('app') || document.body.firstChild);
+  /* 💳 V69 — THE PAYMENT PAGE IS DELIBERATELY BARE.
+     Owner: "pay page-la 2 header varuthu, onnu remove pannu." The page used to
+     get the full site chrome (topbar + language bar + festival promo strip +
+     footer + bottom nav) ON TOP OF its own "SK SAREES · Secure Payment" header,
+     so a customer paying ₹1,500 saw two headers and a sale banner. A payment
+     page has one job: take the money. No navigation away, no offers, no noise.
+     #toast and #modalRoot are still injected (the claim dialog needs them). */
+  const __barePage = ((document.body && document.body.dataset.page) === 'pay') ||
+                     (document.body && document.body.dataset.bare === '1');
+  if (!__barePage){
+    if (!document.getElementById('siteHeader')){
+      const h = document.createElement('div'); h.id = 'siteHeader';
+      document.body.insertBefore(h, document.getElementById('app') || document.body.firstChild);
+    }
+    if (!document.getElementById('siteFooter')){
+      const f = document.createElement('div'); f.id = 'siteFooter';
+      document.body.appendChild(f);
+    }
+    /* 🔥 festival banner auto-updates with the season (Aadi/Pongal/Diwali/Wedding) */
+    document.body.insertAdjacentHTML('afterbegin', `<div class="promo-strip"><span><a href="shop.html" style="color:inherit;text-decoration:none">🪔 ${festivalName(currentFestival())} Sale — <b style="text-decoration:underline">50% வரை தள்ளுபடி →</b></a> &nbsp;•&nbsp; 🆕 Code WELCOME50 — ₹50 OFF First Order &nbsp;•&nbsp; 🔒 UPI — GPay / PhonePe / Paytm &nbsp;•&nbsp; 🚚 எல்லா order-க்கும் FREE courier + UPI-ல 5% OFF</span></div>`);
+    renderHeader(); renderFooter();
   }
-  if (!document.getElementById('siteFooter')){
-    const f = document.createElement('div'); f.id = 'siteFooter';
-    document.body.appendChild(f);
-  }
-  /* 🔥 festival banner auto-updates with the season (Aadi/Pongal/Diwali/Wedding) */
-  document.body.insertAdjacentHTML('afterbegin', `<div class="promo-strip"><span><a href="shop.html" style="color:inherit;text-decoration:none">🪔 ${festivalName(currentFestival())} Sale — <b style="text-decoration:underline">50% வரை தள்ளுபடி →</b></a> &nbsp;•&nbsp; 🆕 Code WELCOME50 — ₹50 OFF First Order &nbsp;•&nbsp; 🔒 UPI — GPay / PhonePe / Paytm &nbsp;•&nbsp; 🚚 எல்லா order-க்கும் FREE courier + UPI-ல 5% OFF</span></div>`);
-  renderHeader(); renderFooter();
   /* 🌐 any [data-setlang] button switches the whole site language */
   document.addEventListener('click', function(e){
     const b = e.target.closest('[data-setlang]');
@@ -3663,11 +3843,14 @@ function injectChrome(){
     if (so){ const a = (typeof Auth !== 'undefined') ? Auth.current() : null; so.style.display = a ? 'flex' : 'none'; }
   }catch(e){}
   try{ renderStatsText(); }catch(e){}   /* fill footer stats after chrome renders */
-  document.body.insertAdjacentHTML('beforeend', `
-    <div class="toast" id="toast"></div>
-    <div id="modalRoot"></div>`);
-  try{ abandonedCartBanner(); }catch(e){}
+  /* 💳 V69 — idempotent: pay.html (and a few other shells) already ship their
+     own #toast / #modalRoot, and a second copy just left dead nodes in the DOM. */
+  if (!document.getElementById('toast')) document.body.insertAdjacentHTML('beforeend', '<div class="toast" id="toast"></div>');
+  if (!document.getElementById('modalRoot')) document.body.insertAdjacentHTML('beforeend', '<div id="modalRoot"></div>');
+  if (!__barePage){ try{ abandonedCartBanner(); }catch(e){} }
   try{ injectBottomNav(); }catch(e){}
+  /* 💬 V69 — floating WhatsApp button (skips admin / pay / home by itself) */
+  try{ injectWaFloat(); }catch(e){}
 
   document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) closeModal(); });
 }
