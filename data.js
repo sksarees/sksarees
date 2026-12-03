@@ -129,6 +129,7 @@ const CATEGORIES = [
   { slug:'blouse',      name:'Blouse Material',    emoji:'🧵', cls:'c-blouse',      blurb:'Matching pieces' },
   { slug:'accessories', name:'Accessories',        emoji:'🪡', cls:'c-accessories', blurb:'Borders & more' },
   { slug:'bridal-sarees', name:'Bridal Sarees',    emoji:'👰', cls:'c-wedding',      blurb:'Wedding & bridal silks' },
+  { slug:'gayathri-silk', name:'Gayathri Silk Sarees', emoji:'🦚', cls:'c-gayathri-silk', blurb:'Gayathri silk specials' },
   { slug:'combo',        name:'Combo Sets',       emoji:'🧵', cls:'c-wedding',      blurb:'Dhoti+shirt & saree combos' },
   { slug:'gayathri-silk', name:'Gayathri Silk',    emoji:'✨', cls:'c-soft-silk',    blurb:'Soft traditional silks' },
   { slug:'samuthrika',    name:'Samuthrika Sarees',emoji:'🌿', cls:'c-silk',         blurb:'Classic drape styles' },
@@ -169,10 +170,10 @@ const imgLocal = file => {
    Used as the final fallback so a missing photo never shows a broken icon. */
 const IMG_PLACEHOLDER = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">' +
-  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D81B60"/><stop offset="1" stop-color="#8A0F3C"/></linearGradient></defs>' +
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#064E3B"/><stop offset="1" stop-color="#043A2C"/></linearGradient></defs>' +
   '<rect width="800" height="600" fill="url(#g)"/>' +
-  '<rect x="56" y="56" width="688" height="488" rx="18" fill="none" stroke="#e8c66a" stroke-width="5"/>' +
-  '<text x="400" y="320" text-anchor="middle" font-family="Georgia, serif" font-size="170" font-weight="bold" fill="#e8c66a">SK</text>' +
+  '<rect x="56" y="56" width="688" height="488" rx="18" fill="none" stroke="#E3C878" stroke-width="5"/>' +
+  '<text x="400" y="320" text-anchor="middle" font-family="Georgia, serif" font-size="170" font-weight="bold" fill="#E3C878">SK</text>' +
   '<text x="400" y="395" text-anchor="middle" font-family="Arial, sans-serif" font-size="30" letter-spacing="8" fill="#fff" opacity="0.95">SAREES &#8226; SALEM</text>' +
   '</svg>');
 /* ⚡ safe image fallback (inline onerror). Tries webp→jpg, then the clean SK
@@ -2733,6 +2734,38 @@ const FS = {
       return true;
     }catch(e){ return false; }
   },
+  /* 💳 V67 — the customer's "I have paid" claim.
+     Firestore rules only allow a guest to CREATE an order (update is admin
+     only), so updateStatus() alone could silently fail and the owner would
+     never see the claim. This writes a small, validated, write-only doc into
+     `payment_claims/{orderId}` — the admin Orders tab merges it in.
+     WhatsApp remains the primary channel; this is the reliable backup. */
+  async claimPayment(id, claim){
+    const db = await this._getDb(); if (!db) return false;
+    try{
+      const c = claim || {};
+      const amount = Math.round(+c.amount || 0);
+      if (!id || amount < 1 || amount > 200000) return false;
+      await db.collection('payment_claims').doc(String(id)).set({
+        orderId: String(id),
+        amount: amount,
+        ref: String(c.ref || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 22),
+        phone: /^[6-9]\d{9}$/.test(String(c.phone || '')) ? String(c.phone) : '',
+        name: String(c.name || '').slice(0, 60),
+        claimedAt: window.firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      return true;
+    }catch(e){ return false; }
+  },
+  /* admin only — the list of customer claims (rules: read = isAdmin()) */
+  async listClaims(){
+    const db = await this._getDb(); if (!db) return [];
+    try{
+      const snap = await db.collection('payment_claims').orderBy('claimedAt', 'desc').limit(200).get();
+      const out = []; snap.forEach(x => out.push(Object.assign({ orderId: x.id }, x.data())));
+      return out;
+    }catch(e){ return []; }
+  },
   /* 📡 V66 — `onErr` is optional (every existing call site still works).
      The snapshot error used to be thrown away, so the admin's Orders tab could
      silently show only this device's orders with no explanation at all. */
@@ -3226,7 +3259,7 @@ function maybeAutoDeliver(){
 const NAV = [
   ['index.html', 'home'], ['shop.html', 'shop'], ['cart.html', 'cart'], ['orders.html', 'orders'], ['profile.html', 'profile'],
 ];
-const SK_LOGOSVG = '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4" fill="#e8c66a"/><text x="12" y="16.8" text-anchor="middle" font-size="9.5" font-weight="800" fill="#B0144D" font-family="Arial, sans-serif">SK</text></svg>';
+const SK_LOGOSVG = '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4" fill="#E3C878"/><text x="12" y="16.8" text-anchor="middle" font-size="9.5" font-weight="800" fill="#B0144D" font-family="Arial, sans-serif">SK</text></svg>';
 /* 🎬 reels drawer label — auto language (device) for te/kn users */
 function reelsDrawerLabel(){
   try{
