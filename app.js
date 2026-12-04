@@ -1850,8 +1850,10 @@ function renderHome(){
   app.innerHTML =
     /* 🏷️ V57 — CATEGORY STRIP AT THE VERY TOP (first thing a customer sees) */
     homeCatStripHTML(liveCats) +
-    /* 🛍️ V68 — trust bar: the four claims we can actually prove */
-    homeTrustBarHTML() +
+    /* 🛍️ V74 (owner request) — the trust bar is NO LONGER here.
+       It used to sit second on the page, straight under the category strip,
+       which pushed the sarees she actually came to buy below the fold.
+       It now renders at the BOTTOM — see the V74 block before FINAL CTA. */
     /* ⭐ V58 — BEST SELLERS, right below the language bar / categories */
     homeTopBestHTML(best) +
     /* 🛍️ V49 MEESHO-STYLE TOP — sale banner, delivery PIN, search, timer */
@@ -1917,6 +1919,13 @@ function renderHome(){
           '<span class="sk-catc">' + under.length + ' ' + loc('சேலைகள்', 'చీరలు', 'ಸೀರೆಗಳು', 'Sarees', 'സാരികൾ') + '</span>' +
         '</a>' : '') +
     '</div></div>' +
+    /* 🔥 V74 (owner request) — MOST VIEWED SAREES, now ABOVE "TODAY'S SPECIAL".
+       Still an empty, self-contained slot: renderMostViewedRail() fills it once
+       Firestore answers, and the slot is REMOVED entirely when there is no
+       genuine data to show — so an empty rail leaves no gap up here.
+       No view counts are ever invented; below MV_MIN_ROWS real rows it renders
+       nothing at all. */
+    '<div id="homeMostViewed"></div>' +
     /* ═══ 6. TODAY'S SPECIAL ═══ */
     (deals.length ? secHead('🔥 ' + loc("TODAY'S SPECIAL", 'ఈ రోజు స్పెషల్', 'ಇಂದಿನ ಸ್ಪೆಷಲ್', "TODAY'S SPECIAL", 'ഇന്നത്തെ സ്പെഷൽ'), 'shop.html') + '<div class="hc-grid">' + deals.map(homeCardHTML).join('') + '</div></div>' : '') +
     /* ═══ 6b. SHOP BY BUDGET (real products only) ═══ */
@@ -1942,10 +1951,8 @@ function renderHome(){
     /* V69 - COLLECTIONS: internal links to the real landing pages, each
        showing the count that is actually behind it right now. */
     homeCollectionsHTML() +
-    /* 🔥 V72 — MOST VIEWED SAREES. An empty, self-contained slot: the real rows
-       are filled by renderMostViewedRail() once Firestore answers, and the slot
-       is REMOVED entirely when there is no genuine data to show. */
-    '<div id="homeMostViewed"></div>' +
+    /* 🔥 V74 (owner request) — the MOST VIEWED slot moved UP, to sit
+       directly above "TODAY'S SPECIAL". Slot markup is unchanged. */
     /* ═══ 9. NEW ARRIVALS ═══ */
     secHead('✨ ' + t('newArrivals'), 'shop.html') + '<div class="hc-grid">' + fresh.map(homeCardHTML).join('') + '</div></div>' +
     /* ═══ 10. WHY SK SAREES ═══ */
@@ -1977,6 +1984,12 @@ function renderHome(){
     viralKitHTML() +
     /* 🛡️ V48 TRUST — verifiable facts only */
     trustSecHTML({ note: '' }) +
+    /* 🛍️ V74 (owner request) — TRUST BAR AT THE BOTTOM.
+       Same four provable claims (secure UPI, FREE courier, real photos,
+       7-day replacement) + the call tile, unchanged in content and markup.
+       Placed after the FAQ/trust copy and immediately before the final CTA so
+       the reassurance lands right where she decides, instead of above the fold. */
+    homeTrustBarHTML() +
     /* ═══ 43. FINAL CTA ═══ */
     '<div class="sk-finalcta"><b>' + loc('உங்கள் சேலையை கண்டுபிடிக்க தயாரா?', 'మీ చీర కనుగొనడానికి సిద్ధమా?', 'ನಿಮ್ಮ ಸೀರೆ ಹುಡುಕಲು ಸಿದ್ಧರಾ?', 'READY TO FIND YOUR SAREE?', 'നിങ്ങളുടെ സാരി കണ്ടെത്താൻ തയ്യാറാ?') + '</b>' +
       '<span>' + loc('இன்றே SK Sarees-ல் வாங்குங்கள்', 'ఈరోజే SK Sarees లో షాప్ చేయండి', 'ಇಂದೆ SK Sarees ನಲ್ಲಿ ಶಾಪ್ ಮಾಡಿ', 'Shop SK Sarees Today', 'ഇന്നുതന്നെ SK Sarees-ൽ ഷോപ്പ്') + '</span>' +

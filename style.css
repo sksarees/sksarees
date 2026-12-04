@@ -8076,3 +8076,71 @@ body[data-page="admin"] .pms-sheet.pms-simple .pms-f select{
   body[data-page="admin"] .pms-modebar{ flex-wrap:wrap; padding:10px 12px }
   body[data-page="admin"] .pms-mode-b{ width:100%; min-height:46px }
 }
+
+/* ═════════════════════════════════════════════════════════════
+   🔴 V74 — SHOP NOW / PAY CTA: the last two non-red CTAs
+   ═════════════════════════════════════════════════════════════
+   Owner request (V74 item 3): "buy now / shop now button red colour".
+
+   BUY NOW (.hc-buy), the mobile bar's Shop Now (.im-shop-btn), the hero
+   banner CTA (.sv-banner .sv-b-cta) and .btn-pd-buy were already red from
+   the V73 layer. A full cascade re-audit found two filled CTAs that layer
+   never named, so they were still winning with their own colour:
+
+     .rpc-buy     "🛒 SHOP NOW ₹xxx" on the recommended-products rail.
+                  NINE stacked overrides across abandoned theme experiments
+                  (green #16a34a, #ea4335, #d93025, #FF3F6C, #111 ...) and
+                  the last one paints #B71C1C !important. That is a red, but
+                  a DIFFERENT red — so the site had two reds side by side.
+     .pm-pay-cta  the Pay button on the payment-method page, still on the old
+                  --ord-maroon wine gradient.
+
+   Deliberately NOT touched:
+     .pg-appbtn-gpay / -phonepe / -paytm  — branded UPI app buttons. They carry
+       each app's own colour on purpose (Google white, PhonePe purple, Paytm
+       navy) exactly like WhatsApp keeps #25D366. Repainting them red would
+       make the app the customer has to find on her phone harder to recognise.
+     .btn-outline / .btn-ghost / .lang-bar .lb-btn — neutral by the owner's
+       own V73 decision (cta_only), so pages do not turn wall-to-wall red.
+     every admin .oo-* / .pms-* / .bm-* / .ac-* — admin theme is separate.
+
+   The declarations mirror the V73 layer verbatim (background + background-color
+   + border-color + color). box-shadow is the ONE literal value here on purpose:
+   --cta-shadow still resolves to rgba(216,27,96,.26), the pink glow from an
+   abandoned theme layer that V73 never redefined and never used, so referencing
+   it would put a pink halo under a red button.
+
+   Selectors are repeated x4 -> (0,4,0) with !important, which beats the worst
+   pre-existing rule here (.rpc-buy bare (0,1,0) + !important at line ~2642)
+   and keeps working if another layer is ever appended above this one.
+   ═════════════════════════════════════════════════════════════ */
+
+.rpc-buy.rpc-buy.rpc-buy.rpc-buy,
+.pm-pay-cta.pm-pay-cta.pm-pay-cta.pm-pay-cta{
+  background:var(--cta-grad) !important;
+  background-color:var(--cta) !important;
+  border-color:transparent !important;
+  color:var(--cta-ink) !important;
+  box-shadow:0 6px 18px rgba(193,25,31,.28) !important;
+  filter:none !important;
+}
+.rpc-buy.rpc-buy.rpc-buy.rpc-buy:hover,
+.pm-pay-cta.pm-pay-cta.pm-pay-cta.pm-pay-cta:hover{
+  background:var(--cta-hover) !important;
+  color:#fff !important;
+  filter:none !important;
+}
+.rpc-buy.rpc-buy.rpc-buy.rpc-buy:active,
+.pm-pay-cta.pm-pay-cta.pm-pay-cta.pm-pay-cta:active{
+  background:var(--cta-3) !important;
+  color:#fff !important;
+  transform:scale(.98);
+}
+.rpc-buy.rpc-buy.rpc-buy.rpc-buy:disabled,
+.rpc-buy.rpc-buy.rpc-buy.rpc-buy[aria-disabled="true"],
+.pm-pay-cta.pm-pay-cta.pm-pay-cta.pm-pay-cta:disabled{
+  background:#E7E9E8 !important;
+  color:#8B948F !important;
+  box-shadow:none !important;
+  filter:none !important;
+}

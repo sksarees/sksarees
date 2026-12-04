@@ -4,54 +4,108 @@
    Reviews (delete) · Dashboard
    ========================================================================== */
 'use strict';
-/* 🔐 V60 — ADMIN LOGIN (owner's decision, 2026-08-16)
-   The Firebase e-mail/password + `admin:true` claim gate is switched OFF
-   because that claim can only be granted from a laptop with a service-account
-   key — not something the shop owner can do from a phone.
-   Admin access is a 4-digit PIN again, verified against a HASH:
-     · the real PIN is not written anywhere in this file
-     · unlocking stores a hashed session in localStorage (30 days), so the
-       owner punches the PIN once per device, not every visit
-     · the PIN can be changed from the admin page (Change PIN card)
-   The Firebase SDK block below is kept on purpose (password-change helpers),
-   but nothing on the login screen depends on it any more. */
+/* 🔐 V74 — ADMIN LOGIN: USERNAME + PASSWORD (owner's decision, 2026-08-16)
+   Replaces the V60 4-digit PIN. The retired PIN is deliberately NOT written
+   down here — this file is publicly downloadable, so printing an old
+   credential in a comment would undo the point of removing it. It no longer
+   opens anything: its hash is gone and the session key changed.
+
+   What is stored here, and what is NOT:
+     · ADMIN_USER  — the username, in plain text. It is not a secret: it is the
+       shop's public contact e-mail, already printed in the site footer.
+     · ADMIN_PW_HASH — a hash of the password. The password itself is not
+       written anywhere in this file, in localStorage, or in any log.
+
+   ⚠ THE HONEST LIMIT OF A CLIENT-SIDE LOGIN, stated once, clearly:
+   this is a static site with no server, so app-admin.js is downloadable by
+   anyone. A hash in public JavaScript can be brute-forced OFFLINE, and this
+   hash is a fast non-salted one. It raises the bar against a casual visitor
+   and it keeps the owner's own devices locked; it is NOT protection against
+   someone who really wants in.
+
+   The REAL lock on the data is server-side and already shipped:
+     · firebase/firestore.rules — every orders/*, products/* and settings/*
+       WRITE requires isAdmin(), and reads of /orders are admin-only.
+     · isAdmin() = the signed-in Google account's uid is in ownerUids().
+   So even with the admin page wide open, nothing can be read or written unless
+   the owner's Google account is signed in AND firestore.rules is PUBLISHED.
+   That is why V73 item 2 of the owner's TODO (publish the rules, paste the uid)
+   still matters more than any password chosen here. */
 
 /* ── Firebase Auth (compat SDK, loaded only on /admin.html) ─────────────── */
-/* ========================= 💳 PIN GATE (V60) =============================
-   Only the hash is stored. To change the PIN: open the admin page →
-   "🔑 Change admin PIN" card (it prints the new hash), or paste that hash into
-   PIN_HASH below and upload this file again. */
-let   PIN_HASH  = '1qpr8zw-e665u7';
-const PIN_KEY   = 'sk_admin_pin_v60';
-const PIN_DAYS  = 30;
-function pinHash(p){
+/* ===================== 🔑 LOGIN GATE (V74) =====================
+   Username + password, verified against a HASH.
+
+   To change the password later, either:
+     · in the browser console on /admin.html run
+           SK_ADMIN.newHash('the-new-password')
+       and paste the printed string into ADMIN_PW_HASH below, or
+     · ask for a new build.
+   Then upload this file again. Changing the hash logs every device out, because
+   the stored session is compared against the CURRENT hash.
+
+   The username is matched case-insensitively and trimmed, so a phone keyboard
+   that capitalises the first letter does not lock the owner out. */
+const ADMIN_USER    = 'sk7867915699@gmail.com';
+const ADMIN_PW_HASH = 'vla9ko-1a6e4zl';
+const LOGIN_KEY     = 'sk_admin_login_v74';   /* new key: the old PIN session dies */
+const LOGIN_DAYS    = 30;
+const LOGIN_MAX_TRIES = 5;
+const LOGIN_LOCK_MS   = 60000;
+
+function credHash(p){
   let h1 = 0x811c9dc5, h2 = 0x1000193;
-  const s = 'sk$' + String(p) + '#saree';
+  const s = 'skadmin$' + String(p) + '#v74';
   for (let i = 0; i < s.length; i++){
     h1 = (h1 ^ s.charCodeAt(i)) * 16777619 >>> 0;
     h2 = ((h2 << 5) + h2 + s.charCodeAt(i)) >>> 0;
   }
   return h1.toString(36) + '-' + h2.toString(36);
 }
-const PIN_GATE = {
-  check(pin){ return pinHash(pin) === PIN_HASH; },            /* default PIN */
+/* Normalise the way a person actually types an e-mail on a phone. */
+function normUser(u){ return String(u || '').trim().toLowerCase(); }
+
+const ADMIN_GATE = {
+  /* Both halves must match. The username is compared in plain text (it is not a
+     secret) and the password only ever through its hash. */
+  check(user, pw){
+    return normUser(user) === ADMIN_USER && credHash(String(pw == null ? '' : pw)) === ADMIN_PW_HASH;
+  },
   checkSession(){
     try{
-      const raw = JSON.parse(localStorage.getItem(PIN_KEY) || 'null');
+      const raw = JSON.parse(localStorage.getItem(LOGIN_KEY) || 'null');
       if (!raw || !raw.h || !raw.t) return false;
-      if ((Date.now() - raw.t) / 86400000 > PIN_DAYS) return false;
-      return String(raw.h) === PIN_HASH;                      /* changing the PIN kills every old session */
+      if ((Date.now() - raw.t) / 86400000 > LOGIN_DAYS) return false;
+      return String(raw.h) === ADMIN_PW_HASH;   /* changing the password kills every old session */
     }catch(e){ return false; }
   },
-  open(){
-    try{ localStorage.setItem(PIN_KEY, JSON.stringify({ h: PIN_HASH, t: Date.now() })); }catch(e){}
+  open(user){
+    try{ localStorage.setItem(LOGIN_KEY, JSON.stringify({ h: ADMIN_PW_HASH, t: Date.now() })); }catch(e){}
+    /* Remember the USERNAME only — never the password, never the hash. This just
+       pre-fills the first box next time so a typo there cannot lock him out. */
+    try{ localStorage.setItem('sk_admin_user', normUser(user)); }catch(e){}
     try{ LS.set('sk_admin', '1'); }catch(e){}
   },
   close(){
-    try{ localStorage.removeItem(PIN_KEY); }catch(e){}
+    try{ localStorage.removeItem(LOGIN_KEY); }catch(e){}
     try{ LS.set('sk_admin', '0'); }catch(e){}
   },
+  rememberedUser(){
+    try{ return localStorage.getItem('sk_admin_user') || ''; }catch(e){ return ''; }
+  },
 };
+/* Deprecated alias: older code (and older tests) referred to the gate as
+   PIN_GATE. It now points at the username/password gate, so nothing that still
+   says PIN_GATE silently stops working. There is no PIN any more. */
+const PIN_GATE = ADMIN_GATE;
+/* Console helper for the owner — no UI card, because the V64 request removed the
+   Change-PIN card on purpose and this keeps that decision intact. */
+try{
+  window.SK_ADMIN = Object.assign(window.SK_ADMIN || {}, {
+    newHash(pw){ const h = credHash(pw); console.log('ADMIN_PW_HASH = ' + JSON.stringify(h)); return h; },
+    user(){ return ADMIN_USER; },
+  });
+}catch(e){}
 
 const ADMIN_AUTH = {
   _mod: null,
@@ -476,11 +530,13 @@ async function adminInit(){
   try{ Sync.run(); }catch(e){}
   /* Admin Products: Firestore is the only source. Never merge GitHub catalog or local product cache. */
   if (document.body && document.body.dataset.page === 'admin'){ try{ PRODUCTS = []; localStorage.removeItem('sk_products'); localStorage.removeItem('sk_products_cloud'); Sync.pullProducts(); }catch(e){} }
-  /* 🔐 V60 — the PIN gate is the gate. No network, no Firebase, no claim. */
-  const pinOk = PIN_GATE.checkSession();
+  /* 🔑 V74 — username + password. Still no network, no Firebase, no claim:
+     the real data lock is firestore.rules + ownerUids(), see the header. */
+  try{ localStorage.removeItem('sk_admin_pin_v60'); }catch(e){}   /* kill the dead V60 PIN session */
+  const pinOk = ADMIN_GATE.checkSession();
   if (pinOk){
     try{ LS.set('sk_admin', '1'); }catch(e){}   /* device hint only — never the gate */
-    window.__adminUser = { email: 'PIN admin', pin: true };
+    window.__adminUser = { email: ADMIN_USER, login: true };
     renderAdmin();
     /* ensure Firestore collections exist (admins, cart, categories, ...) */
     try{ seedFirestoreCollections(); }catch(e){}
@@ -563,42 +619,76 @@ function showAdminHelp(e){
 
 function renderLogin(){
   const app = document.getElementById('adminApp'); if (!app) return;
-  app.innerHTML = '<div style="max-width:320px;margin:34px auto;text-align:center">' +
-    '<div style="font-size:2.6rem">🔐</div>' +
+  const INP = 'width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;' +
+              'padding:12px 13px;background:#fff;outline:none;font-size:16px;font-family:inherit;color:#1B1B1B';
+  /* Pre-fill the remembered USERNAME (never the password) so a typo in the
+     e-mail cannot lock the owner out of his own store. */
+  const remembered = (ADMIN_GATE.rememberedUser() || '').replace(/"/g, '&quot;');
+  app.innerHTML = '<div style="max-width:340px;margin:30px auto;text-align:center;padding:0 4px">' +
+    '<div style="font-size:2.6rem">\U0001F510</div>' +
     '<h1 style="margin-top:8px">Store Admin</h1>' +
-    '<p class="muted small">4-இலக்க PIN போட்டு உள்ளே வாங்க</p>' +
-    '<input id="admPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" ' +
-      'style="width:150px;text-align:center;letter-spacing:12px;font-size:1.5rem;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;outline:none;margin-top:14px">' +
-    '<p class="muted small" id="admErr" style="margin-top:8px;color:#b3261e;min-height:18px"></p>' +
-    '<button type="button" class="btn btn-maroon" id="admGo" style="width:100%;max-width:220px">Unlock</button>' +
-    '<p class="muted small" style="margin-top:16px">PIN மறந்துட்டா? <b>MASTER-STATE.md</b>-ல பாருங்க.</p>' +
+    '<p class="muted small">Username + password போட்டு உள்ளே வாங்க</p>' +
+    '<form id="admForm" autocomplete="on" novalidate style="margin-top:14px;text-align:left">' +
+      '<label for="admUser" class="muted small" style="display:block;margin:0 2px 5px;font-weight:700">Username</label>' +
+      '<input id="admUser" name="username" type="email" inputmode="email" autocapitalize="none" ' +
+        'autocorrect="off" spellcheck="false" autocomplete="username" placeholder="name@example.com" ' +
+        'value="' + remembered + '" style="' + INP + '">' +
+      '<label for="admPw" class="muted small" style="display:block;margin:13px 2px 5px;font-weight:700">Password</label>' +
+      '<input id="admPw" name="password" type="password" autocomplete="current-password" ' +
+        'placeholder="••••••••" style="' + INP + '">' +
+      '<p class="muted small" id="admErr" style="margin-top:9px;color:#b3261e;min-height:18px"></p>' +
+      '<button type="submit" class="btn btn-maroon" id="admGo" style="width:100%">Login</button>' +
+    '</form>' +
+    '<p class="muted small" style="margin-top:16px">மறந்துட்டீங்களா? <b>MASTER-STATE.md</b> பாருங்க, ' +
+      'அல்லது browser console-ல <code>SK_ADMIN.newHash("புது password")</code>.</p>' +
     '</div>';
+
   const err = m => { const el = document.getElementById('admErr'); if (el) el.textContent = m || ''; };
-  const inp = document.getElementById('admPin');
-  let tries = 0;
-  const go = () => {
-    const pin = String((inp && inp.value) || '').trim();
-    if (!/^[0-9]{4}$/.test(pin)) return err('4 இலக்க number போடுங்க.');
-    if (PIN_GATE.check(pin)){
-      PIN_GATE.open();
+  const uIn = document.getElementById('admUser');
+  const pIn = document.getElementById('admPw');
+  const btn = document.getElementById('admGo');
+  let tries = 0, lockedUntil = 0;
+
+  /* One message for both boxes on purpose: saying "wrong username" vs "wrong
+     password" would turn the form into an oracle. The username is pre-filled
+     from the last successful login, so the owner does not need that hint. */
+  const fail = () => {
+    tries++;
+    if (tries >= LOGIN_MAX_TRIES){
+      lockedUntil = Date.now() + LOGIN_LOCK_MS;
+      tries = 0;
+      if (btn) btn.disabled = true;
+      err('\U0001F512 ' + (LOGIN_LOCK_MS / 1000) + ' second lock — சிறிது நேரம் கழிச்சு try பண்ணுங்க.');
+      setTimeout(() => { if (btn) btn.disabled = false; err(''); }, LOGIN_LOCK_MS);
+      if (pIn) pIn.value = '';
+      return;
+    }
+    err('\u274C Username அல்லது password தவறு. (' + tries + '/' + LOGIN_MAX_TRIES + ')');
+    if (pIn){ pIn.value = ''; try{ pIn.focus(); }catch(e){} }
+  };
+
+  const go = ev => {
+    if (ev) ev.preventDefault();
+    if (Date.now() < lockedUntil) return;
+    const u = String((uIn && uIn.value) || '').trim();
+    const p = String((pIn && pIn.value) || '');
+    if (!u) { err('Username போடுங்க.'); if (uIn) try{ uIn.focus(); }catch(e){} return; }
+    if (!p) { err('Password போடுங்க.'); if (pIn) try{ pIn.focus(); }catch(e){} return; }
+    if (ADMIN_GATE.check(u, p)){
+      ADMIN_GATE.open(u);
       location.reload();
       return;
     }
-    tries++;
-    err('❌ தவறான PIN' + (tries >= 3 ? ' — 3 தடவை தப்பு, சிறிது நேரம் கழிச்சு try பண்ணுங்க.' : '.'));
-    if (inp) inp.value = '';
-    if (tries >= 3){
-      const b = document.getElementById('admGo');
-      if (b) b.disabled = true;
-      setTimeout(() => { tries = 0; if (b){ b.disabled = false; err(''); } }, 30000);
-    }
+    fail();
   };
-  document.getElementById('admGo').addEventListener('click', go);
-  if (inp){
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    inp.addEventListener('input', () => { if (inp.value.length === 4) go(); });
-    setTimeout(() => { try{ inp.focus(); }catch(e){} }, 120);
-  }
+
+  const form = document.getElementById('admForm');
+  if (form) form.addEventListener('submit', go);
+  if (btn) btn.addEventListener('click', go);
+  /* Enter in either box submits; no more auto-submit-on-4-characters, that only
+     ever made sense for a fixed-length PIN. */
+  [uIn, pIn].forEach(el => { if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); }); });
+  setTimeout(() => { try{ (remembered ? pIn : uIn).focus(); }catch(e){} }, 120);
 }
 
 let adminTab = 'orders';
@@ -718,8 +808,10 @@ function renderAdmin(){
       '<button type="button" class="admin-tab" id="tabResellers"><span class="at-ic">💰</span><span class="at-tx">Resellers</span></button>' +
     '</div>' +
     '<div id="tabBody"></div>' +
-    /* 🔑 V64 — the Change-PIN card is removed (owner request). The 4-digit PIN
-       lock stays; to change it, edit PIN_HASH at the top of this file. */
+    /* 🔑 V64 removed the Change-PIN card on the owner's request, and V74 keeps
+       it removed. The login is now username + password; to change the password
+       run SK_ADMIN.newHash('...') in the console and paste the result into
+       ADMIN_PW_HASH at the top of this file. */
     '<button type="button" class="btn btn-ghost btn-sm" id="logoutBtn" style="margin-top:14px;width:auto;border:1.5px solid var(--line)">Logout</button>';
   /* Pull custom Firestore categories once for admin category manager. */
   try{ if(FS.enabled()) FS._getDb().then(db=>{ if(!db)return; db.collection('categories').get().then(q=>{ q.forEach(d=>{const c=d.data()||{}; if(c.slug && !CATEGORIES.some(x=>x.slug===c.slug)) CATEGORIES.push({slug:c.slug,name:c.name||c.slug,emoji:c.emoji||'🪡',cls:'c-daily',blurb:c.name||c.slug});}); }); }); }catch(e){}
@@ -733,8 +825,8 @@ function renderAdmin(){
   document.getElementById('tabCoupons').addEventListener('click', () => switchTab('coupons'));
   document.getElementById('tabResellers').addEventListener('click', () => switchTab('resellers'));
   document.getElementById('tabFeed').addEventListener('click', () => switchTab('feed'));
-  document.getElementById('logoutBtn').addEventListener('click', () => { PIN_GATE.close(); location.reload(); });
-  /* 🔑 V64 — change-PIN wiring removed together with the card above. */
+  document.getElementById('logoutBtn').addEventListener('click', () => { ADMIN_GATE.close(); location.reload(); });
+  /* 🔑 V64 — change-credential wiring removed together with the card above. */
 
   const ab = document.getElementById('btnAlerts');
   if (ab) ab.addEventListener('click', () => enableAdminAlerts());
