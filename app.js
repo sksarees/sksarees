@@ -40,8 +40,8 @@ async function init(){
     else if (page === 'combo') renderComboPage();
     else if (page === 'pay') renderPayPage();
     else if (page === 'collection') renderCollectionPage();   /* 🔎 V69 */
-  /* 💬 V69 — the floating button's message must match what is on screen */
-    try{ const wf = document.getElementById('waFloat'); if (wf) wf.href = waLink(waFloatMessage()); }catch(e2){}
+  /* 💬 V71 — the floating WhatsApp button is gone, so there is nothing to
+       re-target here. (waFloatMessage() is kept: it is a plain helper.) */
   }catch(e){ console.warn('page render error', e); }
   try{ renderStatsText(); }catch(e){}   /* fill hero visitor/order counters after render */
   try{ startActiveEngine(); }catch(e){} /* ⏱️ counts REAL browsing seconds (visible tab only) */
@@ -1543,8 +1543,11 @@ const TRUST_ITEMS = [
     t: () => loc('100% உண்மையான சேலை போட்டோ', '100% నిజమైన చీర ఫోటోలు', '100% ನಿಜವಾದ ಸೀರೆ ಫೋಟೋ', '100% real saree photos', '100% യഥാർത്ഥ സാരി ഫോട്ടോ'),
     s: () => loc('AI படம் இல்லை — WhatsApp-ல் நேரடி வீடியோ கேட்கலாம்', 'AI చిత్రాలు లేవు — WhatsApp లో లైవ్ వీడియో అడగండి', 'AI ಚಿತ್ರಗಳಿಲ್ಲ — WhatsApp ನಲ್ಲಿ ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'No AI images — ask for a live video on WhatsApp', 'AI ചിത്രങ്ങളില്ല — WhatsApp-ൽ ലൈവ് വീഡിയോ ചോദിക്കൂ') },
   { ic: '💵',
-    t: () => loc('UPI — 5% தள்ளுபடி + கூரியர் இலவசம்', 'UPI — 5% డిస్కౌంట్ + కొరియర్ ఉచితం', 'UPI — 5% ರಿಯಾಯಿತಿ + ಕೊರಿಯರ್ ಉಚಿತ', 'UPI — 5% off + free courier', 'UPI — 5% ഡിസ്കൗണ്ട് + കൊറിയർ സൗജന്യം'),
-    s: () => loc('மீதி சேலை தொகை டெலிவரியில் பணமாக', 'మిగిలిన చీర మొత్తం డెలివరీలో నగదు', 'ಉಳಿದ ಸೀರೆ ಮೊತ್ತ ಡೆಲಿವರಿಯಲ್ಲಿ ನಗದು', 'rest of the saree amount in cash at delivery', 'ബാക്കി സാരി തുക ഡെലിവറിയിൽ പണമായി') },
+    /* 🚫 V71 — this item promised BOTH the removed 5% online discount AND
+       "rest of the saree amount in cash at delivery", which contradicted the
+       UPI-only policy. Replaced by the one payment fact that is still true. */
+    t: () => loc('கூரியர் இலவசம் — எல்லா ஆர்டருக்கும்', 'కొరియర్ ఉచితం — ప్రతి ఆర్డర్‌కు', 'ಕೊರಿಯರ್ ಉಚಿತ — ಪ್ರತಿ ಆರ್ಡರ್‌ಗೂ', 'FREE courier on every order', 'കൊറിയർ സൗജന്യം — എല്ലാ ഓർഡറിനും'),
+    s: () => loc('UPI-ல முழு தொகையும் செலுத்துங்கள் — மறைமுக கட்டணம் இல்லை', 'UPI లో పూర్తి మొత్తం చెల్లించండి — దాగిన ఛార్జీలు లేవు', 'UPI ಯಲ್ಲಿ ಪೂರ್ಣ ಮೊತ್ತ ಪಾವತಿಸಿ — ಗುಪ್ತ ಶುಲ್ಕ ಇಲ್ಲ', 'pay the full amount by UPI — no hidden charges', 'UPI-ൽ പൂർണ്ണ തുക അടയ്ക്കൂ — മറഞ്ഞ ചാർജ് ഇല്ല') },
   { ic: '🔐',
     t: () => loc('பாதுகாப்பான UPI — SK SAREES பெயருக்கு', 'సురక్షిత UPI — SK SAREES పేరుకు', 'ಸುರಕ್ಷಿತ UPI — SK SAREES ಹೆಸರಿಗೆ', 'Secure UPI to verified name SK SAREES', 'സുരക്ഷിത UPI — SK SAREES പേരിലേക്ക്'),
     s: () => 'sk7867915699-1@oksbi' },
@@ -1572,7 +1575,7 @@ function productTrustCard(p){
   const rows = [
     ['🏪', loc('சேலம், தமிழ்நாட்டில் இருந்து அனுப்பப்படுகிறது', 'సేలం, తమిళనాడు నుండి పంపబడుతుంది', 'ಸೇಲಂ, ತಮಿಳುನಾಡಿನಿಂದ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'Ships from Salem, Tamil Nadu', 'സേലം, തമിഴ്നാട്ടിൽ നിന്ന് അയയ്ക്കുന്നു')],
     ['📸', loc('உண்மையான போட்டோ — WhatsApp-ல் வீடியோ கேட்கலாம்', 'నిజమైన ఫోటో — WhatsApp లో వీడియో అడగండి', 'ನಿಜವಾದ ಫೋಟೋ — WhatsApp ನಲ್ಲಿ ವೀಡಿಯೊ ಕೇಳಿ', 'Real photos — ask for video on WhatsApp', 'യഥാർത്ഥ ഫോട്ടോ — WhatsApp-ൽ വീഡിയോ ചോദിക്കൂ')],
-    ['🚚', loc('UPI pay — கூரியர் இலவசம் + 5% தள்ளுபடி', 'UPI పే — కొరియర్ ఉచితం + 5% డిస్కౌంట్', 'UPI ಪೇ — ಕೊರಿಯರ್ ಉಚಿತ + 5% ರಿಯಾಯಿತಿ', 'UPI payment — free courier + 5% off', 'UPI പേ — കൊറിയർ സൗജന്യം + 5% ഡിസ്കൗണ്ട്')],
+    ['🚚', loc('UPI pay — கூரியர் இலவசம்', 'UPI పే — కొరియర్ ఉచితం', 'UPI ಪೇ — ಕೊರಿಯರ್ ಉಚಿತ', 'UPI payment — FREE courier', 'UPI പേ — കൊറിയർ സൗജന്യം')],
     ['🔐', loc('UPI — SK SAREES பெயருக்கு மட்டும்', 'UPI — SK SAREES పేరుకు మాత్రమే', 'UPI — SK SAREES ಹೆಸರಿಗೆ ಮಾತ್ರ', 'UPI — paid only to SK SAREES', 'UPI — SK SAREES പേരിലേക്ക് മാത്രം')],
     ['🔄', loc('7 நாள் எளிதான மாற்று உண்டு', '7 రోజుల సులభ రీప్లేస్‌మెంట్ ఉంది', '7 ದಿನಗಳ ಸುಲಭ ಬದಲಿ ಇದೆ', '7-day easy replacement', '7 ദിവസത്തെ എളുപ്പ റീപ്ലേസ്മെന്റ്')],
   ];
@@ -1596,10 +1599,11 @@ function trustSecHTML(opts){
       esc(CONFIG.upiId) + ' · ' + loc('பெயரை சரிபாத்து pay பண்ணுங்க', 'పేరు చెక్ చేసి చెల్లించండి', 'ಹೆಸರು ಪರಿಶೀಲಿಸಿ ಪಾವತಿಸಿ', 'check the name before paying', 'പേര് പരിശോധിച്ച് അടയ്ക്കൂ')],
     ['🔐', loc('UPI PIN யாருக்கும் சொல்ல வேண்டாம்', 'UPI పిన్ ఎవరికీ చెప్పకండి', 'UPI ಪಿನ್ ಯಾರಿಗೂ ಹೇಳಬೇಡಿ', 'we never ask for your UPI PIN', 'UPI പിൻ ആരോടും പറയരുത്'),
       loc('pay பண்ணுவது உங்க UPI ஆப்-ல தான் நடக்கும்', 'చెల్లింపు మీ UPI యాప్‌లోనే జరుగుతుంది', 'ಪಾವತಿ ನಿಮ್ಮ UPI ಆ್ಯಪ್‌ನಲ್ಲೇ ನಡೆಯುತ್ತದೆ', 'payment happens inside your own UPI app', 'പേയ്മെന്റ് നിങ്ങളുടെ UPI ആപ്പിൽ തന്നെ')],
-    /* 🛍️ V68 — UPI-only for new orders; existing COD balances still honoured.
-       Stated plainly so nobody is surprised at checkout. */
-    ['💳', loc('புதிய ஆர்டர் UPI-ல மட்டும்', 'కొత్త ఆర్డర్లు UPI మాత్రమే', 'ಹೊಸ ಆರ್ಡರ್‌ಗಳು UPI ಮಾತ್ರ', 'New orders are UPI only', 'പുതിയ ഓർഡറുകൾ UPI മാത്രം'),
-      loc('பழைய COD ஆர்டர் balance அப்படியே clear ஆகும்', 'పాత COD ఆర్డర్ బ్యాలెన్స్ అలాగే క్లియర్', 'ಹಳೆಯ COD ಆರ್ಡರ್ ಬ್ಯಾಲೆನ್ಸ್ ಹಾಗೆಯೇ ಕ್ಲಿಯರ್', 'existing COD order balances are still cleared', 'നിലവിലുള്ള COD ഓർഡർ ബാലൻസ് ഇപ്പോഴും ക്ലിയർ ആകും')],
+    /* 🚫 V70 (owner request): COD is no longer mentioned to customers at all.
+       The row keeps the part that matters — new orders are UPI only — and now
+       names the apps she already has. */
+    ['💳', loc('புதிய ஆர்டர் UPI-ல மட்டும்', 'కొత్త ఆర్డర్లు UPI మాత్రమೇ', 'ಹೊಸ ಆರ್ಡರ್‌ಗಳು UPI ಮಾತ್ರ', 'New orders are UPI only', 'പുതിയ ഓർഡറുകൾ UPI മാത്രം'),
+      loc('GPay · PhonePe · Paytm — எந்த UPI ஆப்பிலிருந்தும் pay பண்ணலாம்', 'GPay · PhonePe · Paytm — ఏదైనా UPI యాప్‌ నుంచి', 'GPay · PhonePe · Paytm — ಯಾವುದೇ UPI ಆ್ಯಪ್‌ನಿಂದ', 'pay from any UPI app — GPay, PhonePe, Paytm', 'GPay · PhonePe · Paytm — ഏത് UPI ആപ്പിൽ നിന്നും')],
     ['🏪', loc('சேலம் எடங்கணசாலையில் உண்மையான கடை', 'సేలంలో నిజమైన షాప్', 'ಸೇಲಂನಲ್ಲಿ ನಿಜವಾದ ಅಂಗಡಿ', 'a real shop in Salem you can visit', 'സേലത്ത് യഥാർത്ഥ കട'),
       '2/130, Thoothanoor, Edanganasalai, Salem 637502'],
     ['↩️', '<a href="return-policy.html">' + loc('மாற்று விதிமுறை படிக்க', 'రీప్లేస్ పాలసీ చదవండి', 'ಬದಲಿ ನೀತಿ ಓದಿ', 'Read the replacement policy', 'റീപ്ലേസ്മെന്റ് പോളിസി വായിക്കൂ') + '</a>',
@@ -1725,6 +1729,91 @@ function msBannerHTML(){
     '<span class="offer-timer ot-big"><b class="ot-t">--:--:--</b></span></div>';
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   🔥 V72 — MOST VIEWED SAREES (owner request: "most viewed sarees
+   index.html la varanum with view count oda")
+
+   A real leaderboard, ordered by the Firestore `product_views` counter that
+   initProductViews() already maintains, each row showing its genuine count.
+
+   HONEST BY CONSTRUCTION — the standing rule on this shop is no invented
+   numbers, so:
+     · the rail appears ONLY when Firestore returns at least three products with
+       a real, non-zero count (fewer than three looks like a mistake, not a
+       leaderboard);
+     · a product that no longer exists, is hidden, or is tombstoned is skipped;
+     · the count printed is the count Firestore gave us — never rounded up,
+       never "1.2k views", never a seeded starting number;
+     · if Firestore is off, the rules are unpublished, or nothing has been
+       viewed yet, the slot is emptied and removed, so the home page simply has
+       no such section. No skeleton, no heading, no zeros.
+   ══════════════════════════════════════════════════════════════════════════ */
+const MV_MIN_ROWS = 3;      /* below this the section would look broken, not honest */
+const MV_MAX_ROWS = 8;
+let __mvInFlight = false;
+
+function mvRowHTML(p, views, rank){
+  const url = 'product.html?id=' + encodeURIComponent(p.id);
+  return '<a class="mv" href="' + url + '" data-mv="' + esc(p.id) + '">' +
+    '<span class="mv-rank" aria-hidden="true">' + rank + '</span>' +
+    '<span class="mv-im"><img src="' + esc(p.img || '') + '" alt="' + esc(p.name) + '" loading="lazy" onerror="imgSafe(this)"></span>' +
+    '<span class="mv-b">' +
+      '<b class="mv-t">' + esc(String(smartTitle(p)).split(' | ')[0]) + '</b>' +
+      '<span class="mv-v">👀 <b>' + views.toLocaleString('en-IN') + '</b> ' +
+        loc('முறை பார்க்கப்பட்டது', 'సార్లు చూశారు', 'ಬಾರಿ ವೀಕ್ಷಿಸಲಾಗಿದೆ', 'views', 'തവണ കണ്ടു') + '</span>' +
+      '<span class="mv-p">' + money(p.price) +
+        (p.mrp && p.mrp > p.price ? ' <s>' + money(p.mrp) + '</s>' : '') + '</span>' +
+    '</span>' +
+    '<span class="mv-go" aria-hidden="true">›</span>' +
+  '</a>';
+}
+
+function renderMostViewedRail(){
+  const slot = document.getElementById('homeMostViewed');
+  if (!slot) return;
+  /* nothing to do without cloud data — and never show a fake leaderboard */
+  if (typeof FS === 'undefined' || !FS.enabled || !FS.enabled()){ slot.innerHTML = ''; return; }
+  if (__mvInFlight) return;
+  __mvInFlight = true;
+  FS.listProductViews(MV_MAX_ROWS * 2).then(rows => {
+    __mvInFlight = false;
+    const box = document.getElementById('homeMostViewed');
+    if (!box) return;                                  /* she navigated away */
+    if ((document.body && document.body.dataset.page) !== 'home'){ box.innerHTML = ''; return; }
+    let list = [];
+    try{
+      (rows || []).forEach(r => {
+        if (list.length >= MV_MAX_ROWS) return;
+        const p = (typeof byId === 'function') ? byId(r.id) : null;
+        if (!p || !p.img || p.hidden) return;
+        if (!(+r.views > 0)) return;
+        list.push({ p: p, v: Math.round(+r.views) });
+      });
+    }catch(e){ list = []; }
+    if (list.length < MV_MIN_ROWS){ box.innerHTML = ''; return; }
+    /* a real tie must not reshuffle on every render */
+    list.sort((x, y) => (y.v - x.v) || String(x.p.id).localeCompare(String(y.p.id)));
+    box.innerHTML =
+      '<div class="wrap"><div class="sk-sec mv-sec">' +
+        '<h2 class="sk-h">🔥 ' + loc('அதிகம் பார்க்கப்பட்ட சேலைகள்', 'ఎక్కువగా చూసిన చీరలు',
+                                      'ಹೆಚ್ಚು ವೀಕ್ಷಿಸಿದ ಸೀರೆಗಳು', 'Most Viewed Sarees',
+                                      'കൂടുതൽ കണ്ട സാരികൾ') +
+          ' <a class="sk-all" href="shop.html?sort=viewed">' +
+          loc('எல்லாம்', 'అన్నీ', 'ಎಲ್ಲಾ', 'View all', 'എല്ലാം') + ' →</a></h2>' +
+        '<p class="mv-note">' + loc('எத்தனை பேர் உண்மையாகவே பார்த்தார்கள் என்பதை வைத்து — ஒவ்வொரு பார்வையும் எண்ணப்படுகிறது (ஒரு நாளுக்கு ஒரு முறை).',
+                                     'ఎంతమంది నిజంగా చూశారో దాని ప్రకారం — ఒక్కో వ్యూ లెక్కించబడుతుంది (రోజుకు ఒకసారి).',
+                                     'ಎಷ್ಟು ಜನ ನಿಜವಾಗಿಯೂ ನೋಡಿದರು ಎಂಬುದರ ಆಧಾರ — ಪ್ರತಿ ವೀಕ್ಷಣೆ ಎಣಿಕೆಯಾಗುತ್ತದೆ (ದಿನಕ್ಕೆ ಒಮ್ಮೆ).',
+                                     'Ranked by real views — each visitor counts once a day.',
+                                     'യഥാർത്ഥ കാഴ്ചകളുടെ അടിസ്ഥാനത്തിൽ — ഓരോ സന്ദർശകനും ദിവസത്തിൽ ഒരിക്കൽ.') + '</p>' +
+        '<div class="mv-list">' + list.map((x, i) => mvRowHTML(x.p, x.v, i + 1)).join('') + '</div>' +
+      '</div></div>';
+    try{ track('most_viewed_render', { n: list.length, top: list[0].v }); }catch(e){}
+  }).catch(() => {
+    __mvInFlight = false;
+    try{ const b = document.getElementById('homeMostViewed'); if (b) b.innerHTML = ''; }catch(e){}
+  });
+}
+
 function renderHome(){
   const app = document.getElementById('app'); if (!app) return;
   const pool = PRODUCTS.filter(p => !p.hidden);
@@ -1748,7 +1837,7 @@ function renderHome(){
     fq.id = 'homeFaqLd'; fq.type = 'application/ld+json';
     const faqData = [
       ['How can I order a saree?', 'Tap BUY NOW on any saree, enter your mobile number and complete checkout — or simply order on WhatsApp.'],
-      ['How do I pay?', 'Pay online by UPI — GPay, PhonePe, Paytm or any UPI app / QR. Online payment gets 5% off and free courier. We never ask for your UPI PIN, OTP or card details.'],
+      ['How do I pay?', 'Pay online by UPI — GPay, PhonePe, Paytm or any UPI app / QR. Courier is FREE on every order. We never ask for your UPI PIN, OTP or card details.'],
       ['How long does delivery take?', 'Tamil Nadu ' + (ZONES.tn.days[0]) + '-' + (ZONES.tn.days[1]) + ' days, Andhra/Karnataka ' + (ZONES.apka ? ZONES.apka.days[0] : 3) + '-' + (ZONES.apka ? ZONES.apka.days[1] : 4) + ' days, other states ' + (ZONES.other.days[0]) + '-' + (ZONES.other.days[1]) + ' days. Dispatch within ' + (CONFIG.dispatchHours || 12) + '-' + ((CONFIG.dispatchHours || 12) * 2) + ' hours.'],
       ['Do you deliver across South India?', 'Yes — we deliver to Tamil Nadu, Karnataka, Andhra Pradesh, Telangana, Kerala, Puducherry and all of India.'],
       ['Can I order through WhatsApp?', 'Yes! Every saree has a WhatsApp Order button — we confirm availability instantly.'],
@@ -1853,6 +1942,10 @@ function renderHome(){
     /* V69 - COLLECTIONS: internal links to the real landing pages, each
        showing the count that is actually behind it right now. */
     homeCollectionsHTML() +
+    /* 🔥 V72 — MOST VIEWED SAREES. An empty, self-contained slot: the real rows
+       are filled by renderMostViewedRail() once Firestore answers, and the slot
+       is REMOVED entirely when there is no genuine data to show. */
+    '<div id="homeMostViewed"></div>' +
     /* ═══ 9. NEW ARRIVALS ═══ */
     secHead('✨ ' + t('newArrivals'), 'shop.html') + '<div class="hc-grid">' + fresh.map(homeCardHTML).join('') + '</div></div>' +
     /* ═══ 10. WHY SK SAREES ═══ */
@@ -1874,7 +1967,7 @@ function renderHome(){
     secHead('❓ ' + loc('அடிக்கடி கேட்கும் கேள்விகள்', 'సాధారణ ప్రశ్నలు', 'ಸಾಮಾನ್ಯ ಪ್ರಶ್ನೆಗಳು', 'Frequently Asked Questions', 'സാധാരണ ചോദ്യങ്ങൾ')) + '<div class="pd-faq" style="border:0;padding:0">' +
       [
         [loc('எப்படி ஆர்டர் செய்வது?', 'ఆర్డర్ ఎలా చేయాలి?', 'ಆರ್ಡರ್ ಹೇಗೆ ಮಾಡಬೇಕೆ?', 'How can I order?', 'എങ്ങനെ ഓർഡർ ചെയ്യാം?'), loc('Tap BUY NOW, enter your mobile number — checkout opens. Or order on WhatsApp.', 'BUY NOW నొక్కి mobile number ఇవ్వండి — checkout ఓపెన్ అవుతుంది. లేదా WhatsApp లో ఆర్డర్ చేయండి.', 'BUY NOW ಒತ್ತಿ mobile number ಕೊಡಿ — checkout ತೆರೆಯುತ್ತದೆ. ಅಥವಾ WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಮಾಡಿ.', 'Tap BUY NOW, enter your mobile number — checkout opens. Or order on WhatsApp.', 'BUY NOW അമർത്തി mobile number നൽകൂ — checkout തുറക്കും.')],
-        [loc('எப்படி pay பண்றது?', 'ఎలా చెల్లించాలి?', 'ಹೇಗೆ ಪಾವತಿಸಬೇಕು?', 'How do I pay?', 'എങ്ങനെ അടയ്ക്കാം?'), loc('UPI மட்டும் — GPay / PhonePe / Paytm / QR. ஆன்லைனில் pay பண்ணா 5% தள்ளுபடி + கூரியர் இலவசம். UPI PIN, OTP, கார்டு எதுவும் நாங்க கேட்க மாட்டோம்.', 'UPI మాత్రమే — GPay / PhonePe / Paytm / QR. ఆన్‌లైన్‌లో చెల్లిస్తే 5% డిస్కౌంట్ + కొరియర్ ఉచితం. UPI పిన్, OTP, కార్డ్ ఏదీ అడగము.', 'UPI ಮಾತ್ರ — GPay / PhonePe / Paytm / QR. ಆನ್‌ಲೈನ್ ಪಾವತಿಗೆ 5% ರಿಯಾಯಿತಿ + ಕೊರಿಯರ್ ಉಚಿತ. UPI ಪಿನ್, OTP, ಕಾರ್ಡ್ ಏನೂ ಕೇಳುವುದಿಲ್ಲ.', 'UPI only — GPay / PhonePe / Paytm / QR. Paying online gives 5% off + free courier. We never ask for a UPI PIN, OTP or card.', 'UPI മാത്രം — GPay / PhonePe / Paytm / QR. ഓൺലൈനിൽ അടച്ചാൽ 5% ഡിസ്കൗണ്ട് + കൊറിയർ സൗജന്യം. UPI പിൻ, OTP, കാർഡ് ഒന്നും ചോദിക്കില്ല.')],
+        [loc('எப்படி pay பண்றது?', 'ఎలా చెల్లించాలి?', 'ಹೇಗೆ ಪಾವತಿಸಬೇಕು?', 'How do I pay?', 'എങ്ങനെ അടയ്ക്കാം?'), loc('UPI மட்டும் — GPay / PhonePe / Paytm / QR. கூரியர் எல்லா ஆர்டருக்கும் இலவசம். UPI PIN, OTP, கார்டு எதுவும் நாங்க கேட்க மாட்டோம்.', 'UPI మాత్రమే — GPay / PhonePe / Paytm / QR. ప్రతి ఆర్డర్‌కూ కొరియర్ ఉచితం. UPI పిన్, OTP, కార్డ్ ఏదీ అడగము.', 'UPI ಮಾತ್ರ — GPay / PhonePe / Paytm / QR. ಪ್ರತಿ ಆರ್ಡರ್‌ಗೂ ಕೊರಿಯರ್ ಉಚಿತ. UPI ಪಿನ್, OTP, ಕಾರ್ಡ್ ಏನೂ ಕೇಳುವುದಿಲ್ಲ.', 'UPI only — GPay / PhonePe / Paytm / QR. Courier is FREE on every order. We never ask for a UPI PIN, OTP or card.', 'UPI മാത്രം — GPay / PhonePe / Paytm / QR. എല്ലാ ഓർഡറിനും കൊറിയർ സൗജന്യം. UPI പിൻ, OTP, കാർഡ് ഒന്നും ചോദിക്കില്ല.')],
         [loc('டெலிவரி எத்தனை நாள் ஆகும்?', 'డెలివరీ ఎన్ని రోజులు?', 'ಡೆಲಿವರಿ ಎಷ್ಟು ದಿನ?', 'How long does delivery take?', 'എത്ര ദിവസം ഡെലിവറി?'), loc('Tamil Nadu 2–3 days, Andhra/Karnataka 3–4 days, other states 5–7 days.', 'TN 2–3 రోజులు • AP/Karnataka 3–4 రోజులు • ఇతర రాష్ట్రాలు 5–7 రోజులు.', 'TN 2–3 ದಿನ • AP/Karnataka 3–4 ದಿನ • ಇತರ ರಾಜ್ಯಗಳು 5–7 ದಿನ.', 'Tamil Nadu 2–3 days, Andhra/Karnataka 3–4 days, other states 5–7 days.', 'TN 2–3 ദിവസം • AP/Karnataka 3–4 ദിവസം • മറ്റ് സംസ്ഥാനങ്ങൾ 5–7 ദിവസം.')],
         [loc('தென்னிந்தியா முழுவதும் டெலிவரி உண்டா?', 'దక్షిణ భారతదేశం అంతా డెలివరీ ఉందా?', 'ದಕ್ಷಿಣ ಭಾರತದಾದ್ಯಂತ ಡೆಲಿವರಿ ಇದೆಯೇ?', 'Do you deliver across South India?', 'ദക്ഷിണേന്ത്യയിലേക്ക് ഡെലിവറി ഉണ്ടോ?'), loc('Yes — all of South India and across India.', 'అవును — దక్షిణ భారతదేశం అంతటా — ఇండియా అంతటా డెలివరీ.', 'ಹೌದು! ದಕ್ಷಿಣ ಭಾರತದಾದ್ಯಂತ — ಇಡೀ ಇಂಡಿಯಾಕ್ಕೆ ಡೆಲಿವರಿ.', 'Yes — all of South India and across India.', 'ഉവ്വ്! ദക്ഷിണേന്ത്യയിലും ഇന്ത്യയിലും എല്ലായിടത്തും ഡെലിവറി.')],
         [loc('சேலையை மாற்றலாமா?', 'చీరను మార్చవచ్చా?', 'ಸೀರೆಯನ್ನು ಬದಲಾಯಿಸಬಹುದೇ?', 'Can I replace the saree?', 'സാരി മാറ്റാമോ?'), loc('சேதம் அல்லது தவறான பொருட்களுக்கு 7 நாள் எளிதான மாற்று.', 'ప్రమాదం / తప్పు ఉత్పత్తికి 7 రోజుల సులభ రీప్లేస్‌మెంట్.', 'ಹಾನಿ / ತಪ್ಪು ಉತ್ಪನ್ನಕ್ಕೆ 7 ದಿನಗಳ ಸುಲಭ ಬದಲಿ.', '7-day easy replacement for damaged or wrong items.', 'കേടായ / തെറ്റായ ഉൽപ്പന്നങ്ങൾക്ക് 7 ദിവസത്തെ എളുപ്പ റീപ്ലേസ്മെന്റ്.')],
@@ -1896,6 +1989,10 @@ function renderHome(){
       '<a class="im-wa-btn" href="' + waLink('Hi SK Sarees! I want to order a saree. Please send me the details.') + '" target="_blank" rel="noopener">' + SVG_WA + ' WhatsApp Order</a>' +
       '<a class="im-shop-btn" href="shop.html">🛍️ Shop Now</a>' +
     '</div>';
+
+  /* 🔥 V72 — fill the most-viewed rail from the real Firestore counter.
+     Async and best-effort: the home page must never wait on it. */
+  try{ renderMostViewedRail(); }catch(e){}
 }
 
 
@@ -1926,7 +2023,7 @@ function renderComboPage(){
   const hero = '<div class="cmb-hero"><span class="cmb-kick">🧵 FAMILY COMBO OFFER</span>' +
       '<h1>👨‍👩‍👧‍👦 Dhoti + Shirt &amp; Saree Combo Sets</h1>' +
       '<p>குடும்பமா ஒரே மாதிரி அழகு! Wedding, function, festival-க்கு பொருத்தமான <b>saree + dhoti + shirt</b> combo sets.<br>Combo set தேர்ந்தெடுங்கள் — <b>size (S36–XXL44) + quantity</b> சொல்லி WhatsApp-ல் order பண்ணுங்கள்! 💬</p>' +
-      '<div class="cmb-courier">🚚 Courier: <b>FREE</b> on every combo &nbsp;•&nbsp; 🔒 UPI — 5% OFF</div>' +
+      '<div class="cmb-courier">🚚 Courier: <b>FREE</b> on every combo &nbsp;•&nbsp; 🔒 UPI only</div>' +
     '</div>';
   /* 😊 no combo products yet — friendly WhatsApp ask (never a dead page) */
   if (!combos.length){
@@ -2325,7 +2422,10 @@ function catHeroImage(slug){
    V54 — SHOP PAGE in the marketplace grid style (Sort · Category · Gender ·
    Filters bar + clean 2-column cards).  Only REAL data is shown:
      • price / strike / % off      → the product itself
-     • “₹X with 1 Special Offer”   → the price after the real 5% online discount
+     • “₹X with 1 Special Offer”   → only when a real discount exists (🚫 V71:
+                                     the automatic 5% online discount is gone, so
+                                     mscOfferPrice() now returns the plain price
+                                     and the offer line disappears by itself)
      • rating + count              → ONLY reviews customers actually wrote
      • 🏪 Salem badge              → the real shop
    ══════════════════════════════════════════════════════════════════════════ */
@@ -4053,6 +4153,127 @@ function pdpSeo(p){
   try{ window.__pdpSeo = { title: title, desc: desc, url: url, img: imgs[0] || '' }; }catch(e){}
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   👀 V72 — the three PRODUCT-PAGE blocks that the live Firestore refresh can
+   change. They are shared by the first paint and by pdApplyLive() below, so a
+   refresh can never drift from what renderProduct() would have drawn.
+   ══════════════════════════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════════════════════
+   👀 V72 — NO MORE BLINK ON THE PRODUCT PAGE (owner report)
+   "catalog.json iruka product click panni open panna piragu live firestore
+   product load agumpothu blink aguthu, appadi aga kudathu."
+
+   The live-refresh callback used to end in `renderProduct()`, i.e. a FULL
+   rebuild: photo, title, price, buttons and the whole info column were torn out
+   and repainted a beat after the first paint. Because the Firestore copy and
+   the catalog.json copy differ in at least one field for most products, that
+   happened on practically every product she opened.
+
+   Now:
+     · pdLiveDiffers() compares only VISIBLE values, normalised — rounded
+       numbers and sorted colourStock keys — so a cosmetic difference in field
+       order or a string-vs-number price triggers nothing at all;
+     · pdApplyLive() then rewrites just the price block, the quantity total, the
+       stock chip, the buy buttons and (only if it really moved) the main photo.
+       Everything else — the gallery, the thumbs, the title, the reviews, the
+       scroll position — is left completely alone, so there is no flash.
+   A `hidden` flip is the one case that still goes through renderProduct(),
+   because that path redirects to the home page.
+   ══════════════════════════════════════════════════════════════════════════ */
+function pdLiveDiffers(old, live){
+  try{
+    const num = v => (Number.isFinite(+v) ? Math.round(+v * 100) / 100 : 0);
+    const cs = o => {
+      try{
+        const r = {};
+        Object.keys(o || {}).sort().forEach(k => { r[k] = Math.round(+(o[k] || 0)); });
+        return Object.keys(r).length ? JSON.stringify(r) : '';
+      }catch(e){ return ''; }
+    };
+    const gal0 = p => { try{ return String((p && (p.img || p.image)) || ''); }catch(e){ return ''; } };
+    return num(old.price) !== num(live.price)
+        || num(old.mrp)   !== num(live.mrp)
+        || Math.round(+old.stock || 0) !== Math.round(+live.stock || 0)
+        || cs(old.colourStock) !== cs(live.colourStock)
+        || gal0(old) !== gal0(live);
+  }catch(e){ return false; }
+}
+function pdApplyLive(live){
+  try{
+    if (document.body.dataset.page !== 'product') return false;
+    const info = document.querySelector('.pd-info');
+    if (!info) return false;
+    /* the qty the shopper already picked must survive the patch */
+    let qty = 1;
+    try{ qty = Math.max(1, parseInt((document.getElementById('qtyVal') || {}).textContent, 10) || 1); }catch(e){}
+    let touched = 0;
+
+    const priceBox = info.querySelector('.pd-priceblock');
+    if (priceBox){
+      const html = pdPriceBlockHTML(live).replace(/^\s*<div class="pd-priceblock">/, '').replace(/<\/div>\s*$/, '');
+      priceBox.innerHTML = html;
+      touched++;
+    }
+    const qt = document.getElementById('qtyTotal');
+    if (qt) qt.textContent = money((+live.price || 0) * qty);
+    /* the stock chip is a direct child of .pd-info, between the price and qty */
+    const chip = info.querySelector('.lowchip, .instock');
+    if (chip){
+      const wrap = document.createElement('div');
+      wrap.innerHTML = pdStockChipHTML(live);
+      const fresh = wrap.firstElementChild;
+      if (fresh) chip.replaceWith(fresh);
+      touched++;
+    }
+    const btns = info.querySelector('.pd-btns');
+    if (btns){
+      const wrap2 = document.createElement('div');
+      wrap2.innerHTML = pdBtnsHTML(live);
+      const fresh2 = wrap2.firstElementChild;
+      if (fresh2) btns.replaceWith(fresh2);
+      touched++;
+    }
+    /* the main photo only if the URL really changed — never re-decode for nothing */
+    const main = document.getElementById('pdMainImg');
+    const src = String((live && (live.img || live.image)) || '');
+    if (main && src && main.getAttribute('src') !== src){ main.setAttribute('src', src); touched++; }
+    try{ window.__pdLivePatched = (window.__pdLivePatched || 0) + 1; }catch(e){}
+    return touched > 0;
+  }catch(e){ return false; }
+}
+function pdPriceBlockHTML(p){
+  const out = p.stock != null && p.stock <= 0;
+  const low = !out && p.stock <= 5;
+  const off = offPct(p);
+  return '<div class="pd-priceblock">' +
+  (p.mrp && p.mrp > p.price && !out ? '<span class="pdlbl">' + loc('சலுகை விலை', 'ఆఫర్ ధర', 'ಆಫರ್ ಬೆಲೆ', 'OFFER PRICE', 'ഓഫർ വില') + '</span>' : '<span class="pdlbl">' + loc('விலை', 'ధర', 'ಬೆಲೆ', 'PRICE', 'വില') + '</span>') +
+  '<div class="pd-price">' + (p.mrp && p.mrp > p.price ? '<s class="old-price">' + money(p.mrp) + '</s>' : '') + '<b>' + money(p.price) + '</b>' + (off && !out ? '<span class="off">' + off + '% OFF</span>' : '') + '</div>' +
+  (p.mrp && p.mrp > p.price && !out ? '<p class="pd-save">' + L_YOUSAVE() + ' ' + money(p.mrp - p.price) + '</p>' : '') +
+'</div>';
+}
+function pdStockChipHTML(p){
+  const out = p.stock != null && p.stock <= 0;
+  const low = !out && p.stock <= 5;
+  const off = offPct(p);
+  return (out
+  ? '<div class="lowchip out" style="margin:6px 0">😮 <b>' + loc('கையிருப்பு இல்லை', 'స్టాక్ లేదు', 'ಸ್ಟಾಕ್ ಇಲ್ಲ', 'Out of stock', 'സ്റ്റോക്ക് ഇല്ല') + '</b> — ' + loc('WhatsApp-ல் கேளுங்கள், அடுத்த தொகுதி விரைவில்!', 'WhatsApp లో అడగండి, త్వరలో అందుబాటులో!', 'WhatsApp ನಲ್ಲಿ ಕೇಳಿ, ಮುಂದಿನ ಬ್ಯಾಚ್ ಬರುತ್ತಿದೆ!', 'ask us on WhatsApp, next batch arriving soon!', 'WhatsApp-ൽ ചോദിക്കൂ, അടുത്ത ബാച്ച് വരുന്നു!') + '</div>'
+  : low
+    ? '<div class="lowchip" style="margin:6px 0">🔥 <b>' + loc('இன்னும்', 'ఇంకా', 'ಇನ್ನೂ', 'Only', 'ഇനിയും') + ' ' + p.stock + ' ' + loc('மட்டுமே', 'మాత్రమే', 'ಮಾತ್ರ', 'left', 'മാത്രം') + '</b> — ' + loc('விரைவில் ஆர்டர் செய்யுங்கள்!', 'త్వరగా ఆర్డర్ చేయండి!', 'ಬೇಗ ಆರ್ಡರ್ ಮಾಡಿ!', 'order soon, stock is limited!', 'വേഗം ഓർഡർ ചെയ്യൂ!') + '</div>'
+    : '<div class="instock" style="margin:6px 0">✅ <b>' + loc('கையிருப்பில் உள்ளது', 'స్టాక్‌లో ఉంది', 'ಸ್ಟಾಕ್ ಇದೆ', 'In stock', 'സ്റ്റോക്കിലുണ്ട്') + '</b> — ' + loc('இன்றே ஆர்டர் செய்யுங்கள், 24 மணி நேரத்தில் அனுப்பப்படும்', 'ఈరోజే ఆర్డర్ చేయండి, 24 గంటల్లో డిస్పాచ్', 'ಇಂದೇ ಆರ್ಡರ್ ಮಾಡಿ, 24 ಗಂಟೆಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'order today, dispatched within 24 hrs', 'ഇന്നുതന്നെ ഓർഡർ ചെയ്യൂ, 24 മണിക്കൂറിനുള്ളിൽ അയയ്ക്കും') + '</div>');
+}
+function pdBtnsHTML(p){
+  const out = p.stock != null && p.stock <= 0;
+  const low = !out && p.stock <= 5;
+  const off = offPct(p);
+  return '<div class="pd-btns">' +
+  (out
+    ? '<button type="button" class="btn btn-xl" data-notify="' + p.id + '">🔔 Notify Me When Back in Stock</button>'
+    : '<button type="button" class="btn btn-atc btn-xl" data-add="' + esc(p.id) + '">' + SVG_CART2 + '<span>' + L_ADDCART() + '</span></button>' +
+      '<button type="button" class="btn btn-pd-buy btn-xl" id="pdBuyBtn" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
+      '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>') +
+'</div>';
+}
+
 function renderProduct(){
   const app = document.getElementById('app'); if (!app) return;
   /* 🔐 defensive id: safeParams fixes broken links like
@@ -4168,13 +4389,10 @@ function renderProduct(){
         const old = i >= 0 ? PRODUCTS[i] : p;
         if (i >= 0) PRODUCTS[i] = live; else PRODUCTS.unshift(live);
         try{ LS.set('sk_products', PRODUCTS); }catch(e2){}
-        const changed = String(live.updatedAt || '') !== String(old.updatedAt || '')
-          || (+live.stock || 0) !== (+old.stock || 0)
-          || (+live.price || 0) !== (+old.price || 0)
-          || !!live.hidden !== !!old.hidden
-          || JSON.stringify(live.colourStock || null) !== JSON.stringify(old.colourStock || null);
-        /* __pdLiveChecked is already set, so this re-render cannot loop */
-        if (changed) renderProduct();
+        /* 👀 V72 — a hidden product still needs the full path (it redirects),
+           but a price / stock / photo change must NOT rebuild the page. */
+        if (!!live.hidden !== !!old.hidden){ renderProduct(); return; }
+        if (pdLiveDiffers(old, live)) pdApplyLive(live);
       }).catch(() => {});
     }
   }catch(e){}
@@ -4284,36 +4502,29 @@ function renderProduct(){
         vidBlock +
       '</div>' +
       '<div class="pd-info">' +
-        '<span class="pd-cat">' + (cat ? cat.emoji + ' ' + esc(cat.name) : '') + '</span>' +
+        /* 👀 V71 (owner request) — the category label ("Office Wear") and the live
+           view counter now share ONE row above the title: category LEFT, views
+           RIGHT. The counter is still filled from Firestore after render and
+           stays empty until a genuine number exists, so it never invents one.
+           .pd-topline is a plain flex row; h1 stays a direct child of .pd-info
+           so the `body[data-page="product"] .pd-info > h1` rules still apply. */
+        '<div class="pd-topline">' +
+          '<span class="pd-cat">' + (cat ? cat.emoji + ' ' + esc(cat.name) : '') + '</span>' +
+          '<div class="pd-views" id="pdViews" aria-live="polite"></div>' +
+        '</div>' +
         '<h1>' + esc(smartTitle(p)) + '</h1>' +
         starsHTML(p) +
         '<p class="pd-skuline">SKU: ' + esc(p.sku || p.id) + '</p>' +
         /* 🧵 one-line honest benefit (from real product data only) */
         '<p class="pd-benefit">' + esc([p.fabric, cat ? cat.name : '', (p.blouse || '')].filter(Boolean).join(' • ')) + '</p>' +
         /* 💰 PRICE — current price dominant; old price smaller; honest savings */
-        '<div class="pd-priceblock">' +
-          (p.mrp && p.mrp > p.price && !out ? '<span class="pdlbl">' + loc('சலுகை விலை', 'ఆఫర్ ధర', 'ಆಫರ್ ಬೆಲೆ', 'OFFER PRICE', 'ഓഫർ വില') + '</span>' : '<span class="pdlbl">' + loc('விலை', 'ధర', 'ಬೆಲೆ', 'PRICE', 'വില') + '</span>') +
-          '<div class="pd-price">' + (p.mrp && p.mrp > p.price ? '<s class="old-price">' + money(p.mrp) + '</s>' : '') + '<b>' + money(p.price) + '</b>' + (off && !out ? '<span class="off">' + off + '% OFF</span>' : '') + '</div>' +
-          (p.mrp && p.mrp > p.price && !out ? '<p class="pd-save">' + L_YOUSAVE() + ' ' + money(p.mrp - p.price) + '</p>' : '') +
-        '</div>' +
+        pdPriceBlockHTML(p) +
         /* 🛡️ trust chips — right under the price (kills hesitation instantly) */
-        (out
-          ? '<div class="lowchip out" style="margin:6px 0">😮 <b>' + loc('கையிருப்பு இல்லை', 'స్టాక్ లేదు', 'ಸ್ಟಾಕ್ ಇಲ್ಲ', 'Out of stock', 'സ്റ്റോക്ക് ഇല്ല') + '</b> — ' + loc('WhatsApp-ல் கேளுங்கள், அடுத்த தொகுதி விரைவில்!', 'WhatsApp లో అడగండి, త్వరలో అందుబాటులో!', 'WhatsApp ನಲ್ಲಿ ಕೇಳಿ, ಮುಂದಿನ ಬ್ಯಾಚ್ ಬರುತ್ತಿದೆ!', 'ask us on WhatsApp, next batch arriving soon!', 'WhatsApp-ൽ ചോദിക്കൂ, അടുത്ത ബാച്ച് വരുന്നു!') + '</div>'
-          : low
-            ? '<div class="lowchip" style="margin:6px 0">🔥 <b>' + loc('இன்னும்', 'ఇంకా', 'ಇನ್ನೂ', 'Only', 'ഇനിയും') + ' ' + p.stock + ' ' + loc('மட்டுமே', 'మాత్రమే', 'ಮಾತ್ರ', 'left', 'മാത്രം') + '</b> — ' + loc('விரைவில் ஆர்டர் செய்யுங்கள்!', 'త్వరగా ఆర్డర్ చేయండి!', 'ಬೇಗ ಆರ್ಡರ್ ಮಾಡಿ!', 'order soon, stock is limited!', 'വേഗം ഓർഡർ ചെയ്യൂ!') + '</div>'
-            : '<div class="instock" style="margin:6px 0">✅ <b>' + loc('கையிருப்பில் உள்ளது', 'స్టాక్‌లో ఉంది', 'ಸ್ಟಾಕ್ ಇದೆ', 'In stock', 'സ്റ്റോക്കിലുണ്ട്') + '</b> — ' + loc('இன்றே ஆர்டர் செய்யுங்கள், 24 மணி நேரத்தில் அனுப்பப்படும்', 'ఈరోజే ఆర్డర్ చేయండి, 24 గంటల్లో డిస్పాచ్', 'ಇಂದೇ ಆರ್ಡರ್ ಮಾಡಿ, 24 ಗಂಟೆಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'order today, dispatched within 24 hrs', 'ഇന്നുതന്നെ ഓർഡർ ചെയ്യൂ, 24 മണിക്കൂറിനുള്ളിൽ അയയ്ക്കും') + '</div>') +
-        /* 👀 V66 — real view counter, filled from Firestore after render.
-           Stays EMPTY until a genuine number exists (never a made-up count). */
-        '<div class="pd-views" id="pdViews" aria-live="polite"></div>' +
+        pdStockChipHTML(p) +
+        /* 👀 V71 — the view counter moved up next to the category label. */
         '<div class="qty-row"><b>' + L_QTY() + '</b>' + '<div class="qty"><button type="button" data-qm>−</button><span id="qtyVal">1</span><button type="button" data-qp>+</button></div><b id="qtyTotal" style="color:#B8860B;font-size:1.1rem;margin-left:auto">' + money(p.price) + '</b></div>' +
         /* 🔴 BUY NOW + sub-line + 📱 REAL VIDEO CTA + WhatsApp order */
-        '<div class="pd-btns">' +
-          (out
-            ? '<button type="button" class="btn btn-xl" data-notify="' + p.id + '">🔔 Notify Me When Back in Stock</button>'
-            : '<button type="button" class="btn btn-atc btn-xl" data-add="' + esc(p.id) + '">' + SVG_CART2 + '<span>' + L_ADDCART() + '</span></button>' +
-              '<button type="button" class="btn btn-pd-buy btn-xl" id="pdBuyBtn" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
-              '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>') +
-        '</div>' +
+        pdBtnsHTML(p) +
         '<input type="hidden" id="pdSelColour" value="' + esc((p.colors || [])[0] || '') + '">' +
         /* 🛡️ V38: honest "what you get / what if" block right under the CTA */
         '<div class="pd-delivery"><b>🚚 ' + loc('டெலிவரி தகவல்', 'డెలివరీ సమాచారం', 'ಡೆಲಿವರಿ ಮಾಹಿತಿ', 'DELIVERY INFORMATION', 'ഡെലിവറി വിവരം') + '</b>' +
@@ -4642,6 +4853,28 @@ function revCardHTML(r){
        accept exactly one change from an anonymous visitor: views + 1;
      · if there is no data yet, the network is down, or the rules have not been
        published, the line stays empty — it never invents a number. */
+/* 👀 V71 — when a product-view write does not reach Firestore, say so instead of
+   swallowing it. The overwhelmingly common cause on this shop is that
+   firebase/firestore.rules has never been published: Firestore then answers
+   "permission-denied" to every anonymous write and the counter stays at 0
+   forever while the code looks correct. The reason is kept in three places so it
+   can actually be diagnosed: window.__viewWriteErr (console/tests),
+   localStorage sk_view_fails + sk_view_last_err (survives a reload), and the
+   admin console pill (see app-admin.js renderAdmin). */
+function viewWriteFailed(id, e){
+  let msg = '';
+  try{ msg = String((e && (e.message || e.code)) || (typeof FS !== 'undefined' && FS.lastError) || ''); }catch(e2){}
+  if (!msg) msg = 'write refused (rules not published, offline, or blocked)';
+  msg = msg.slice(0, 140);
+  try{ window.__viewWriteErr = { id: String(id || ''), at: Date.now(), error: msg }; }catch(e3){}
+  try{
+    const n = Math.min(99999, (parseInt(localStorage.getItem('sk_view_fails') || '0', 10) || 0) + 1);
+    localStorage.setItem('sk_view_fails', String(n));
+    localStorage.setItem('sk_view_last_err', msg);
+  }catch(e4){}
+  try{ console.warn('[SK Sarees] product view not recorded for ' + id + ': ' + msg); }catch(e5){}
+}
+
 function initProductViews(p){
   const id = String((p && p.id) || '');
   if (!id || !document.getElementById('pdViews')) return;
@@ -4661,19 +4894,36 @@ function initProductViews(p){
             'തവണ കണ്ടു')
       : '';
   };
-  /* count this visit at most once per device per day */
-  let bumped = false;
+  /* 👀 V71 — still at most one counted view per device per day, BUT the day is
+     only stamped AFTER Firestore confirms the write. The V66 order was the
+     reason views never accumulated: it wrote `sk_view_<id>` first, so when the
+     bump was refused (rules not published, offline, or an ad-blocker) that
+     visit was silently thrown away and never retried for the rest of the day.
+     Now a failed write leaves the flag clear, so the next product view — or the
+     next page load — tries again, and the reason is recorded for the admin. */
+  const key = 'sk_view_' + id;
+  const today = new Date().toISOString().slice(0, 10);
+  let already = false;
+  try{ already = localStorage.getItem(key) === today; }catch(e){ already = false; }
+  const markDay = () => { try{ localStorage.setItem(key, today); }catch(e){} };
+  /* One write ATTEMPT per product per page load. renderProduct() can run twice
+     for one visit (initial render + the router), and because a refused write
+     deliberately leaves the day flag clear, two attempts in the same tick would
+     both fire and double-count the moment the rules are published. The retry we
+     want is on the NEXT page load, not twice in this one. */
+  try{ window.__viewAttempted = window.__viewAttempted || {}; }catch(e){}
+  let attempted = false;
+  try{ attempted = !!window.__viewAttempted[id]; window.__viewAttempted[id] = true; }catch(e){}
   try{
-    const key = 'sk_view_' + id;
-    const today = new Date().toISOString().slice(0, 10);
-    if (localStorage.getItem(key) !== today){ localStorage.setItem(key, today); bumped = true; }
-  }catch(e){ bumped = true; }
-  try{
-    const work = bumped
-      ? Promise.resolve(FS.bumpProductView(id)).then(() => FS.productViews(id))
-      : Promise.resolve(FS.productViews(id));
-    work.then(n => paint(n)).catch(() => paint(0));
-  }catch(e){ paint(0); }
+    const work = (already || attempted)
+      ? Promise.resolve(FS.productViews(id))
+      : Promise.resolve(FS.bumpProductView(id)).then(wrote => {
+          if (wrote) markDay();
+          else viewWriteFailed(id, '');
+          return FS.productViews(id);
+        });
+    work.then(n => paint(n)).catch(e => { viewWriteFailed(id, e); paint(0); });
+  }catch(e){ viewWriteFailed(id, e); paint(0); }
   setTimeout(() => paint(0), 8000);   /* never leave the slot half-painted */
 }
 
@@ -4826,7 +5076,7 @@ async function viralShareProduct(p){
     '🪡 ** சேலை பாருங்க! ** சேலை பாருங்க! 🎉\n\n' +
     '✨ ' + p.name + '\n' +
     '💰 விலை: ' + money(p.price) + (off ? ' (' + off + '% OFF)' : '') + (p.mrp ? ' (MRP ' + money(p.mrp) + ')' : '') + '\n' +
-    '🚚 UPI-ல pay பண்ணா இலவச டெலிவரி + 5% OFF\n' +
+    '🚚 UPI-ல pay பண்ணா இலவச டெலிவரி\n' +
     '✅ 7 நாள் ரிட்டர்ன் • South India-வின் நம்பர் 1 சேலை ஸ்டோர் 🏆\n\n' +
     '👉 ' + url + '\n\n' +
     '🔥 Group-ல உள்ள அனைவருக்கும் பகிருங்க — உங்களுக்கும் ரெசலர் மார்கின் ' + (CONFIG.resellerMarginPct || 5) + '%! 🎁';
@@ -4928,7 +5178,7 @@ function renderCartPage(){
       (n < (CONFIG.bundleCount || 2)
         ? '<div class="bundle-note">🎁 Buy ' + (CONFIG.bundleCount || 2) + ' sarees — get <b>₹' + (CONFIG.bundleOff || 0) + ' off</b> automatically!</div>'
         : '<div class="bundle-note" style="color:var(--green);border-color:#bfe6cf;background:#e9f7ef">🎉 Bundle deal applied! You saved <b>₹' + (CONFIG.bundleOff || 0) + '</b></div>') +
-      '<p class="small muted" style="margin-top:8px">🔒 ' + loc('UPI-ல் pay பண்ணுங்க — கூரியர் இலவசம் + 5% தள்ளுபடி', 'UPI లో చెల్లించండి — కొరియర్ ఉచితం + 5% డిస్కౌంట్', 'UPI ನಲ್ಲಿ ಪಾವತಿಸಿ — ಕೊರಿಯರ್ ಉಚಿತ + 5% ರಿಯಾಯಿತಿ', 'Pay by UPI — FREE courier + 5% discount', 'UPI-ൽ അടയ്ക്കൂ — കൊറിയർ സൗജന്യം + 5% ഡിസ്കൗണ്ട്') + '</p>' +
+      '<p class="small muted" style="margin-top:8px">🔒 ' + loc('UPI-ல் pay பண்ணுங்க — கூரியர் இலவசம்', 'UPI లో చెల్లించండి — కొరియర్ ఉచితం', 'UPI ನಲ್ಲಿ ಪಾವತಿಸಿ — ಕೊರಿಯರ್ ಉಚಿತ', 'Pay by UPI — courier is FREE', 'UPI-ൽ അടയ്ക്കൂ — കൊറിയർ സൗജന്യം') + '</p>' +
       '<div style="display:grid;gap:10px;margin-top:14px">' +
         '<a class="btn btn-maroon btn-xl" href="checkout.html">' + loc('செக்அவுட் செல்லுங்கள் →', 'చెక్అవుట్‌కు వెళ్ళండి →', 'ಚೆಕ್ಔಟ್‌ಗೆ ಹೋಗಿ →', 'Proceed to Checkout →', 'ചെക്ക്ഔട്ടിലേക്ക് പോകൂ →') + '</a>' +
         '<a class="btn btn-wa" href="' + waLink(waCartMsg()) + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>' + loc('அல்லது WhatsApp-ல் ஆர்டர் செய்யுங்கள்', 'లేదా WhatsApp లో ఆర్డర్ చేయండి', 'ಅಥವಾ WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಮಾಡಿ', 'Order on WhatsApp Instead', 'അല്ലെങ്കിൽ WhatsApp-ൽ ഓർഡർ ചെയ്യൂ') + '</a>' +
@@ -5022,19 +5272,18 @@ function coTotals(){
      • COD                   = courier charge paid NOW + ₹500 saree CASH at delivery
      FLAT courier always — no free-shipping rule. */
   const codFee = 0;
-  /* 🚚 V51 PRICING (owner's marketplace rule)
-       ONLINE (prepaid) = sarees − 5% online discount, NO courier charge
-       COD              = sarees + courier (zone × qty) → only the courier
-                          charge is paid now, the saree amount is cash */
+  /* 🚚 PRICING (🚫 V71 — the online-payment discount is removed)
+       UPI (the only method) = sarees − coupon − bundle − points, courier FREE */
   const shipping = 0;   /* 🚫 V57: UPI only → courier is always FREE */
   const discount = couponDiscount(co.data.coupon, itemsTotal);
   const bundle = co.buyOnly ? 0 : bundleDiscount();   /* single-product order → NO bundle offer */
   const pts = co.data.usePoints ? Math.min(pointsRedeemable(), itemsTotal - discount - bundle) : 0;
-  /* 💳 V50 ONLINE PAYMENT DISCOUNT — a real, always-applied discount for prepaid
-     orders (5% of the saree total, max ₹50). COD pays no discount because the
-     money comes at delivery. Shown as a green "Save ₹X" chip, never hidden. */
-  const online = co.data.payment === 'cod' ? 0
-    : Math.min(CONFIG.onlineDiscountCap || 999999, Math.round(itemsTotal * (CONFIG.onlineDiscount || 0) / 100));
+  /* 🚫 V71 (owner request) — the automatic online-payment discount is GONE.
+     `online` stays in the totals object as 0 so every consumer (invoice, admin
+     Orders, pay page, tests) keeps working unchanged, and orders that were
+     already placed WITH the discount still show their own saved number —
+     cartTotals() only ever computes NEW orders. */
+  const online = 0;
   const totalDisc = discount + bundle + pts + online;
   const grand = Math.max(0, itemsTotal - totalDisc) + codFee + shipping;
   return { itemsTotal, codFee, shipping, discount, bundle, pts, online, grand, eta: deliveryEstimate(co.data.pincode, co.data.payment).text, zone: deliveryEstimate(co.data.pincode, co.data.payment).zone };
@@ -5361,8 +5610,6 @@ function rvwAddrHTML(){
     '<label>' + loc('WhatsApp எண்', 'WhatsApp నంబర్', 'WhatsApp ಸಂಖ್ಯೆ', 'WhatsApp number', 'WhatsApp നമ്പർ') + ' *<input id="coPhone" value="' + esc(d.phone) + '" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></label>' +
     '<label>' + loc('முகவரி', 'చిరునామా', 'ವಿಳಾಸ', 'Address', 'വിലാസം') + ' *<input id="coAddr" value="' + esc(d.address) + '" placeholder="' + loc('வீட்டு எண், தெரு, ஊர்', 'ఇంటి నంబర్, వీధి, ఊరు', 'ಮನೆ ಸಂಖ್ಯೆ, ಬೀದಿ, ಊರು', 'House no, street, town', 'വീട്ട് നമ്പർ, തെരുവ്, ഊര്') + '"></label>' +
     '<label>PIN ' + loc('கோடு', 'కోడ్', 'ಕೋಡ್', 'Code', 'കോഡ്') + ' *<input id="coPin" value="' + esc(d.pincode) + '" inputmode="numeric" maxlength="6" placeholder="637502"></label>' +
-    '<label>' + loc('நகரம் / ஊர்', 'నగరం / ఊరు', 'ಪಟ್ಟಣ / ಊರು', 'City / Town', 'പട്ടണം / നാട്') + ' <small style="font-weight:600;opacity:.6">(' + loc('விருப்பம்', 'ఐచ్ఛికం', 'ಐಚ್ಛಿಕ', 'optional', 'ഐച്ഛികം') + ')</small><input id="coCity" value="' + esc(d.city || '') + '" maxlength="40" placeholder="' + esc(loc('எ.கா. சேலம்', 'ఉదా. సేలం', 'ಉದಾ. ಸೇಲಂ', 'e.g. Salem', 'ഉദാ. സേലം')) + '"></label>' +
-    '<label>' + loc('மாவட்டம்', 'జిల్లా', 'ಜಿಲ್ಲೆ', 'District', 'ജില്ല') + ' <small style="font-weight:600;opacity:.6">(' + loc('விருப்பம்', 'ఐచ్ఛికం', 'ಐಚ್ಛಿಕ', 'optional', 'ഐച്ഛികം') + ')</small><input id="coDistrict" value="' + esc(d.district || '') + '" maxlength="40" placeholder="' + esc(loc('எ.கா. சேலம்', 'ఉదా. సేలం', 'ಉದಾ. ಸೇಲಂ', 'e.g. Salem', 'ഉദാ. സേലം')) + '"></label>' +
     '<label>' + loc('மாநிலம்', 'రాష్ట్రం', 'ರಾಜ್ಯ', 'State', 'സംസ്ഥാനം') + ' <small style="font-weight:600;opacity:.6">(' + loc('விருப்பம்', 'ఐచ్ఛికం', 'ಐಚ್ಛಿಕ', 'optional', 'ഐച്ഛികം') + ')</small><input id="coState" value="' + esc(d.state || '') + '" maxlength="40" list="skStateList" placeholder="Tamil Nadu"></label>' +
     '<datalist id="skStateList">' + ['Tamil Nadu','Karnataka','Andhra Pradesh','Telangana','Kerala','Puducherry','Maharashtra','Delhi','Gujarat','Other'].map(s => '<option value="' + s + '"></option>').join('') + '</datalist>' +
     '</div>';
@@ -5576,11 +5823,59 @@ function drawUpiQR(){
     box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   }catch(e){ box.innerHTML = '<p class="small muted">Use the UPI app buttons below, “Pay Now” or the UPI ID.</p>'; }
 }
+/* 🔴 V73 — WHICH box is wrong.
+   Before this the customer tapped Continue with an empty box and got one
+   generic "Please fill all details correctly" while every field still looked
+   perfectly fine. Now each missing/invalid box is marked .co-bad — red border,
+   red placeholder text, a shake — and the first one is scrolled to + focused,
+   so on a phone she lands exactly where the problem is. The rules themselves
+   are unchanged (name >= 2, a real 10-digit mobile, address >= 10, 6-digit
+   PIN); only the feedback is new. */
+function coBadFields(){
+  const d = co.data || {};
+  const bad = [];
+  if (String(d.name || '').trim().length < 2)
+    bad.push(['coName', loc('பெயர்', 'పేరు', 'ಹೆಸರು', 'Name', 'പേര്')]);
+  if (!validPhone(d.phone))
+    bad.push(['coPhone', loc('WhatsApp எண்', 'WhatsApp నంబర్', 'WhatsApp ಸಂಖ್ಯೆ', 'WhatsApp number', 'WhatsApp നമ്പർ')]);
+  if (String(d.address || '').trim().length < 10)
+    bad.push(['coAddr', loc('முகவரி', 'చిరునామా', 'ವಿಳಾಸ', 'Address', 'വിലാസം')]);
+  if (!/^\d{6}$/.test(String(d.pincode || '').trim())) bad.push(['coPin', 'PIN']);
+  return bad;
+}
+function coPaintBad(bad){
+  try{
+    ['coName', 'coPhone', 'coAddr', 'coPin'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('co-bad');
+      el.removeAttribute('aria-invalid');
+    });
+    (bad || []).forEach(b => {
+      const el = document.getElementById(b[0]);
+      if (!el) return;
+      el.classList.add('co-bad');
+      el.setAttribute('aria-invalid', 'true');
+    });
+  }catch(e){}
+}
 function coValid(){
-  const d = co.data;
-  const ok = d.name.trim().length >= 2 && validPhone(d.phone) && d.address.trim().length >= 10 && /^\d{6}$/.test(d.pincode || '');
-  if (!ok) toast('⚠️ Please fill all details correctly');
-  return ok;
+  const bad = coBadFields();
+  coPaintBad(bad);
+  if (!bad.length) return true;
+  const names = bad.map(b => b[1]).join(', ');
+  try{
+    const first = document.getElementById(bad[0][0]);
+    if (first){
+      if (first.scrollIntoView) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      /* focus AFTER the scroll settles, or iOS jumps the page twice */
+      setTimeout(() => { try{ first.focus({ preventScroll: true }); }catch(e){} }, 280);
+    }
+  }catch(e){}
+  toast('⚠️ ' + loc(names + ' — சரியா நிரப்புங்க', names + ' — సరిగ్గా నింపండి',
+                     names + ' — ಸರಿಯಾಗಿ ಭರ್ತಿ ಮಾಡಿ', 'Please fill: ' + names,
+                     names + ' — ശരിയായി പൂരിപ്പിക്കുക'));
+  return false;
 }
 /* cart item → safe product ref (never crashes if product was deleted) */
 function safeItem(i){
@@ -5617,6 +5912,8 @@ function createPendingPaymentOrder(){
     }
     const d = co.data, t = coTotals(), res = currentReseller();
     const order = { id:co.pendingId, date:new Date().toISOString(), items:coItems().map(safeItem), customer:{name:d.name.trim(),phone:d.phone.trim(),address:d.address.trim(),pincode:d.pincode.trim(),city:(d.city||'').trim(),district:(d.district||'').trim(),state:(d.state||'').trim()}, payment:'upi', totals:t, reseller:res ? {code:res.code,name:res.name,phone:res.phone}:null, margin:0, status:'pending', paidConfirmed:false, paymentStarted:true, bookingPaid:0, device:deviceId() };
+    payTokenFor(order);                       /* 🔑 V73 — same token the pay link will carry */
+    try{ co.payToken = order.payToken; }catch(e1){}
     Store.orders.unshift(order); Store.saveOrders();
     if (FS.enabled()) FS.saveOrder(order).catch(()=>{});
   }catch(e){}
@@ -5635,6 +5932,11 @@ function confirmPendingPayment(){
   if (!order.__payInfoTracked){ order.__payInfoTracked = true; fbqSafe('AddPaymentInfo', { value: (order.totals || {}).grand || 0, currency: 'INR', content_ids: (order.items || []).map(i => String(i.id)) }); try{ gtag && gtag('event', 'upi_payment_marked', { value: (order.totals || {}).grand || 0, currency: 'INR' }); }catch(e4){} }
   Store.saveOrders();
   if (FS.enabled()) FS.saveOrder(order).catch(()=>{});
+  /* 📣 V73 — this button used to stop here: saveOrder() is an UPDATE, the rules
+     allow order updates from admins only, so the guest write was refused and
+     the shop never heard a thing. Now the claim goes through the channel a
+     guest IS allowed to write, plus a pre-filled WhatsApp to the owner. */
+  try{ claimToast(notifyOwnerClaim(order, (order.totals || {}).grand, order.upiRef || '')); }catch(eN){}
   if (!co.buyOnly){ Store.cart=[]; Store.saveCart(); syncCartReservation(); }
   renderOrderComplete(order, false);
 }
@@ -5713,6 +6015,10 @@ function doPlaceOrder(payment){
       bookingPaid: payment === 'cod' ? (t.shipping || 0) : (payment === 'upi' ? t.grand : 0),
       device: deviceId(),
     };
+    /* 🔑 V73 — reuse the draft order's token so the link the customer already
+       has keeps working; a brand-new order simply gets a fresh one. */
+    try{ if (co.payToken && !order.payToken) order.payToken = co.payToken; }catch(eT){}
+    payTokenFor(order);
     order.margin = myReseller ? resellerMarginFor(order) : 0;   /* 💰 5% of grand */
     const orderCount = order.items.reduce((s, i) => s + (i.qty || 1), 0);
     Store.orders.unshift(order); Store.saveOrders();
@@ -5763,6 +6069,8 @@ function doWaOrder(){
       margin: 0,
       device: deviceId(),
     };
+    try{ if (co.payToken && !order.payToken) order.payToken = co.payToken; }catch(eT){}
+    payTokenFor(order);                       /* 🔑 V73 */
     order.margin = myReseller ? resellerMarginFor(order) : 0;   /* 💰 5% of grand */
     const couponUsed = d.coupon || '';
     Store.orders.unshift(order); Store.saveOrders();
@@ -6853,11 +7161,17 @@ document.addEventListener('click', function(e){
     o.paymentMarkedAt = o.paymentClaimedAt;
     Store.saveOrders();
     if (FS.enabled()) FS.saveOrder(o).catch(() => {});
+    /* 📣 V73 — the toast below used to promise "Payment confirmation sent to
+       SK Sarees" while the only write was a guest order UPDATE that the rules
+       refuse. Nothing had been sent. Now it really is, and the wording says
+       what actually happened. */
+    let __r3 = null;
+    try{ __r3 = notifyOwnerClaim(o, (o.totals || {}).grand, o.upiRef || ''); }catch(e4){}
     /* 💳 refresh the list (payment block disappears) + any open detail */
     try{ renderOrderList(); }catch(e2){}
     try{ drawPendingQrs(); }catch(e3){}
     showDetail(o);
-    toast('✅ Payment confirmation sent to SK Sarees');
+    claimToast(__r3);
     return;
   }
   /* 💳 Continue Payment (orders tab) — scroll to the QR block & flash it */
@@ -7141,11 +7455,11 @@ document.addEventListener('input', function(e){
   else if (e.target.id === 'coPhone') co.data.phone = e.target.value;
   else if (e.target.id === 'coAddr') co.data.address = e.target.value;
   else if (e.target.id === 'coPin') co.data.pincode = e.target.value;
-  else if (e.target.id === 'coCity') co.data.city = e.target.value;          /* 📍 V65 */
-  else if (e.target.id === 'coDistrict') co.data.district = e.target.value;  /* 📍 V65 */
   else if (e.target.id === 'coState') co.data.state = e.target.value;        /* 📍 V65 */
   else if (e.target.id === 'coCoupon') co.data.coupon = e.target.value.toUpperCase().trim();
   else return;
+  /* 🔴 V73 — she is fixing the box, so drop its red error state immediately */
+  try{ if (e.target.classList) e.target.classList.remove('co-bad'); }catch(e2){}
   saveCoDraft();   /* remember address/name/phone/coupon as the user types */
   /* 🧾 live refresh the order summary (courier by pincode) + perks */
   try{
@@ -7566,6 +7880,78 @@ var __payPollTimer = null, __payPollN = 0, __payPollMax = 30, __payPollMs = 1000
 var __payLive = false;          /* true once Firestore answered */
 var __payDone = false;          /* customer already tapped "I've paid" */
 
+/* 🔑 V73 — one unguessable token per order. Called on the order object just
+   before it is saved, so the SAME token ends up in the Firestore order doc
+   (which only the owner can read) and in the payment link (which the customer
+   holds). Reused, never regenerated, if the order already carries one. */
+function payTokenFor(o){
+  try{
+    if (!o) return '';
+    const t0 = String(o.payToken || '');
+    if (/^[A-Za-z0-9]{20,64}$/.test(t0)) return t0;
+    const t = (typeof genPayToken === 'function') ? genPayToken() : '';
+    if (t) o.payToken = t;
+    return t || '';
+  }catch(e){ return ''; }
+}
+/* which token does THIS pay page watch? URL first (that is the link the owner
+   sent), then the order object, then this device's own saved copy — so an
+   order re-opened from "My Orders" still auto-confirms. */
+function payTokenOf(o){
+  const okRe = /^[A-Za-z0-9]{20,64}$/;
+  let t = '';
+  try{ t = String(safeParams().get('t') || ''); }catch(e){}
+  if (!okRe.test(t)){ try{ t = String((o && o.payToken) || ''); }catch(e){} }
+  if (!okRe.test(t)){
+    try{ const lc = payLocalCopy(o && o.id); t = String((lc && lc.payToken) || ''); }catch(e){}
+  }
+  return okRe.test(t) ? t : '';
+}
+var __payUnwatch = null;
+var __payToken = '';
+function payWatchTokenStop(){ try{ if (__payUnwatch){ __payUnwatch(); __payUnwatch = null; } }catch(e){} }
+/* 🔑 V73 — the real fix behind "admin payment received click panna page
+   automatic ah order success page poidanum".
+   The customer's page could never see the verdict before: `orders` is
+   readable by admins only (and must stay that way — order ids are guessable,
+   so a public read would leak names, mobiles and addresses). This listens to
+   the verdict-only doc instead, which the OWNER's tap writes.
+   Note the flags below are set ONLY from that owner-writable doc — never from
+   anything the customer herself did, which is the whole point of the V65
+   claim/confirm split. */
+function payWatchTokenStart(){
+  payWatchTokenStop();
+  try{
+    if (typeof FS === 'undefined' || !FS.enabled() || !FS.listenPayStatus) return;
+    __payToken = payTokenOf(__payOrder);
+    if (!__payToken) return;              /* pre-V73 link → the old poll covers it */
+    __payUnwatch = FS.listenPayStatus(__payToken, st => {
+      try{
+        if (!st || !__payOrder) return;
+        if (st.paid === true){
+          __payOrder.paidConfirmed = true;
+          __payOrder.paidClaimed = true;
+          __payOrder.paymentRejected = false;
+          if (String(__payOrder.status || '') === 'pending') __payOrder.status = 'confirmed';
+          window.__payOrder = __payOrder;
+          try{ payRememberLocal(__payOrder); }catch(e){}
+          payPollStop(); payWatchTokenStop();
+          payPaint();                     /* ✅ SUCCESS page — no tap, no reload */
+          try{ window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(e){}
+        } else if (st.rejected === true){
+          __payOrder.paymentRejected = true;
+          __payOrder.paidConfirmed = false;
+          if (String(__payOrder.status || '') === 'confirmed') __payOrder.status = 'pending';
+          window.__payOrder = __payOrder;
+          try{ payRememberLocal(__payOrder); }catch(e){}
+          payPollStop(); payWatchTokenStop();
+          payPaint();                     /* ❌ FAILED + retry */
+          try{ window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(e){}
+        }
+      }catch(e){}
+    }, () => { /* rules refused / offline — the poll below still runs */ });
+  }catch(e){}
+}
 function payParseOrder(){
   try{
     const sp = safeParams();
@@ -7634,7 +8020,8 @@ function renderPayPage(){
   }catch(e){}
   __payOrder = o; window.__payOrder = o;
   payPaint();
-  payPollStart();                       /* 🔄 auto success / failed while the page stays open */
+  payWatchTokenStart();                 /* 🔑 V73 — instant verdict from the owner's tap */
+  payPollStart();                       /* 🔄 fallback for links with no token */
   /* live status — one read, silent, never blocks */
   paySyncLive(o.id).then(live => {
     if (!live) return;
@@ -7853,6 +8240,56 @@ function payOpenClaim(o, due){
     });
   }catch(e){ payDoClaim(o, due, ''); }   /* modal unavailable → never strand the customer */
 }
+/* 📣 V73 — the ONE place an "I've Paid" tap reaches the shop.
+   It does two things, because either can fail on its own:
+     1. `payment_claims/{orderId}` — the write-only channel a GUEST is allowed
+        to create. The admin Orders tab merges it in (amount + UTR + phone), so
+        the claim survives even when the order update is refused by the rules.
+     2. a pre-filled WhatsApp to the owner's own number (CONFIG.waNumber).
+        WhatsApp cannot be sent silently from a website — she presses Send
+        once — so the returned flag says whether the window really opened, and
+        callers must not claim it was "sent" when it did not.
+   `paidConfirmed` is NEVER touched here: only the owner's verdict sets that. */
+function notifyOwnerClaim(o, due, ref){
+  const out = { claim: false, wa: false, url: '' };
+  try{
+    if (!o || !o.id) return out;
+    const amt = Math.round(+due || +((o.totals || {}).grand) || 0);
+    try{
+      if (typeof FS !== 'undefined' && FS.enabled() && FS.claimPayment){
+        const pr = FS.claimPayment(o.id, {
+          amount: amt, ref: ref || '',
+          phone: ((o.customer || {}).phone || ''), name: ((o.customer || {}).name || '')
+        });
+        if (pr && pr.then) pr.then(ok => { out.claim = ok === true; }, () => {});
+      }
+    }catch(e){}
+    const msg = (typeof TPL_PAID_CLAIM === 'function')
+      ? TPL_PAID_CLAIM(o, amt, ref)
+      : ('✅ Payment done — Order #' + o.id + ' — ' + money(amt));
+    try{
+      out.url = waLink(msg);
+      const w = window.open(out.url, '_blank', 'noopener');
+      out.wa = !!w;
+    }catch(e){}
+  }catch(e){}
+  return out;
+}
+/* honest wording — never "sent" unless something really was */
+function claimToast(r){
+  try{
+    if (r && r.wa) toast(loc('✅ WhatsApp திறந்துச்சு — Send அழுத்துங்க, shop verify பண்ணும்',
+                             '✅ WhatsApp తెరిచింది — Send నొక్కండి',
+                             '✅ WhatsApp ತೆರೆದಿದೆ — Send ಒತ್ತಿ',
+                             '✅ WhatsApp opened — press Send so the shop can verify',
+                             '✅ WhatsApp തുറന്നു — Send അമർത്തുക'));
+    else toast(loc('⚠️ WhatsApp திறக்கல — கீழே இருக்கற 💬 button-ஐ tap பண்ணுங்க',
+                   '⚠️ WhatsApp తెరవలేదు — కింద 💬 బటన్ నొక్కండి',
+                   '⚠️ WhatsApp ತೆರೆಯಲಿಲ್ಲ — ಕೆಳಗಿನ 💬 ಬಟನ್ ಒತ್ತಿ',
+                   '⚠️ WhatsApp did not open — tap the 💬 button below',
+                   '⚠️ WhatsApp തുറന്നില്ല — താഴെയുള്ള 💬 ബട്ടൺ അമർത്തുക'));
+  }catch(e){}
+}
 /* the ONLY place a claim is written. `paidConfirmed` is NEVER touched here. */
 function payDoClaim(o, due, ref){
   if (__payClaimBusy) return;
@@ -7867,25 +8304,22 @@ function payDoClaim(o, due, ref){
     try{ if (typeof FS !== 'undefined' && FS.enabled()) FS.updateStatus(o.id, o.status || 'pending', extra).catch(() => {}); }catch(e){}
     /* 💳 V67 — the rules only let a guest CREATE an order, so the update above
        can be refused. `payment_claims/{orderId}` is the write-only channel that
-       always reaches the owner's Orders tab (amount + UTR + phone + name). */
-    try{
-      if (typeof FS !== 'undefined' && FS.enabled() && FS.claimPayment)
-        FS.claimPayment(o.id, {
-          amount: Math.round(+due || 0), ref: ref || '',
-          phone: ((o.customer || {}).phone || ''), name: ((o.customer || {}).name || '')
-        }).catch(() => {});
-    }catch(e){}
+       always reaches the owner's Orders tab (amount + UTR + phone + name).
+       📣 V73 — folded into notifyOwnerClaim() so all three "I've Paid" buttons
+       behave identically (this one already worked; the other two did not). */
+    const __claim = notifyOwnerClaim(o, due, ref);
     o.paidClaimed = true; o.paidClaimedAt = stamp; if (ref) o.upiRef = ref;
     try{ payRememberLocal(Object.assign({}, o, { paidClaimed: true, upiRef: ref || o.upiRef || '' })); }catch(e){}
-    /* the owner verifies the UPI credit from this WhatsApp message */
-    const msg = '✅ Payment done — Order #' + o.id +
-      '\n\n' + (o.customer && o.customer.name ? 'Name: ' + o.customer.name + '\n' : '') +
-      'Paid: ₹' + due +
-      '\nOrder total: ₹' + PayLink.grand(o) +
-      '\nUPI: ' + CONFIG.upiId + ' (SK SAREES)' +
-      (ref ? '\nUPI / UTR ref: ' + ref : '') +
-      '\n\nScreenshot kooda anuppuren. Please verify and confirm my order. 🙏';
-    try{ window.open(waLink(msg), '_blank', 'noopener'); }catch(e){}
+    /* 📣 V73 — notifyOwnerClaim() above already opened the owner-bound WhatsApp
+       with this order's id, name, amount, UPI id and UTR. This function used to
+       build a second, differently-worded message and open that too whenever
+       window.open() returned null — which is what a blocked popup returns, so
+       the "fallback" only ever fired when it could not possibly work, and the
+       customer could be shown two messages for one claim.
+       If the popup really was blocked, the VERIFYING screen this page paints
+       next already carries two WhatsApp buttons (one with order id + amount +
+       UTR), and claimToast() tells her to use them. */
+    void __claim;
     try{ track('pay_claimed', { order: o.id }); }catch(e){}
     try{ fbqSafe('AddPaymentInfo', { content_ids: [o.id], value: due, currency: 'INR' }); }catch(e){}
   }catch(e){}
@@ -8569,7 +9003,7 @@ function homeCatStripHTML(liveCats){
      • UPI-only for new orders (no COD badge, no COD option)
      • the real UPI id, so she can verify the payee name before paying
      • FREE courier — that is the real courier policy
-     • COD balances on EXISTING orders are still honoured and cleared
+     • the photos are of the real saree (no AI / stock images)
    No order counts, no "10,000+ happy customers", no star ratings we do not
    have. If a number cannot be proven it does not appear. */
 function homeTrustBarHTML(){
@@ -8581,8 +9015,11 @@ function homeTrustBarHTML(){
         upi ? esc(upi) : loc('UPI மட்டும்', 'UPI మాత్రమే', 'UPI ಮಾತ್ರ', 'UPI only', 'UPI മാത്രം')],
       ['🚚', loc('இலவச courier', 'ఉచిత కొరియర్', 'ಉಚಿತ ಕೊರಿಯರ್', 'FREE courier', 'സൗജന്യ കൊറിയർ'),
         loc('ஒவ்வொரு ஆர்டருக்கும்', 'ప్రతి ఆర్డర్‌కు', 'ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ', 'on every order', 'എല്ലാ ഓർഡറിനും')],
-      ['🧾', loc('COD balance cleared', 'COD బ్యాలెన్స్ క్లియర్', 'COD ಬ್ಯಾಲೆನ್ಸ್ ಕ್ಲಿಯರ್', 'COD balance cleared', 'COD ബാലൻസ് ക്ലിയർ'),
-        loc('பழைய ஆர்டர்களுக்கு; புதிய ஆர்டர் UPI', 'పాత ఆర్డర్లకు; కొత్తవి UPI', 'ಹಳೆಯ ಆರ್ಡರ್‌ಗಳಿಗೆ; ಹೊಸವು UPI', 'for existing orders — new orders are UPI', 'നിലവിലുള്ള ഓർഡറുകൾക്ക് — പുതിയവ UPI')],
+      /* 🚫 V70 (owner request): the COD-balance line is gone from the storefront. Replaced
+         by a claim we can actually stand behind — the photos are of the real
+         saree, and she can ask for a live video on WhatsApp before paying. */
+      ['📸', loc('100% உண்மையான சேலை போட்டோ', '100% నిజమైన చీర ఫోటోలు', '100% ನಿಜವಾದ ಸೀರೆ ಫೋಟೋ', 'Real photos of the actual saree', 'യഥാർത്ഥ സാരിയുടെ ഫോട്ടോ'),
+        loc('AI படம் இல்லை — WhatsApp-ல live video கேட்கலாம்', 'AI ఫోటో లేదు — WhatsApp లో లైవ్ వీడియో అడగండి', 'AI ಫೋಟೋ ಇಲ್ಲ — WhatsApp ನಲ್ಲಿ ಲೈವ್ ವೀಡಿಯೋ ಕೇಳಿ', 'no AI or stock images — ask for a live video on WhatsApp', 'AI ചിത്രമില്ല — WhatsApp-ൽ ലൈവ് വീഡിയോ ചോദിക്കൂ')],
       ['↩️', loc('7 நாள் மாற்று', '7 రోజుల రీప్లేస్‌మెంట్', '7 ದಿನ ರಿಪ್ಲೇಸ್‌ಮೆಂಟ್', '7-day replacement', '7 ദിവസം റീപ്ലേസ്‌മെന്റ്'),
         loc('சேதம் / தவறான சேலை', 'పాడైన / తప్పు చీర', 'ಹಾನಿ / ತಪ್ಪು ಸೀರೆ', 'damaged or wrong saree', 'കേടായ / തെറ്റായ സാരി')],
     ];
@@ -8603,15 +9040,11 @@ function homeTrustBarHTML(){
 /* ══════════════════════════════════════════════════════════════════════════
    💬 V69 — FLOATING WHATSAPP BUTTON (every customer page)
    The single fastest way this shop gets orders is a WhatsApp message, and the
-   owner asked for it to be reachable everywhere. The button carries a message
-   that already contains what she is looking at — product name, SKU and price on
-   a product page, the collection name on a landing page, her cart total in the
-   cart — so she does not have to type anything.
-   Honest by construction: it is a real wa.me link to CONFIG.waNumber, there is
-   no chatbot behind it, and there is no "2 agents online" invention.
-   Skipped on the admin console (not a customer surface), on the payment page
-   (deliberately bare — it has its own WhatsApp confirm buttons) and on the home
-   page (which already has a full-width WhatsApp bar at the bottom). */
+   🚫 V71 (owner request): the floating button itself is REMOVED — see
+   injectWaFloat() below. This message builder is kept because it is a plain,
+   harmless helper and other WhatsApp links may want the same "already written
+   for you" message. It invents nothing: a real wa.me link to CONFIG.waNumber,
+   no chatbot behind it, no "2 agents online". */
 function waFloatMessage(){
   try{
     const page = (document.body && document.body.dataset.page) || '';
@@ -8639,23 +9072,19 @@ function waFloatMessage(){
     return 'Hi ' + nm + '! 🪡 I want to buy a saree. Please send me the details.';
   }catch(e){ return 'Hi SK Sarees! I want to buy a saree.'; }
 }
+/* 🚫 V71 (owner request) — the floating WhatsApp button is REMOVED.
+   The function is kept as a hard no-op for two reasons: older cached copies of
+   data.js may still call it, and it must never come back by accident. It also
+   actively deletes a stray #waFloat node (e.g. one left by a previous render)
+   and drops the body hook, so nothing can paint it. */
 function injectWaFloat(){
   try{
-    if (document.getElementById('waFloat')) return;
-    const page = (document.body && document.body.dataset.page) || '';
-    if (/^(admin|pay|home)$/.test(page)) return;
-    const a = document.createElement('a');
-    a.id = 'waFloat'; a.className = 'wa-float';
-    a.href = waLink(waFloatMessage());
-    a.target = '_blank'; a.rel = 'noopener';
-    a.setAttribute('aria-label', 'Chat with SK Sarees on WhatsApp');
-    a.innerHTML = '<svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><path fill="currentColor" d="M16 3C9.4 3 4 8.3 4 14.9c0 2.6.8 5 2.3 7L4 29l7.3-2.2c1.5.8 3.1 1.2 4.7 1.2 6.6 0 12-5.3 12-11.9S22.6 3 16 3Zm0 21.6c-1.5 0-3-.4-4.3-1.2l-.3-.2-4.3 1.3 1.3-4.1-.2-.3a9.4 9.4 0 0 1-1.5-5.2C6.7 9.2 10.9 5 16 5s9.3 4.2 9.3 9.4-4.2 9.2-9.3 9.2Zm5.1-6.9c-.3-.1-1.7-.8-1.9-.9-.3-.1-.5-.1-.7.1-.2.3-.7.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.2-1.3-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5-.1-.1-.7-1.6-.9-2.2-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3Z"/></svg>' +
-      '<span class="wa-float-t">' + loc('WhatsApp', 'WhatsApp', 'WhatsApp', 'WhatsApp', 'WhatsApp') + '</span>';
-    a.addEventListener('click', () => { try{ track('wa_float_click', { page: page }); }catch(e){} });
-    document.body.appendChild(a);
-    document.body.classList.add('has-wafloat');
+    const old = document.getElementById('waFloat');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    document.body.classList.remove('has-wafloat');
   }catch(e){}
 }
+function removeWaFloat(){ try{ injectWaFloat(); }catch(e){} }
 
 /* ══════════════════════════════════════════════════════════════════════════
    ⭐ V69 — POST-DELIVERY REVIEW COLLECTION

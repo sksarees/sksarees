@@ -449,6 +449,44 @@ function writeBatch(ops){
     return ops.length;
   });
 }
+/* ══════════════════════════════════════════════════════════════════════════
+   🗑 V72 — publish the site index (settings/site) so a delete or a hide reaches
+   EVERY visitor, not just this device. Read-modify-write: whatever is already
+   in the cloud is kept, only these ids move. Returns 'ok' | 'denied' | 'off'.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function publishSiteIndex(addDeleted, addHidden, removeHidden){
+  if (!(typeof FS !== 'undefined' && FS.enabled())) return 'off';
+  const A = x => (Array.isArray(x) ? x.map(String).filter(Boolean) : []);
+  try{
+    const db = await FS._getDb();
+    if (!db) return 'off';
+    const ref = db.collection('settings').doc('site');
+    let del = [], hid = [];
+    try{
+      const snap = await ref.get();
+      if (snap && snap.exists){
+        const cur = snap.data() || {};
+        del = A(cur.deletedIds); hid = A(cur.hiddenIds);
+      }
+    }catch(e){ /* first ever write — fall back to this device's own truth */ }
+    try{ if (!del.length) del = A(JSON.parse(localStorage.getItem('sk_deleted_products') || '[]')); }catch(e){}
+    try{ if (!hid.length) hid = A(JSON.parse(localStorage.getItem('sk_hidden_products') || '[]')); }catch(e){}
+    A(addDeleted).forEach(id => { if (del.indexOf(id) === -1) del.push(id); });
+    A(addHidden).forEach(id => { if (hid.indexOf(id) === -1) hid.push(id); });
+    const drop = {}; A(removeHidden).forEach(id => { drop[id] = 1; });
+    hid = hid.filter(id => !drop[id]);
+    del = del.slice(-5000); hid = hid.slice(-5000);
+    const payload = { deletedIds: del, hiddenIds: hid, updatedAt: nowMs() };
+    await cloud(() => ref.set(payload, { merge: true }));
+    try{ localStorage.setItem('sk_site_index', JSON.stringify({ deletedIds: del, hiddenIds: hid, updatedAt: Date.now() })); }catch(e){}
+    return 'ok';
+  }catch(err){
+    return isDenied(err) ? 'denied' : 'off';
+  }
+}
+/* one honest line for every toast that could not publish */
+const SITE_INDEX_WARN = ' ⚠️ Cloud site-index update ஆகல — delete/hide இந்த device-ல மட்டும் தான் வேலை செய்யும். Rules publish ஆனப்புறம் மறுபடி ஒரு தடவை பண்ணுங்க.';
+
 /* every cloud write goes through here so the "connect / rules" flow is consistent */
 async function cloud(fn){
   if (S.busy) throw new Error('busy');
@@ -866,10 +904,14 @@ function paintList(){
         '<td class="pms-c-act" data-label="">' +
           '<div class="pms-acts">' +
             '<button type="button" class="btn btn-outline btn-sm" data-pmsedit="' + E(p.id) + '">✏️ Edit</button>' +
+            /* 🗑 V72 — this button used to be rendered ONLY on rows that were
+               already hidden, so on a live product there was nothing to tap and
+               delete looked completely broken. askDeleteForever() already hides
+               first with its own confirmation, so it is safe on every row. */
             (isHiddenRow(p)
-              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>' +
-                '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">🗑</button>'
+              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>'
               : '<button type="button" class="btn btn-outline btn-sm pms-hidebtn" data-pmshide="' + E(p.id) + '" title="Hide from site">🙈 Hide</button>') +
+            '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">🗑 Delete</button>' +
             '<a class="btn btn-ghost btn-sm" href="' + E((typeof productUrl === 'function') ? productUrl(p) : 'product.html?id=' + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener" title="View on site">🔗</a>' +
           '</div></td>' +
       '</tr>';
@@ -1201,6 +1243,7 @@ function openForm(id){
     '</div>' +
   '</div>', root => {
     paintImages();
+    pmsApplySimpleMode(root, isNew);   /* 🧒 V73 — four fields, not twenty */
     /* file picker + drag & drop */
     const fi = document.createElement('input');
     fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = true; fi.style.display = 'none';
@@ -1255,6 +1298,60 @@ function openForm(id){
     $('pmsPreview', root).addEventListener('click', () => previewForm());
   });
 }
+/* 🧒 V73 — SIMPLE MODE for "Add New Product".
+   Four fields are all a new saree needs: photo, name, price, category. The
+   rest are hidden behind one "More options" button.
+   Hidden, NEVER removed: readForm() reads every field by id, so a hidden one
+   still submits the value it arrived with. That is the whole reason this is
+   done with a class on the sheet instead of a shorter form. */
+const PMS_CORE = ['pmsName', 'pmsCatSel', 'pmsPrice', 'pmsDrop', 'pmsImgs'];
+function pmsApplySimpleMode(root, isNew){
+  try{
+    const sheet = (root && root.querySelector && root.querySelector('.pms-sheet')) ||
+                  (root && root.classList && root.classList.contains('pms-sheet') ? root : null) ||
+                  document.querySelector('.pms-sheet');
+    if (!sheet || sheet.dataset.pmsMode === '1') return;
+    sheet.dataset.pmsMode = '1';
+    const hasCore = el => PMS_CORE.some(id => el.querySelector('#' + id));
+    /* a field wrapper holding no core input is optional */
+    sheet.querySelectorAll('.pms-f').forEach(f => { if (!hasCore(f)) f.classList.add('pms-opt'); });
+    /* a whole section holding nothing core is optional too (Fabric / Sizes /
+       Video / SEO …). The Images section stays: it holds the photo drop zone. */
+    sheet.querySelectorAll('.pms-sec').forEach(sec => { if (!hasCore(sec)) sec.classList.add('pms-opt'); });
+
+    const body = sheet.querySelector('.pms-sheet-body');
+    if (body && !sheet.querySelector('#pmsModeBar')){
+      body.insertAdjacentHTML('afterbegin',
+        '<div class="pms-modebar" id="pmsModeBar">' +
+          '<span class="pms-mode-t"><b id="pmsModeName">Simple mode</b>' +
+          '<small id="pmsModeHint"></small></span>' +
+          '<button type="button" class="pms-mini pms-mode-b" id="pmsModeBtn">⚙ More options</button>' +
+        '</div>');
+    }
+    const setMode = simple => {
+      try{
+        sheet.classList.toggle('pms-simple', !!simple);
+        const n = sheet.querySelector('#pmsModeName');
+        const h = sheet.querySelector('#pmsModeHint');
+        const b = sheet.querySelector('#pmsModeBtn');
+        if (n) n.textContent = simple ? 'Simple mode' : 'Full mode';
+        if (h) h.textContent = simple
+          ? 'photo · name · price · category — அவ்வளவுதான். SKU தானா create ஆகும்.'
+          : 'எல்லா field-um தெரியும். Simple mode-ல மறைஞ்சது எதுவும் delete ஆகாது.';
+        if (b){ b.textContent = simple ? '⚙ More options' : '🧒 Simple view'; b.setAttribute('aria-expanded', simple ? 'false' : 'true'); }
+        localStorage.setItem('sk_pms_simple', simple ? '1' : '0');
+      }catch(e){}
+    };
+    const btn = sheet.querySelector('#pmsModeBtn');
+    if (btn) btn.addEventListener('click', () => setMode(!sheet.classList.contains('pms-simple')));
+    /* a NEW product starts simple (unless he switched it off last time).
+       EDITING always starts full — hiding saved fields on an existing product
+       is how data quietly disappears. */
+    let pref = null;
+    try{ pref = localStorage.getItem('sk_pms_simple'); }catch(e){}
+    setMode(!!isNew && pref !== '0');
+  }catch(e){}
+}
 function csToStr(cs){
   if (!cs || typeof cs !== 'object') return '';
   return Object.keys(cs).map(k => k + ':' + cs[k]).join(', ');
@@ -1272,7 +1369,14 @@ function strToCs(s){
 }
 function readForm(statusOverride){
   const v = id => { const el = $(id); return el ? el.value : ''; };
-  const sku = String(v('pmsSku') || '').trim() || String(v('pmsName') || '');
+  /* 🧒 V73 — in Simple mode the SKU box is hidden, so an empty SKU must not
+     turn into "Product ID / SKU: space வேண்டாம்" for a name the owner typed.
+     Falling back to the NAME was always wrong too: a saree name has spaces, and
+     the id rule is ^[A-Za-z0-9_-]{3,40}$. Generate a real unique SKU instead —
+     exactly what the 🎲 button did, just without making him find it. */
+  const skuTyped = String(v('pmsSku') || '').trim();
+  const sku = skuTyped || (typeof nextSku === 'function' ? nextSku() : String(v('pmsName') || ''));
+  try{ if (!skuTyped){ const el = $('pmsSku'); if (el) el.value = sku; } }catch(eSku){}
   const id = String(sku || '').trim();
   const price = int(v('pmsPrice'), 0);
   const mrp = Math.max(price, int(v('pmsMrp'), 0) || price);
@@ -1475,12 +1579,15 @@ async function runHide(ids){
     refused = isDenied(err) || m === 'not-connected' || m === 'busy';
     if (!refused) T('⚠️ Firestore write failed: ' + m.slice(0, 60));
   }
+  /* 🙈 V72 — publish, so hiding works for customers and not just on this phone */
+  let pubH = 'off';
+  try{ pubH = await publishSiteIndex([], rows.map(p => p.id), []); }catch(e){}
   try{ if (typeof refreshFeedCache === 'function') refreshFeedCache(); }catch(e){}
   const n = rows.length;
-  if (okCloud){
+  if (okCloud && pubH === 'ok'){
     T('🙈 ' + n + ' product' + (n > 1 ? 's' : '') + ' hidden — site-ல இருந்து மறைஞ்சிடுச்சு (Firestore update ஆச்சு)');
   }else{
-    T('🙈 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல hide ஆச்சு. ⚠️ Firestore permission இல்ல — எல்லா customer-க்கும் மறைய மேல ☁️ Connect அழுத்துங்க, இல்லனா Catalog Download → catalog.json upload பண்ணுங்க');
+    T('🙈 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல hide ஆச்சு.' + SITE_INDEX_WARN + ' (⚠️ Firestore permission இல்ல — எல்லா customer-க்கும் மறைய மேல ☁️ Connect அழுத்துங்க, இல்லனா Catalog Download → catalog.json upload பண்ணுங்க)');
   }
 }
 async function runUnhide(ids){
@@ -1494,6 +1601,9 @@ async function runUnhide(ids){
   });
   ids.forEach(id => delete S.sel[id]);
   paint();
+  /* 👁 V72 — take it back off the cloud hidden list, otherwise it would stay
+     hidden for every visitor even after she un-hid it. */
+  try{ await publishSiteIndex([], [], rows.map(p => p.id)); }catch(e){}
   let okCloud = false, refused = false;
   try{
     await cloud(() => writeBatch(rows.map(p => ({
@@ -1588,12 +1698,17 @@ async function runDeleteForever(ids){
     refused = isDenied(err) || m === 'not-connected' || m === 'busy';
     if (!refused) T('⚠️ Firestore delete failed: ' + m.slice(0, 60));
   }
+  /* 🗑 V72 — the step that was missing entirely: tell the WEBSITE. Without it
+     the product stayed in the static catalog.json and came back for every
+     visitor, which is exactly why delete "worked aagave maatenudhu". */
+  let pub = 'off';
+  try{ pub = await publishSiteIndex(rows.map(p => p.id), [], rows.map(p => p.id)); }catch(e){}
   try{ if (typeof refreshFeedCache === 'function') refreshFeedCache(); }catch(e){}
   const n = rows.length;
-  if (okCloud){
+  if (okCloud && pub === 'ok'){
     T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' permanently deleted — Firestore + இந்த device ரெண்டுலயும். Orders/customers safe ✅');
   }else{
-    T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல delete ஆச்சு. ⚠️ Firestore permission இல்ல — எல்லாருக்கும் நீங்க மேல ☁️ Connect அழுத்தி rules publish பண்ணுங்க, இல்லனா Catalog Download → catalog.json re-upload பண்ணுங்க');
+    T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல delete ஆச்சு.' + SITE_INDEX_WARN + ' (⚠️ Firestore permission இல்ல — எல்லாருக்கும் நீங்க மேல ☁️ Connect அழுத்தி rules publish பண்ணுங்க, இல்லனா Catalog Download → catalog.json re-upload பண்ணுங்க)');
   }
 }
 

@@ -46,8 +46,15 @@ const CONFIG = {
   resellerMinPayout : 100,           // 💵 payout only when confirmed commission reaches ₹100
   resellerCoupon : 'SHARE5',         // 5% off coupon shown on the index banner
   couponCap      : 5,                 // 🔒 ALL % coupons capped at 5% (low-profit → more buying)
-  onlineDiscount : 5,                 // 💳 V51: 5% OFF when paying online (prepaid)
-  onlineDiscountCap : 999999,         // no practical cap — the discount is always applied
+  /* 🚫 V71 (owner request) — the automatic "5% off when you pay online"
+     discount is REMOVED. The value stays in CONFIG as 0 rather than being
+     deleted, so every existing code path (cartTotals, mscOfferPrice,
+     onlinePrice) computes a zero discount instead of an undefined one, and
+     orders already saved with a discount still render their own history.
+     Still alive and untouched: resellerMarginPct 5%, couponCap 5%, and the
+     SHARE5 / AP5 / LATE50 coupons. */
+  onlineDiscount : 0,                 // 🚫 V71: was 5 — online-payment discount removed
+  onlineDiscountCap : 0,              // 🚫 V71: no discount to cap
   displayMarkup : 1.10,               // 🏷️ V51: every product is shown 10% above its real price
   freeOnlineShipping : true,          // 🚚 V51: online (prepaid) orders carry NO courier charge
   latePromise   : 'If your saree arrives after the promised date, reply LATE with your Order ID on WhatsApp and get 5% off your next order (code LATE50).',
@@ -334,6 +341,52 @@ function localHiddenIds(){
 }
 function isLocallyHidden(id){ return localHiddenIds().indexOf(String(id)) !== -1; }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   🗑 V72 — THE CLOUD SITE INDEX  (settings/site)
+   { deletedIds: [...], hiddenIds: [...], updatedAt }
+
+   A product deleted or hidden in the admin used to disappear on THAT DEVICE
+   ONLY, because both lists lived in localStorage while the storefront catalogue
+   is built from the static catalog.json file. This one small public-readable
+   document is what makes a delete reach every visitor:
+
+     · `settings` is `allow read: if true` in firestore.rules → one cheap doc
+       read, no collection scan, no index, works for signed-out customers;
+     · it is cached in localStorage and re-read at most every 30 minutes, so the
+       cost per visitor is ~0 and the catalogue build stays synchronous;
+     · FAIL-OPEN: if the read fails or the doc is missing, nothing is filtered.
+       A saree can never vanish because of a network hiccup.
+   ══════════════════════════════════════════════════════════════════════════ */
+function cloudSiteIndex(){
+  try{ return JSON.parse(localStorage.getItem('sk_site_index') || '{}') || {}; }catch(e){ return {}; }
+}
+function cloudDeletedIds(){
+  try{ const a = cloudSiteIndex().deletedIds; return Array.isArray(a) ? a.map(String) : []; }catch(e){ return []; }
+}
+function cloudHiddenIds(){
+  try{ const a = cloudSiteIndex().hiddenIds; return Array.isArray(a) ? a.map(String) : []; }catch(e){ return []; }
+}
+function isCloudDeleted(id){ return cloudDeletedIds().indexOf(String(id)) !== -1; }
+function isCloudHidden(id){ return cloudHiddenIds().indexOf(String(id)) !== -1; }
+/* splices the live catalogue in place — called once the cloud index arrives */
+function applySiteIndex(){
+  try{
+    const del = cloudDeletedIds(), hid = cloudHiddenIds();
+    if (!del.length && !hid.length) return 0;
+    const admin = (typeof isAdminDevice === 'function') && isAdminDevice();
+    const before = PRODUCTS.length;
+    for (let i = PRODUCTS.length - 1; i >= 0; i--){
+      const p = PRODUCTS[i];
+      const id = String((p && p.id) || '');
+      if (!id) continue;
+      /* a hidden product still shows in the admin console — that is deliberate,
+         so she can find it again and un-hide it. A deleted one is gone everywhere. */
+      if (del.indexOf(id) !== -1 || (!admin && hid.indexOf(id) !== -1)) PRODUCTS.splice(i, 1);
+    }
+    return before - PRODUCTS.length;
+  }catch(e){ return 0; }
+}
+
 /* customer-visible products (hidden ones stay in Admin but never on the store) */
 let PRODUCTS = (() => {
   /* 📦 CATALOG SOURCE: real products come from the ADMIN (sk_products) and
@@ -350,11 +403,21 @@ let PRODUCTS = (() => {
     return set;
   })();
   const notSample = p => p && p.id && !SAMPLE_IDS[p.id];
-  const notDeleted = p => { try{ return !JSON.parse(localStorage.getItem('sk_deleted_products') || '[]').map(String).includes(String(p && p.id)); }catch(e){ return true; } };
+  /* 🗑 V72 — a product the owner deleted in the admin is gone on EVERY device,
+     not just hers: the device tombstone is now backed by the cloud site index. */
+  const notDeleted = p => {
+    try{
+      const id = String((p && p.id) || '');
+      if (JSON.parse(localStorage.getItem('sk_deleted_products') || '[]').map(String).includes(id)) return false;
+      return !isCloudDeleted(id);
+    }catch(e){ return true; }
+  };
   /* 🙈 a locally hidden product disappears on EVERY device (including the admin
      phone) so the owner can verify it at once; a Firestore `hidden` flag only
      hides it from customers — the admin device still sees it. */
-  const notHidden = p => !isLocallyHidden(p && p.id) && (isAdminDevice() || !(p && p.hidden));
+  /* 🙈 V72 — same for Hide: the cloud index makes it store-wide. */
+  const notHidden = p => !isLocallyHidden(p && p.id) &&
+    (isAdminDevice() || (!(p && p.hidden) && !isCloudHidden(p && p.id)));
   let built = [];
   if (window.__KEEP_BASE){
     built = BASE.map(b => Object.assign({}, b));
@@ -683,7 +746,10 @@ function viewedOrWishedProductIds(){
   return ids;
 }
 /* 💳 online-only price: 1% off for UPI payments (COD = full price) */
-const onlinePrice = p => Math.round((p.price || 0) * (100 - (CONFIG.onlineDiscount || 1)) / 100);
+/* 🚫 V71 — the `|| 1` fallback was a live bug: with onlineDiscount set to 0 it
+   would still have shaved 1% off. Now 0 means 0. (No caller today; kept correct
+   in case an older cached app.js uses it.) */
+const onlinePrice = p => Math.round((p.price || 0) * (100 - (CONFIG.onlineDiscount || 0)) / 100);
 /* 👀 "X people viewing now" — deterministic from id so it's stable per product */
 /* 🤝 Referral: my code → friend gets ₹50 off, I get ₹50 points */
 function myReferralCode(){
@@ -742,6 +808,40 @@ function genOrderId(){
     }catch(e){ return id; }
   }
   return 'ORD-' + mm + dd + '-' + hh + mi + ss + '-' + String(Date.now()).slice(-3);
+}
+
+/* 🔑 V73 — PAYMENT STATUS TOKEN.
+   genOrderId() is ORD-MMDD-HHMMSS-### — 900 possibilities per second, and the
+   timestamp is knowable, so order ids are GUESSABLE. Fine for an id only ever
+   shown to its own customer, but it must never become the key that decides who
+   may read an order: a public `orders` read would hand out names, mobiles and
+   home addresses to anyone brute-forcing a timestamp.
+   So the pay page never reads the order. It reads `payment_status/{token}`, a
+   tiny doc holding ONLY the verdict (no name, phone, address or items), keyed
+   by this 22-character crypto-random token which travels inside the payment
+   link itself. The doc id IS the secret — safe to make publicly readable and
+   impossible to guess. */
+function genPayToken(){
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const N = 22;
+  const bytes = new Uint8Array(N);
+  try{
+    const c = (typeof crypto !== 'undefined')
+      ? (crypto.getRandomValues ? crypto : (crypto.webcrypto || null)) : null;
+    if (!c || !c.getRandomValues) throw new Error('no-csprng');
+    c.getRandomValues(bytes);
+  }catch(e){
+    /* no CSPRNG (very old WebView) — still 22 chars, but stirred with a
+       high-resolution timestamp as well so it is not a plain Math.random run */
+    const t = Date.now().toString(36) + String(performance && performance.now ? performance.now() : '');
+    for (let i = 0; i < N; i++){
+      const s = t.charCodeAt(i % t.length) || 0;
+      bytes[i] = (s ^ Math.floor(Math.random() * 256)) & 255;
+    }
+  }
+  let out = '';
+  for (let i = 0; i < N; i++) out += A.charAt(bytes[i] % A.length);
+  return out;
 }
 /* Used SKU history (this browser) so random SKUs NEVER repeat, even across
    page reloads. Also checks the live catalog + Firestore cache. */
@@ -1301,7 +1401,7 @@ function waCartMsg(){
   let m = '🛍️ Hi! I love these sarees from SK Sarees and want to order:\n';
   Store.cart.forEach(i => { const p = byId(i.id); if (p) m += `\n✨ ${p.name} ×${i.qty} — ${money(p.price * i.qty)}\n   👉 ${location.origin}/product.html?id=${encodeURIComponent(p.id)}`; });
   const t = cartTotal();
-  m += `\n\n🚚 Courier: FREE on every order\n💳 Payment: UPI only (GPay / PhonePe / Paytm) — 5% off when you pay online\n🧺 Sarees total: ${money(t)}\nPlease confirm availability & delivery.`;
+  m += `\n\n🚚 Courier: FREE on every order\n💳 Payment: UPI only (GPay / PhonePe / Paytm)\n🧺 Sarees total: ${money(t)}\nPlease confirm availability & delivery.`;
   return m;
 }
 /* 💬 WhatsApp templates — fully defensive: any order (even with missing
@@ -1313,6 +1413,25 @@ const TPL_CONFIRM = o => {
 const TPL_DELIVERY = o => {
   const t = (o && o.totals) || {};
   return `🚚 Your beautiful Saree is out for delivery!\n\nExpected delivery: ${t.eta || 'Today'}\nTrack your order: ${location.origin}/orders.html?id=${(o && o.id) || ''}\n\nThank you for shopping with SK SAREES. 🪡`;
+};
+/* 📣 V73 — the message the CUSTOMER sends the SHOP right after tapping
+   "I've Paid". Written for the owner's eyes, not the customer's: order id,
+   who, how much, which UPI id the money went to, and the UTR if she typed one
+   — everything needed to spot the credit in the UPI app and tap
+   "✅ Payment Received". Nothing to read past. */
+const TPL_PAID_CLAIM = (o, due, ref) => {
+  const c = (o && o.customer) || {}, t = (o && o.totals) || {};
+  const amt = (due != null && due !== '') ? due : (t.grand || 0);
+  const items = ((o && o.items) || []).map(i => '• ' + (i.name || 'Saree') + ' x ' + (i.qty || 1)).join('\n');
+  return '\u2705 PAYMENT DONE — please verify\n\n' +
+    'Order ID: ' + ((o && o.id) || '') + '\n' +
+    'Name: ' + (c.name || 'Customer') + '\n' +
+    'Phone: ' + (c.phone || '') + '\n' +
+    'Paid: ' + money(amt) + '\n' +
+    'To UPI: ' + CONFIG.upiId + '\n' +
+    (ref ? 'UTR / Ref: ' + ref + '\n' : '') +
+    (items ? '\n' + items + '\n' : '') +
+    '\nAdmin -> Orders -> "\u2705 Payment Received" அழுத்துங்க — customer page automatic-ஆ SUCCESS ஆகிடும்.';
 };
 const TPL_NOTIFY = o => {
   const c = (o && o.customer) || {}, t = (o && o.totals) || {}, items = (o && o.items) || [];
@@ -1515,7 +1634,15 @@ const PayLink = {
   },
   url(order){
     const base = (typeof CONFIG !== 'undefined' && CONFIG.siteUrl ? CONFIG.siteUrl : (location.origin || 'https://www.sksaree.shop'));
-    return base.replace(/\/+$/, '') + '/pay.html?o=' + encodeURIComponent(order.id) + '&d=' + this.enc(this.payload(order));
+    let u = base.replace(/\/+$/, '') + '/pay.html?o=' + encodeURIComponent(order.id) + '&d=' + this.enc(this.payload(order));
+    /* 🔑 V73 — the payment-status token rides along, so the page can watch for
+       the owner's verdict without being allowed to read the order itself.
+       Orders placed before V73 simply have no token and keep the old poll. */
+    try{
+      const t = String((order && order.payToken) || '');
+      if (t.length >= 20 && /^[A-Za-z0-9]+$/.test(t)) u += '&t=' + encodeURIComponent(t);
+    }catch(e){}
+    return u;
   },
   /* turn the URL snapshot back into an order-shaped object */
   fromPayload(oid, p){
@@ -2861,6 +2988,43 @@ const FS = {
     });
     return () => un();
   },
+  /* 🔑 V73 — the customer's pay page watches THIS instead of her order.
+     `payment_status/{token}` carries only { paid, rejected, at }. Rules:
+     anybody holding the token may read it, ONLY the owner may write it. */
+  async getPayStatus(token){
+    const db = await this._getDb(); if (!db || !token) return null;
+    try{
+      const snap = await db.collection('payment_status').doc(String(token)).get();
+      return snap.exists ? snap.data() : null;
+    }catch(e){ return null; }
+  },
+  /* onSnapshot, not polling: the SUCCESS page appears the instant the owner
+     taps, and it costs one read per change instead of one every 10 seconds. */
+  listenPayStatus(token, cb, onErr){
+    if (!token) return () => {};
+    let un = () => {};
+    this._getDb().then(db => {
+      if (!db) return;
+      un = db.collection('payment_status').doc(String(token)).onSnapshot(
+        s => { try{ cb(s.exists ? s.data() : null); }catch(e){} },
+        err => { try{ if (onErr) onErr(err || new Error('snapshot')); }catch(e){} });
+    }).catch(() => {});
+    return () => { try{ un(); }catch(e){} };
+  },
+  /* owner only — fired by "✅ Payment Received" / "❌ Not Received" in the
+     admin Orders tab. Returns false when the rules refuse it, so the admin UI
+     can say so out loud instead of pretending the customer was told. */
+  async setPayStatus(token, paid, rejected){
+    const db = await this._getDb(); if (!db || !token) return false;
+    try{
+      await db.collection('payment_status').doc(String(token)).set({
+        paid: paid === true,
+        rejected: rejected === true,
+        at: window.firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      return true;
+    }catch(e){ return false; }
+  },
   /* 🔒 CUSTOMER ORDERS LISTENER — TARGETED (read-optimized):
      · one-time query limited to THIS customer's phone (their docs only)
      · then a cheap single-doc listener per known order id for live status
@@ -2930,6 +3094,24 @@ const FS = {
       const v = Math.round(+d.views || 0);
       return Number.isFinite(v) && v > 0 ? v : 0;
     }catch(e){ return 0; }
+  },
+  /* 🔥 V72 — the home page "Most viewed sarees" rail needs the whole counter,
+     not one document. `product_views` is public-read (rules: allow read: if true)
+     and a single-field orderBy needs no composite index, so this is one cheap
+     query. Returns [{id, views}] best first, and [] on any failure — the caller
+     must render NOTHING rather than invent a leaderboard. */
+  async listProductViews(limit){
+    const db = await this._getDb(); if (!db) return [];
+    try{
+      const n = Math.max(1, Math.min(50, parseInt(limit, 10) || 12));
+      const snap = await db.collection('product_views').orderBy('views', 'desc').limit(n).get();
+      const out = [];
+      snap.forEach(doc => {
+        const v = Math.round(+(((doc.data && doc.data()) || {}).views) || 0);
+        if (v > 0) out.push({ id: String(doc.id), views: v });
+      });
+      return out;
+    }catch(e){ return []; }
   },
   async bumpProductView(id){
     const db = await this._getDb(); if (!db) return false;
@@ -3134,6 +3316,34 @@ const Sync = {
       }).catch(() => {});
     }).catch(() => {});
   },
+  /* 🗑 V72 — pull the site index (one document) and apply it to the catalogue.
+     Cheap, cached, fail-open. Customer pages only: the admin console keeps its
+     own live view of every product, hidden or not. */
+  pullSiteIndex(){
+    if (!FS.enabled || !FS.enabled()) return;
+    try{ if (document.body && document.body.dataset.page === 'admin') return; }catch(e){}
+    FS._getDb().then(db => {
+      if (!db) return;
+      return db.collection('settings').doc('site').get();
+    }).then(snap => {
+      if (!snap || !snap.exists) return;
+      const data = (snap.data && snap.data()) || {};
+      const norm = a => (Array.isArray(a) ? a.map(String).filter(Boolean).slice(0, 5000) : []);
+      const idx = { deletedIds: norm(data.deletedIds), hiddenIds: norm(data.hiddenIds), updatedAt: Date.now() };
+      try{ localStorage.setItem('sk_site_index', JSON.stringify(idx)); }catch(e){}
+      /* only touch the DOM when something really has to disappear */
+      const removed = applySiteIndex();
+      try{ window.__siteIndexRemoved = (window.__siteIndexRemoved || 0) + removed; }catch(e){}
+      if (removed > 0 && typeof rerenderPage === 'function'){
+        const pg = (document.body && document.body.dataset.page) || '';
+        /* never repaint the product page — that is exactly the blink V72 removed.
+           A deleted product's own page is handled by its own not-found path. */
+        if (pg === 'home' || pg === 'shop' || pg === 'collection' || pg === 'combo'){
+          try{ rerenderPage(); }catch(e){}
+        }
+      }
+    }).catch(() => {});
+  },
   pullProducts(){
     if (!FS.enabled()) return;
     FS._getDb().then(db => {
@@ -3243,6 +3453,10 @@ const Sync = {
          · products come from the static catalog.json + local cache (NO collection scan)
          · resellers pulled only where needed (share-earn / profile / checkout) + 24h TTL
          · user-cloud merge only on orders/profile/checkout pages + 6h TTL */
+      /* 🗑 V72 — one document, cached 30 min: keeps deletes/hides store-wide */
+      if (this.__ttl('siteindex', 0.5)){
+        try{ this.pullSiteIndex(); }catch(e){}
+      }
       if ((pg === 'share-earn' || pg === 'profile' || pg === 'checkout') && this.__ttl('resellers', 24)){
         try{ this.pullResellers(); }catch(e){}
       }
@@ -3849,8 +4063,11 @@ function injectChrome(){
   if (!document.getElementById('modalRoot')) document.body.insertAdjacentHTML('beforeend', '<div id="modalRoot"></div>');
   if (!__barePage){ try{ abandonedCartBanner(); }catch(e){} }
   try{ injectBottomNav(); }catch(e){}
-  /* 💬 V69 — floating WhatsApp button (skips admin / pay / home by itself) */
-  try{ injectWaFloat(); }catch(e){}
+  /* 💬 V71 (owner request) — the floating WhatsApp button is REMOVED.
+     injectChrome() no longer injects it on any page. Every other WhatsApp
+     entry point is untouched: the PDP "Order on WhatsApp" button, the shop
+     bottom WhatsApp bar, the trust-section CTA, the pay page confirm button
+     and the header call/chat links all still work. */
 
   document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) closeModal(); });
 }
