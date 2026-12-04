@@ -165,166 +165,6 @@ const ADMIN_AUTH = {
   },
 };
 
-/* ══════════════════════════════════════════════════════════════════════════
-   ☁️ V72 — ONE SHARED CLOUD SESSION FOR THE WHOLE ADMIN CONSOLE
-   Owner report: "admin la orders load agala, missing or insufficient permission
-   nu kamikuthu" and "product delete work agave matenguthu".
-
-   Both have the same cause. Firestore decides with isAdmin(), which needs a
-   SIGNED-IN uid that the rules allow. Until now only the Products tab ever asked
-   for a sign-in (admin-products.js `connect()`), so:
-     · the Orders tab read `orders` with request.auth == null  → refused
-     · product delete fired from a device that had never connected → refused
-       and the old toast blamed the rules, which were ALSO wrong (see
-       firestore.rules: `orders get,list` was `if false` for everybody).
-
-   ADMIN_CONNECT is that one session, shared by every tab. Firebase Auth is a
-   singleton, so admin-products.js's own `currentUser()` sees the same user —
-   connecting once in either place connects the console.
-
-   Deliberately NOT using ADMIN_AUTH.signIn(): that one demands the `admin:true`
-   custom claim and SIGNS YOU OUT without it. The owner's path is ownerUids()
-   in the rules, which needs no Cloud Function and no service account, so this
-   signs in with e-mail + password and then reports the uid + the exact rule.
-   ══════════════════════════════════════════════════════════════════════════ */
-const ADMIN_CONNECT = {
-  _busy: false,
-  _unsubOrders: null,
-  _listenersStarted: false,
-  /* the signed-in Firebase user, or null */
-  user(){
-    try{
-      const fb = (window.firebase && window.firebase.auth) ? window.firebase : null;
-      if (!fb) return null;
-      return fb.auth().currentUser || null;
-    }catch(e){ return null; }
-  },
-  uid(){ const u = this.user(); return u ? String(u.uid || '') : ''; },
-  email(){ const u = this.user(); return u ? String(u.email || '') : ''; },
-  connected(){ return !!this.user(); },
-  /* the exact two functions the owner pastes into Console → Firestore → Rules */
-  rulesSnippet(){
-    const uid = this.uid() || 'PASTE-YOUR-UID';
-    return "function ownerUids() { return ['" + uid + "']; }\n" +
-           "function isAdmin() {\n" +
-           "  return request.auth != null &&\n" +
-           "    (request.auth.token.admin == true ||\n" +
-           "     ownerUids().hasAny([request.auth.uid]));\n" +
-           "}";
-  },
-  /* Sign in. Returns Promise<user|null>. Opens a dialog only when needed. */
-  ensure(force){
-    if (!force && this.connected()) return Promise.resolve(this.user());
-    if (this._busy) return Promise.resolve(null);
-    this._busy = true;
-    const finish = u => { this._busy = false; return u; };
-    return (typeof ADMIN_AUTH !== 'undefined' && ADMIN_AUTH && ADMIN_AUTH.ready
-              ? ADMIN_AUTH.ready() : Promise.resolve(null))
-      .then(fb => {
-        if (!(fb && fb.auth)) { finish(null); adminCloudDialog('sdk'); return null; }
-        if (!force && this.connected()){ finish(null); return this.user(); }
-        return new Promise(res => {
-          adminCloudDialog('login', (email, pass, say) => {
-            fb.auth().signInWithEmailAndPassword(email, pass).then(cred => {
-              const u = cred && cred.user;
-              try{ closeModal(); }catch(e){}
-              finish(u);
-              try{ adminCloudConnected(); }catch(e){}
-              res(u);
-            }).catch(err => {
-              const code = String((err && err.code) || '');
-              say(String((err && err.message) || 'Sign-in failed') + (code ? '  (' + code + ')' : ''), true);
-            });
-          });
-        });
-      })
-      .catch(() => { finish(null); return null; });
-  },
-  signOut(){
-    try{
-      if (window.firebase && window.firebase.auth) window.firebase.auth().signOut();
-    }catch(e){}
-  },
-};
-
-/* the dialog itself — plain admin markup, works one-handed on a phone */
-function adminCloudDialog(kind, onGo){
-  const uid = ADMIN_CONNECT.uid(), email = ADMIN_CONNECT.email();
-  let body = '';
-  if (kind === 'sdk'){
-    body = '<div class="ac-card"><h3>⚠️ Firebase Auth SDK load ஆகல</h3>' +
-      '<p class="ac-mut">Orders / Products cloud-க்கு sign-in ஆக முடியல. Internet இல்லாம இருக்கலாம், அல்லது CDN block ஆகியிருக்கலாம்.</p>' +
-      '<button type="button" class="btn btn-maroon ac-btn" data-acclose>மூடு</button></div>';
-  } else if (kind === 'rules'){
-    body = '<div class="ac-card"><h3>🔑 உங்க uid — rules-ல paste பண்ணுங்க</h3>' +
-      '<p class="ac-mut">Sign-in ஆகிடுச்சு. இப்போ Firestore rules-ல இந்த uid-ஐ சேர்த்தா தான் Orders படிக்கவும் Products delete/save பண்ணவும் முடியும்.</p>' +
-      (email ? '<p class="ac-kv"><b>Account</b><span>' + esc(email) + '</span></p>' : '') +
-      '<p class="ac-kv"><b>UID</b><span class="ac-uid" id="acUid">' + esc(uid || '—') + '</span></p>' +
-      '<ol class="ac-steps">' +
-        '<li>Firebase Console → <b>Firestore Database → Rules</b></li>' +
-        '<li>இருக்கற <code>function ownerUids()</code> + <code>function isAdmin()</code> ரெண்டையும் கீழ இருக்கறதால மாத்துங்க</li>' +
-        '<li><b>Publish</b> அழுத்துங்க</li>' +
-        '<li>இங்க திரும்பி <b>🔄 Retry</b> அழுத்துங்க</li>' +
-      '</ol>' +
-      '<pre class="ac-pre" id="acRule">' + esc(ADMIN_CONNECT.rulesSnippet()) + '</pre>' +
-      '<button type="button" class="btn btn-maroon ac-btn" id="acCopy">📋 Copy this rule</button>' +
-      '<button type="button" class="btn btn-outline ac-btn" data-acclose>மூடு</button></div>';
-  } else {
-    body = '<div class="ac-card"><h3>☁️ Connect to Firebase <span class="ac-tag">one time</span></h3>' +
-      '<p class="ac-mut">Orders-ஐ Firestore-ல இருந்து படிக்கவும், products-ஐ save/delete பண்ணவும் உங்க admin account வேணும். இந்த device-ல ஒரு தடவை மட்டும்.</p>' +
-      '<label class="ac-lab">Admin e-mail</label>' +
-      '<input id="acEmail" type="email" autocomplete="username" inputmode="email" placeholder="you@gmail.com">' +
-      '<label class="ac-lab">Password</label>' +
-      '<input id="acPass" type="password" autocomplete="current-password" placeholder="password">' +
-      '<p class="ac-msg" id="acMsg"></p>' +
-      '<button type="button" class="btn btn-maroon ac-btn" id="acGo">Connect</button>' +
-      '<button type="button" class="btn btn-ghost ac-btn" data-acclose>இப்போ வேணாம்</button>' +
-      '<p class="ac-mut ac-small">Admin page PIN வேற — இது Firestore permission-க்கு மட்டும். Firebase Console → Authentication → Users-ல இந்த e-mail create பண்ணியிருக்கணும்.</p></div>';
-  }
-  try{ openModal(body); }catch(e){ return; }
-  const root = document.getElementById('modalRoot') || document.body;
-  const closeBtns = root.querySelectorAll('[data-acclose]');
-  Array.prototype.forEach.call(closeBtns, b => b.addEventListener('click', () => { try{ closeModal(); }catch(e){} }));
-  const cp = root.querySelector('#acCopy');
-  if (cp) cp.addEventListener('click', () => {
-    const pre = root.querySelector('#acRule');
-    const txt = pre ? pre.textContent : ADMIN_CONNECT.rulesSnippet();
-    try{ copyText(txt); }catch(e){}
-    try{
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
-    }catch(e){}
-    cp.textContent = '✅ Copied!';
-    setTimeout(() => { try{ cp.textContent = '📋 Copy this rule'; }catch(e){} }, 2200);
-  });
-  const go = root.querySelector('#acGo');
-  if (go && typeof onGo === 'function'){
-    const msg = root.querySelector('#acMsg');
-    const say = (t, bad) => { if (msg){ msg.textContent = t || ''; msg.style.color = bad ? '#b3261e' : '#0e7d46'; } };
-    const fire = () => {
-      const em = root.querySelector('#acEmail'), pw = root.querySelector('#acPass');
-      const email = String((em && em.value) || '').trim(), pass = String((pw && pw.value) || '');
-      if (!email || !pass) return say('E-mail + password ரெண்டும் வேணும்.', true);
-      go.disabled = true; go.textContent = 'Connecting…';
-      onGo(email, pass, (t, bad) => { go.disabled = false; go.textContent = 'Connect'; say(t, bad); });
-    };
-    go.addEventListener('click', fire);
-    const pw = root.querySelector('#acPass');
-    if (pw) pw.addEventListener('keydown', e => { if (e.key === 'Enter') fire(); });
-  }
-}
-
-/* called right after a successful sign-in: restart the cloud listeners so the
-   Orders tab fills in without a page reload */
-function adminCloudConnected(){
-  try{ adminStartCloud(); }catch(e){}
-  try{
-    if (typeof window.SKPM !== 'undefined' && window.SKPM && window.SKPM.reload) window.SKPM.reload(true);
-  }catch(e){}
-  try{ toast('☁️ Connected as ' + (ADMIN_CONNECT.email() || ADMIN_CONNECT.uid().slice(0, 8))); }catch(e){}
-  /* the rules still have to allow this uid — tell him immediately, not later */
-  try{ setTimeout(() => { if (ADMIN_CONNECT.connected()) adminCloudDialog('rules'); }, 700); }catch(e){}
-}
-
 /* ============================ 🔔 NEW-ORDER ALERTS ============================
    When a NEW order (or lead) arrives on the admin page, show a browser
    notification + toast + beep — so the owner never misses an order. */
@@ -624,81 +464,6 @@ const PROD_PAGE_SIZE = 1000; /* show all Firestore products in admin */
 let revPage = 1;             /* Reviews tab: pagination */
 const REV_PAGE_SIZE = 10;
 
-/* ☁️ V72 — lifted out of renderAdmin() so it can be RE-RUN after a sign-in.
-   Firestore refuses an anonymous orders listener (rules: orders get,list =
-   isAdmin()), so the first pass normally ends in ordersCloudErr and the tab
-   shows only this device's orders. Once ADMIN_CONNECT.ensure() resolves with a
-   real user this runs again and the cloud orders appear with no page reload.
-   The previous orders listener is unsubscribed first, so re-running never
-   stacks two snapshots. */
-function adminStartCloud(){
-  if (!FS.enabled()) return;
-  try{
-    if (ADMIN_CONNECT._unsubOrders){ ADMIN_CONNECT._unsubOrders(); ADMIN_CONNECT._unsubOrders = null; }
-  }catch(e){}
-    const pill = document.getElementById('cloudPill');
-    /* 👀 V71 — the pill now also reports the product-view counter, because the
-       owner needs to see whether views are reaching Firestore at all. If any
-       write was refused on this device it says so and names the fix. */
-    const viewPillText = () => {
-      let fails = 0, err = '';
-      try{ fails = parseInt(localStorage.getItem('sk_view_fails') || '0', 10) || 0; }catch(e){}
-      try{ err = localStorage.getItem('sk_view_last_err') || ''; }catch(e){}
-      return fails > 0
-        ? ' · 👁 views NOT saved (' + (fails > 999 ? '999+' : fails) + ' refused' +
-          (err ? ': ' + String(err).slice(0, 40) : '') + ' — publish firebase/firestore.rules)'
-        : '';
-    };
-    FS.onStatus = (st) => {
-      if (pill) pill.textContent = (st === 'on' ? '🟢 Cloud sync on' : '💾 Saved on device') + viewPillText();
-    };
-    try{ if (pill) pill.textContent = pill.textContent + viewPillText(); }catch(e){}
-    /* Cloud orders stay in a RUNTIME list (fsOrders) — they are NEVER written
-       into Store.orders / sk_orders, so the admin device's own "My Orders"
-       page still shows only this device's orders. Admin view merges both. */
-    /* 📡 V66 — the second argument is the honest error channel: if Firestore
-       refuses or the network drops, the Orders tab says so (and shows only this
-       device's orders) instead of silently pretending everything is fine. */
-    ADMIN_CONNECT._unsubOrders = FS.listenOrders(list => {
-      fsOrders = (list && list.length ? list : []).filter(o => !adminDeletedOrder(o && o.id));
-      fsOrders.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      ooMergeClaims(fsOrders, fsClaims);   /* 💳 V67 */
-      ordersLoaded = true; ordersCloudErr = '';
-      watchNewOrders(fsOrders);                    /* 🔔 new order alert */
-      if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
-    }, err => {
-      if (!err){ ordersLoaded = true; ordersCloudErr = ''; return; }
-      ordersCloudErr = String((err && err.message) || err).slice(0, 140);
-      ordersLoaded = true;
-      if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
-    });
-    /* 💳 V67 — customer payment claims, fetched once (no extra listener) */
-    try{ FS.listClaims().then(l => { fsClaims = l || []; ooMergeClaims(fsOrders, fsClaims); if (adminTab === 'orders'){ renderFilters(); renderOrderList(); } }).catch(() => {}); }catch(e){}
-    /* local device orders also trigger the alert */
-    try{
-      Store.orders.forEach(o => { if (o && o.id && __seenOrders.indexOf(o.id) === -1){ __seenOrders.push(o.id); notifyAdmin('🛒 New Order! ' + o.id, ((o.customer||{}).name||'') + ' • ' + money((o.totals||{}).grand||0), 'new-order'); } });
-      __saveSeenOrders();
-    }catch(e){}
-    FS.listenReviews(list => { fsReviews = list || []; if (adminTab === 'reviews') renderReviews(); });
-    FS._getDb().then(db => {
-      if (!db) return;
-      db.collection('abandoned').onSnapshot(snap => {
-        const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { device: x.id })));
-        fsAbandoned = l; if (adminTab === 'push') renderPush();
-      }, () => {});
-      db.collection('resellers').onSnapshot(snap => {
-        const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { code: x.id })));
-        fsResellers = l; if (adminTab === 'resellers') renderResellers();
-      }, () => {});
-      db.collection('leads').onSnapshot(snap => {
-        const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { lid: x.id })));
-        fsLeads = l; watchNewLeads(l);             /* 🔔 new lead alert */
-        if (adminTab === 'leads') renderLeads();
-      }, () => {});
-    }).catch(() => {});
-    FS._getDb().catch(() => {});
-}
-
 function renderAdmin(){
   const app = document.getElementById('adminApp'); if (!app) return;
   app.innerHTML =
@@ -740,7 +505,56 @@ function renderAdmin(){
   if (ab) ab.addEventListener('click', () => enableAdminAlerts());
   /* Firestore: quiet status + live orders/reviews */
   ordersLoaded = !FS.enabled();   /* 💾 device-only mode has nothing to wait for */
-  adminStartCloud();   /* ☁️ V72 — restartable cloud listeners */
+  if (FS.enabled()){
+    const pill = document.getElementById('cloudPill');
+    FS.onStatus = (st) => {
+      if (pill) pill.textContent = st === 'on' ? '🟢 Cloud sync on' : '💾 Saved on device';
+    };
+    /* Cloud orders stay in a RUNTIME list (fsOrders) — they are NEVER written
+       into Store.orders / sk_orders, so the admin device's own "My Orders"
+       page still shows only this device's orders. Admin view merges both. */
+    /* 📡 V66 — the second argument is the honest error channel: if Firestore
+       refuses or the network drops, the Orders tab says so (and shows only this
+       device's orders) instead of silently pretending everything is fine. */
+    FS.listenOrders(list => {
+      fsOrders = (list && list.length ? list : []).filter(o => !adminDeletedOrder(o && o.id));
+      fsOrders.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      ooMergeClaims(fsOrders, fsClaims);   /* 💳 V67 */
+      ordersLoaded = true; ordersCloudErr = '';
+      watchNewOrders(fsOrders);                    /* 🔔 new order alert */
+      if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
+    }, err => {
+      if (!err){ ordersLoaded = true; ordersCloudErr = ''; return; }
+      ordersCloudErr = String((err && err.message) || err).slice(0, 140);
+      ordersLoaded = true;
+      if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
+    });
+    /* 💳 V67 — customer payment claims, fetched once (no extra listener) */
+    try{ FS.listClaims().then(l => { fsClaims = l || []; ooMergeClaims(fsOrders, fsClaims); if (adminTab === 'orders'){ renderFilters(); renderOrderList(); } }).catch(() => {}); }catch(e){}
+    /* local device orders also trigger the alert */
+    try{
+      Store.orders.forEach(o => { if (o && o.id && __seenOrders.indexOf(o.id) === -1){ __seenOrders.push(o.id); notifyAdmin('🛒 New Order! ' + o.id, ((o.customer||{}).name||'') + ' • ' + money((o.totals||{}).grand||0), 'new-order'); } });
+      __saveSeenOrders();
+    }catch(e){}
+    FS.listenReviews(list => { fsReviews = list || []; if (adminTab === 'reviews') renderReviews(); });
+    FS._getDb().then(db => {
+      if (!db) return;
+      db.collection('abandoned').onSnapshot(snap => {
+        const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { device: x.id })));
+        fsAbandoned = l; if (adminTab === 'push') renderPush();
+      }, () => {});
+      db.collection('resellers').onSnapshot(snap => {
+        const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { code: x.id })));
+        fsResellers = l; if (adminTab === 'resellers') renderResellers();
+      }, () => {});
+      db.collection('leads').onSnapshot(snap => {
+        const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { lid: x.id })));
+        fsLeads = l; watchNewLeads(l);             /* 🔔 new lead alert */
+        if (adminTab === 'leads') renderLeads();
+      }, () => {});
+    }).catch(() => {});
+    FS._getDb().catch(() => {});
+  }
   const seedBtn = document.getElementById('seedDb');
   if (seedBtn) seedBtn.addEventListener('click', () => {
     seedFirestoreCollections();
@@ -1158,36 +972,6 @@ function ooEmpty(){
   '</div>';
 }
 function ooCloudStrip(){
-  /* ☁️ V72 — "missing or insufficient permissions" on the Orders tab had two
-     causes and neither was visible: the tab never opened a Firebase Auth
-     session, and firestore.rules read `orders: allow get, list: if false`
-     (nobody, not even the owner). The rules are fixed; this banner is the
-     other half — it tells the owner which of the three states he is in and
-     gives the one-tap fix instead of a bare error string. */
-  const denied = /permission[-_ ]?denied|PERMISSION_DENIED|Missing or insufficient/i.test(String(ordersCloudErr || ''));
-  if (!ADMIN_CONNECT.connected()){
-    return '<div class="oo-conn" role="status">' +
-      '<b>☁️ Cloud orders-க்கு ஒரு தடவை connect ஆகணும்</b>' +
-      '<span>Firestore orders-ஐ யாராலயும் படிக்க முடியாது — admin sign-in வேணும். ' +
-        'கீழ இருக்கற button-ஐ அழுத்தி Firebase admin e-mail + password கொடுங்க (இந்த device-ல ஒரு தடவை மட்டும்).</span>' +
-      (ordersCloudErr ? '<small>' + esc(ordersCloudErr) + '</small>' : '') +
-      '<div class="oo-conn-b"><button type="button" class="oo-err-b oo-conn-go" id="ooConnect">☁️ Connect</button>' +
-      '<button type="button" class="oo-err-b oo-conn-alt" id="ooRetry">🔄 Retry</button></div>' +
-    '</div>';
-  }
-  if (denied){
-    return '<div class="oo-conn oo-conn-key" role="status">' +
-      '<b>🔑 Rules-ல உங்க uid இல்ல</b>' +
-      '<span>Sign-in ஆகிடுச்சு (' + esc(ADMIN_CONNECT.email() || 'admin') + '), ஆனா Firestore இந்த uid-ஐ அனுமதிக்கல. ' +
-        'உங்க uid-ஐ rules-ல சேர்த்தா Orders உடனே load ஆகும்.</span>' +
-      '<code class="oo-conn-uid">' + esc(ADMIN_CONNECT.uid()) + '</code>' +
-      /* ☁️ V72 — never swallow the raw Firestore error. Explaining the cause is
-         not a licence to hide the evidence; both belong on screen. */
-      (ordersCloudErr ? '<small>' + esc(ordersCloudErr) + '</small>' : '') +
-      '<div class="oo-conn-b"><button type="button" class="oo-err-b oo-conn-go" id="ooRules">🔑 Fix rules</button>' +
-      '<button type="button" class="oo-err-b oo-conn-alt" id="ooRetry">🔄 Retry</button></div>' +
-    '</div>';
-  }
   if (!ordersCloudErr) return '';
   return '<div class="oo-err" role="status">' +
     '<b>☁️ Firestore orders வரல</b>' +
@@ -1291,19 +1075,7 @@ function renderFilters(){
     renderFilters(); renderOrderList();
     toast('⟳ Refreshing orders…');
   });
-  /* ☁️ V72 — one shared cloud session for the whole console */
-  bind('ooConnect', 'click', () => {
-    try{ ADMIN_CONNECT.ensure(true); }catch(e){ toast('⚠️ Connect failed: ' + String((e && e.message) || e).slice(0, 60)); }
-  });
-  bind('ooRules', 'click', () => { try{ adminCloudDialog('rules'); }catch(e){} });
-  bind('ooRetry', 'click', () => {
-    ordersCloudErr = ''; ordersLoaded = false;
-    try{ if (FS.enabled()){ FS._db = null; FS._loading = null; FS._getDb(); } }catch(e){}
-    /* ☁️ V72 — restart the real listener; re-painting alone could never pick up
-       cloud orders after a sign-in. */
-    try{ adminStartCloud(); }catch(e){}
-    renderFilters(); renderOrderList();
-  });
+  bind('ooRetry', 'click', () => { ordersCloudErr = ''; ordersLoaded = false; try{ if (FS.enabled()){ FS._db = null; FS._loading = null; FS._getDb(); } }catch(e){} renderFilters(); renderOrderList(); });
   bind('ooClear', 'click', ooResetFilters);
   bind('ooClear2', 'click', ooResetFilters);
   document.querySelectorAll('[data-oodays]').forEach(b => b.addEventListener('click', () => {
@@ -2241,95 +2013,12 @@ function loadAdminProducts(force){
     else if (adminTab==='bulk') renderBulkManager();
   }).catch(err => { __adminProductsLoading=false; toast('⚠️ Products load failed: ' + String((err&&err.message)||'check Firestore rules').slice(0,65)); });
 }
-/* ══════════════════════════════════════════════════════════════════════════
-   📦 V72 — DOWNLOAD EVERY PRODUCT FROM FIRESTORE (Bulk Edit)
-   Two formats, because they answer two different jobs:
-     · CSV  — open in Excel / Google Sheets, edit prices & stock in bulk, upload
-              it straight back. Columns match bulkPartsToProduct() exactly, so
-              the file round-trips without losing anything.
-     · JSON — the full document, every field Firestore holds (colours,
-              colour-wise stock, fabric, wash care, videos…). This is the real
-              backup, and it is also what the storefront's catalog.json uses.
-   BOTH export the owner's REAL rate via toStoredProduct(), never the customer's
-   +10% display price — otherwise every download/upload cycle would inflate the
-   catalogue by another 10%.
-   ══════════════════════════════════════════════════════════════════════════ */
-const BULK_CSV_HEAD = ['Name','Price','MRP','Image URL','Category','Badge','SKU','Stock','Colours'];
-
-function csvCell(v){
-  const s = (v == null ? '' : String(v));
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-/* every product the admin currently holds, as safe-to-store records */
-function bulkAllProducts(){
-  try{
-    const src = (typeof PRODUCTS !== 'undefined' && Array.isArray(PRODUCTS)) ? PRODUCTS : [];
-    return src.map(p => { try{ return toStoredProduct(p); }catch(e){ return p; } }).filter(p => p && p.id);
-  }catch(e){ return []; }
-}
-function bulkCsvAll(){
-  const rows = [BULK_CSV_HEAD.join(',')];
-  bulkAllProducts().forEach(p => {
-    rows.push([
-      p.name || '', realPriceOf(p), realMrpOf(p),
-      (p.img || (p.images && p.images[0]) || ''),
-      p.cat || 'daily', p.badge || '', p.sku || p.id || '',
-      (p.stock == null ? '' : p.stock),
-      (Array.isArray(p.colors) ? p.colors.join(' / ') : (p.colors || p.color || '')),
-    ].map(csvCell).join(','));
-  });
-  return rows.join('\r\n') + '\r\n';
-}
-function bulkJsonAll(){
-  /* the same shape the storefront's catalog.json uses, so this file can also be
-     uploaded to the site root as an instant-load catalogue. */
-  return JSON.stringify(bulkAllProducts(), null, 1);
-}
-function bulkDownload(kind){
-  const all = bulkAllProducts();
-  if (!all.length){
-    toast('⚠️ No products loaded yet — Firestore products வந்தப்புறம் மறுபடி try பண்ணுங்க');
-    return;
-  }
-  try{
-    const isCsv = kind === 'csv';
-    const body = isCsv ? bulkCsvAll() : bulkJsonAll();
-    const blob = new Blob([body], { type: isCsv ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const stamp = new Date().toISOString().slice(0, 10);
-    const a2 = document.createElement('a');
-    a2.href = url;
-    a2.download = (isCsv ? 'sk-sarees-all-products-' : 'sk-sarees-products-full-') + stamp + (isCsv ? '.csv' : '.json');
-    document.body.appendChild(a2); a2.click();
-    setTimeout(() => { try{ URL.revokeObjectURL(url); a2.remove(); }catch(e){} }, 5000);
-    toast((isCsv ? '📄 CSV' : '⚡ JSON') + ' downloaded — ' + all.length + ' products (real rates, no markup)');
-  }catch(e){ toast('⚠️ Download failed on this browser'); }
-}
-
 function renderBulkManager(){
   if (!__adminProductsLoaded){ document.getElementById('tabBody').innerHTML='<div class="form-card" style="text-align:center;padding:28px"><b>⏳ Loading Firestore products…</b></div>'; loadAdminProducts(); return; }
   /* Dedicated bulk workspace; product list is intentionally not shown here. */
-  document.getElementById('tabBody').innerHTML = '<div class="form-card"><h2 style="font-size:1.15rem">📥 Bulk Product Upload & Edit</h2><p class="small muted">Upload <b>new products CSV</b> only. For existing sarees, go to Products, select checkboxes and use <b>Edit Selected</b>.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn btn-outline" id="bmCsv">📄 Upload Products (CSV or JSON)</button><a class="btn btn-ghost" id="bmTpl" href="#">⬇️ Download CSV Template</a></div><div class="bm-dl"><b>📦 Download ALL products from Firestore</b><p class="small muted">இப்போ இருக்கற எல்லா product-um ஒரே file-ல — real rate-ோட (customer +10% display markup இல்லாம). CSV-ஐ Excel/Sheets-ல திறந்து price/stock மாத்திட்டு அதே file-ஐ திரும்ப upload பண்ணலாம். JSON-ல எல்லா field-um இருக்கும் (colours, colour-wise stock, fabric, wash care) — அது தான் உண்மையான backup.</p><div class="bm-dl-b"><button type="button" class="btn btn-maroon" id="bmDlCsv">⬇️ Download CSV</button><button type="button" class="btn btn-buy" id="bmDlJson">⚡ Download JSON (full backup)</button></div><p class="small muted" id="bmDlCount"></p></div><textarea id="bulkText" placeholder="Name, Price, MRP, Image URL, Category, Badge, SKU, Stock, Colours — one product per line" style="width:100%;min-height:150px;border:1.5px solid var(--line);border-radius:12px;padding:12px;font:inherit"></textarea><button type="button" class="btn btn-maroon" id="btnImport" style="margin-top:10px">📥 Add New Products</button><p id="bulkResult" class="small" style="margin-top:8px"></p></div>';
-  const csvIn=document.createElement('input'); csvIn.type='file';csvIn.accept='.csv,.tsv,.txt,.json,application/json';csvIn.style.display='none';document.body.appendChild(csvIn);csvIn.onchange=()=>{const f=csvIn.files&&csvIn.files[0];if(f){
-      /* 📦 V72 — one button, both formats: JSON keeps every field, CSV is the
-         spreadsheet round-trip. Decide on the name AND on the first character,
-         because phones often report an empty MIME type. */
-      const isJson = /\.json$/i.test(f.name || '') || String(f.type || '') === 'application/json';
-      if (isJson) importCatalogFile(f); else importCsvFile(f);
-    }csvIn.value='';};
+  document.getElementById('tabBody').innerHTML = '<div class="form-card"><h2 style="font-size:1.15rem">📥 Bulk Product Upload & Edit</h2><p class="small muted">Upload <b>new products CSV</b> only. For existing sarees, go to Products, select checkboxes and use <b>Edit Selected</b>.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn btn-outline" id="bmCsv">📄 Upload New Products CSV</button><a class="btn btn-ghost" id="bmTpl" href="#">⬇️ Download CSV Template</a></div><textarea id="bulkText" placeholder="Name, Price, MRP, Image URL, Category, Badge, SKU, Stock, Colours — one product per line" style="width:100%;min-height:150px;border:1.5px solid var(--line);border-radius:12px;padding:12px;font:inherit"></textarea><button type="button" class="btn btn-maroon" id="btnImport" style="margin-top:10px">📥 Add New Products</button><p id="bulkResult" class="small" style="margin-top:8px"></p></div>';
+  const csvIn=document.createElement('input'); csvIn.type='file';csvIn.accept='.csv,.tsv,.txt';csvIn.style.display='none';document.body.appendChild(csvIn);csvIn.onchange=()=>{const f=csvIn.files&&csvIn.files[0];if(f)importCsvFile(f);csvIn.value='';};
   document.getElementById('bmCsv').onclick=()=>csvIn.click(); document.getElementById('btnImport').onclick=importBulk;
-  /* 📦 V72 — download-all, both formats */
-  const dcsv = document.getElementById('bmDlCsv'); if (dcsv) dcsv.onclick = () => bulkDownload('csv');
-  const djs  = document.getElementById('bmDlJson'); if (djs)  djs.onclick  = () => bulkDownload('json');
-  try{
-    const cnt = document.getElementById('bmDlCount');
-    if (cnt){
-      const n = bulkAllProducts().length;
-      cnt.innerHTML = n
-        ? '✅ <b>' + n + '</b> products ready to download.'
-        : '⏳ Products இன்னும் load ஆகல — Firestore connect ஆகணும்.';
-    }
-  }catch(e){}
   document.getElementById('bmTpl').onclick=e=>{e.preventDefault();const csv='Name,Price,MRP,Image URL,Category,Badge,SKU,Stock,Colours\nSoft Silk Saree,1499,2299,https://example.com/photo.jpg,soft-silk,New,SKS-001,10,Red Gold\n';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='sk-sarees-products-template.csv';a.click();};
 }
 function renderProducts(){
@@ -2621,12 +2310,7 @@ function bulkPartsToProduct(parts){
     name = parts[0];
     price = +parts[1] || 0;
     mrp = +parts[2] || 0;
-    /* 📦 V72 — the template columns are Name,Price,MRP,Image URL,Category,…
-       so the category is parts[4]; parts[3] is the image URL. The old code read
-       parts[3], which normalizeProduct() could not match to any category, so
-       EVERY CSV import was silently filed under "daily". Older hand-made files
-       that really do put the category in column 3 keep working. */
-    cat = (/^https?:\/\//i.test(String(parts[3] || '')) ? parts[4] : parts[3]) || 'daily';
+    cat = parts[3] || 'daily';
     badge = parts[5] || '';
     sku = parts[6] || '';
     stock = +parts[7];
@@ -2709,14 +2393,6 @@ function importCsvFile(file){
   rd.onload = () => {
     try{
       const text = String(rd.result || '');
-      /* 📦 V72 — a JSON file with a .csv name (common on phones) still imports */
-      if (/^\s*[[{]/.test(text)){
-        try{
-          const data = JSON.parse(text);
-          const list = Array.isArray(data) ? data : (data && Array.isArray(data.products) ? data.products : null);
-          if (list){ rd2Json(list, res); return; }
-        }catch(e){}
-      }
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^\s*[,;\t]*\s*$/.test(l));
       if (!lines.length){ res.innerHTML = '⚠️ CSV file is empty'; return; }
       let imported = [], errors = [], added = 0, start = 0;
@@ -2767,27 +2443,6 @@ function importCatalogFile(file){
   };
   rd.onerror = () => res.innerHTML = '⚠️ Could not read file';
   rd.readAsText(file);
-}
-/* 📦 V72 — apply a parsed JSON product list (shared by both upload paths) */
-function rd2Json(list, res){
-  try{
-    let added = 0, skipped = 0;
-    (list || []).forEach(raw => {
-      try{
-        if (!raw || !raw.id) { skipped++; return; }
-        if (typeof isSampleId === 'function' && isSampleId(raw.id)){ skipped++; return; }
-        const np = normalizeProduct(raw);
-        const i = PRODUCTS.findIndex(x => String(x.id) === String(np.id));
-        if (i >= 0) PRODUCTS[i] = np; else PRODUCTS.unshift(np);
-        added++;
-      }catch(e){ skipped++; }
-    });
-    if (added){ try{ saveProducts(PRODUCTS); refreshFeedCache(); }catch(e){} try{ prodPage = 1; renderProdBody(); }catch(e){} }
-    if (res) res.innerHTML = added
-      ? '✅ JSON imported — <b>' + added + '</b> products' + (skipped ? ' (' + skipped + ' skipped)' : '')
-      : '⚠️ Nothing to import';
-    toast('📦 JSON — ' + added + ' products');
-  }catch(e){ if (res) res.innerHTML = '⚠️ Could not import that file'; }
 }
 /* tiny CSV line parser (handles quoted commas) */
 function parseCsvLine(line){
