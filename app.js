@@ -1729,6 +1729,91 @@ function msBannerHTML(){
     '<span class="offer-timer ot-big"><b class="ot-t">--:--:--</b></span></div>';
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   🔥 V72 — MOST VIEWED SAREES (owner request: "most viewed sarees
+   index.html la varanum with view count oda")
+
+   A real leaderboard, ordered by the Firestore `product_views` counter that
+   initProductViews() already maintains, each row showing its genuine count.
+
+   HONEST BY CONSTRUCTION — the standing rule on this shop is no invented
+   numbers, so:
+     · the rail appears ONLY when Firestore returns at least three products with
+       a real, non-zero count (fewer than three looks like a mistake, not a
+       leaderboard);
+     · a product that no longer exists, is hidden, or is tombstoned is skipped;
+     · the count printed is the count Firestore gave us — never rounded up,
+       never "1.2k views", never a seeded starting number;
+     · if Firestore is off, the rules are unpublished, or nothing has been
+       viewed yet, the slot is emptied and removed, so the home page simply has
+       no such section. No skeleton, no heading, no zeros.
+   ══════════════════════════════════════════════════════════════════════════ */
+const MV_MIN_ROWS = 3;      /* below this the section would look broken, not honest */
+const MV_MAX_ROWS = 8;
+let __mvInFlight = false;
+
+function mvRowHTML(p, views, rank){
+  const url = 'product.html?id=' + encodeURIComponent(p.id);
+  return '<a class="mv" href="' + url + '" data-mv="' + esc(p.id) + '">' +
+    '<span class="mv-rank" aria-hidden="true">' + rank + '</span>' +
+    '<span class="mv-im"><img src="' + esc(p.img || '') + '" alt="' + esc(p.name) + '" loading="lazy" onerror="imgSafe(this)"></span>' +
+    '<span class="mv-b">' +
+      '<b class="mv-t">' + esc(String(smartTitle(p)).split(' | ')[0]) + '</b>' +
+      '<span class="mv-v">👀 <b>' + views.toLocaleString('en-IN') + '</b> ' +
+        loc('முறை பார்க்கப்பட்டது', 'సార్లు చూశారు', 'ಬಾರಿ ವೀಕ್ಷಿಸಲಾಗಿದೆ', 'views', 'തവണ കണ്ടു') + '</span>' +
+      '<span class="mv-p">' + money(p.price) +
+        (p.mrp && p.mrp > p.price ? ' <s>' + money(p.mrp) + '</s>' : '') + '</span>' +
+    '</span>' +
+    '<span class="mv-go" aria-hidden="true">›</span>' +
+  '</a>';
+}
+
+function renderMostViewedRail(){
+  const slot = document.getElementById('homeMostViewed');
+  if (!slot) return;
+  /* nothing to do without cloud data — and never show a fake leaderboard */
+  if (typeof FS === 'undefined' || !FS.enabled || !FS.enabled()){ slot.innerHTML = ''; return; }
+  if (__mvInFlight) return;
+  __mvInFlight = true;
+  FS.listProductViews(MV_MAX_ROWS * 2).then(rows => {
+    __mvInFlight = false;
+    const box = document.getElementById('homeMostViewed');
+    if (!box) return;                                  /* she navigated away */
+    if ((document.body && document.body.dataset.page) !== 'home'){ box.innerHTML = ''; return; }
+    let list = [];
+    try{
+      (rows || []).forEach(r => {
+        if (list.length >= MV_MAX_ROWS) return;
+        const p = (typeof byId === 'function') ? byId(r.id) : null;
+        if (!p || !p.img || p.hidden) return;
+        if (!(+r.views > 0)) return;
+        list.push({ p: p, v: Math.round(+r.views) });
+      });
+    }catch(e){ list = []; }
+    if (list.length < MV_MIN_ROWS){ box.innerHTML = ''; return; }
+    /* a real tie must not reshuffle on every render */
+    list.sort((x, y) => (y.v - x.v) || String(x.p.id).localeCompare(String(y.p.id)));
+    box.innerHTML =
+      '<div class="wrap"><div class="sk-sec mv-sec">' +
+        '<h2 class="sk-h">🔥 ' + loc('அதிகம் பார்க்கப்பட்ட சேலைகள்', 'ఎక్కువగా చూసిన చీరలు',
+                                      'ಹೆಚ್ಚು ವೀಕ್ಷಿಸಿದ ಸೀರೆಗಳು', 'Most Viewed Sarees',
+                                      'കൂടുതൽ കണ്ട സാരികൾ') +
+          ' <a class="sk-all" href="shop.html?sort=viewed">' +
+          loc('எல்லாம்', 'అన్నీ', 'ಎಲ್ಲಾ', 'View all', 'എല്ലാം') + ' →</a></h2>' +
+        '<p class="mv-note">' + loc('எத்தனை பேர் உண்மையாகவே பார்த்தார்கள் என்பதை வைத்து — ஒவ்வொரு பார்வையும் எண்ணப்படுகிறது (ஒரு நாளுக்கு ஒரு முறை).',
+                                     'ఎంతమంది నిజంగా చూశారో దాని ప్రకారం — ఒక్కో వ్యూ లెక్కించబడుతుంది (రోజుకు ఒకసారి).',
+                                     'ಎಷ್ಟು ಜನ ನಿಜವಾಗಿಯೂ ನೋಡಿದರು ಎಂಬುದರ ಆಧಾರ — ಪ್ರತಿ ವೀಕ್ಷಣೆ ಎಣಿಕೆಯಾಗುತ್ತದೆ (ದಿನಕ್ಕೆ ಒಮ್ಮೆ).',
+                                     'Ranked by real views — each visitor counts once a day.',
+                                     'യഥാർത്ഥ കാഴ്ചകളുടെ അടിസ്ഥാനത്തിൽ — ഓരോ സന്ദർശകനും ദിവസത്തിൽ ഒരിക്കൽ.') + '</p>' +
+        '<div class="mv-list">' + list.map((x, i) => mvRowHTML(x.p, x.v, i + 1)).join('') + '</div>' +
+      '</div></div>';
+    try{ track('most_viewed_render', { n: list.length, top: list[0].v }); }catch(e){}
+  }).catch(() => {
+    __mvInFlight = false;
+    try{ const b = document.getElementById('homeMostViewed'); if (b) b.innerHTML = ''; }catch(e){}
+  });
+}
+
 function renderHome(){
   const app = document.getElementById('app'); if (!app) return;
   const pool = PRODUCTS.filter(p => !p.hidden);
@@ -1857,6 +1942,10 @@ function renderHome(){
     /* V69 - COLLECTIONS: internal links to the real landing pages, each
        showing the count that is actually behind it right now. */
     homeCollectionsHTML() +
+    /* 🔥 V72 — MOST VIEWED SAREES. An empty, self-contained slot: the real rows
+       are filled by renderMostViewedRail() once Firestore answers, and the slot
+       is REMOVED entirely when there is no genuine data to show. */
+    '<div id="homeMostViewed"></div>' +
     /* ═══ 9. NEW ARRIVALS ═══ */
     secHead('✨ ' + t('newArrivals'), 'shop.html') + '<div class="hc-grid">' + fresh.map(homeCardHTML).join('') + '</div></div>' +
     /* ═══ 10. WHY SK SAREES ═══ */
@@ -1900,6 +1989,10 @@ function renderHome(){
       '<a class="im-wa-btn" href="' + waLink('Hi SK Sarees! I want to order a saree. Please send me the details.') + '" target="_blank" rel="noopener">' + SVG_WA + ' WhatsApp Order</a>' +
       '<a class="im-shop-btn" href="shop.html">🛍️ Shop Now</a>' +
     '</div>';
+
+  /* 🔥 V72 — fill the most-viewed rail from the real Firestore counter.
+     Async and best-effort: the home page must never wait on it. */
+  try{ renderMostViewedRail(); }catch(e){}
 }
 
 
@@ -4060,6 +4153,127 @@ function pdpSeo(p){
   try{ window.__pdpSeo = { title: title, desc: desc, url: url, img: imgs[0] || '' }; }catch(e){}
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   👀 V72 — the three PRODUCT-PAGE blocks that the live Firestore refresh can
+   change. They are shared by the first paint and by pdApplyLive() below, so a
+   refresh can never drift from what renderProduct() would have drawn.
+   ══════════════════════════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════════════════════
+   👀 V72 — NO MORE BLINK ON THE PRODUCT PAGE (owner report)
+   "catalog.json iruka product click panni open panna piragu live firestore
+   product load agumpothu blink aguthu, appadi aga kudathu."
+
+   The live-refresh callback used to end in `renderProduct()`, i.e. a FULL
+   rebuild: photo, title, price, buttons and the whole info column were torn out
+   and repainted a beat after the first paint. Because the Firestore copy and
+   the catalog.json copy differ in at least one field for most products, that
+   happened on practically every product she opened.
+
+   Now:
+     · pdLiveDiffers() compares only VISIBLE values, normalised — rounded
+       numbers and sorted colourStock keys — so a cosmetic difference in field
+       order or a string-vs-number price triggers nothing at all;
+     · pdApplyLive() then rewrites just the price block, the quantity total, the
+       stock chip, the buy buttons and (only if it really moved) the main photo.
+       Everything else — the gallery, the thumbs, the title, the reviews, the
+       scroll position — is left completely alone, so there is no flash.
+   A `hidden` flip is the one case that still goes through renderProduct(),
+   because that path redirects to the home page.
+   ══════════════════════════════════════════════════════════════════════════ */
+function pdLiveDiffers(old, live){
+  try{
+    const num = v => (Number.isFinite(+v) ? Math.round(+v * 100) / 100 : 0);
+    const cs = o => {
+      try{
+        const r = {};
+        Object.keys(o || {}).sort().forEach(k => { r[k] = Math.round(+(o[k] || 0)); });
+        return Object.keys(r).length ? JSON.stringify(r) : '';
+      }catch(e){ return ''; }
+    };
+    const gal0 = p => { try{ return String((p && (p.img || p.image)) || ''); }catch(e){ return ''; } };
+    return num(old.price) !== num(live.price)
+        || num(old.mrp)   !== num(live.mrp)
+        || Math.round(+old.stock || 0) !== Math.round(+live.stock || 0)
+        || cs(old.colourStock) !== cs(live.colourStock)
+        || gal0(old) !== gal0(live);
+  }catch(e){ return false; }
+}
+function pdApplyLive(live){
+  try{
+    if (document.body.dataset.page !== 'product') return false;
+    const info = document.querySelector('.pd-info');
+    if (!info) return false;
+    /* the qty the shopper already picked must survive the patch */
+    let qty = 1;
+    try{ qty = Math.max(1, parseInt((document.getElementById('qtyVal') || {}).textContent, 10) || 1); }catch(e){}
+    let touched = 0;
+
+    const priceBox = info.querySelector('.pd-priceblock');
+    if (priceBox){
+      const html = pdPriceBlockHTML(live).replace(/^\s*<div class="pd-priceblock">/, '').replace(/<\/div>\s*$/, '');
+      priceBox.innerHTML = html;
+      touched++;
+    }
+    const qt = document.getElementById('qtyTotal');
+    if (qt) qt.textContent = money((+live.price || 0) * qty);
+    /* the stock chip is a direct child of .pd-info, between the price and qty */
+    const chip = info.querySelector('.lowchip, .instock');
+    if (chip){
+      const wrap = document.createElement('div');
+      wrap.innerHTML = pdStockChipHTML(live);
+      const fresh = wrap.firstElementChild;
+      if (fresh) chip.replaceWith(fresh);
+      touched++;
+    }
+    const btns = info.querySelector('.pd-btns');
+    if (btns){
+      const wrap2 = document.createElement('div');
+      wrap2.innerHTML = pdBtnsHTML(live);
+      const fresh2 = wrap2.firstElementChild;
+      if (fresh2) btns.replaceWith(fresh2);
+      touched++;
+    }
+    /* the main photo only if the URL really changed — never re-decode for nothing */
+    const main = document.getElementById('pdMainImg');
+    const src = String((live && (live.img || live.image)) || '');
+    if (main && src && main.getAttribute('src') !== src){ main.setAttribute('src', src); touched++; }
+    try{ window.__pdLivePatched = (window.__pdLivePatched || 0) + 1; }catch(e){}
+    return touched > 0;
+  }catch(e){ return false; }
+}
+function pdPriceBlockHTML(p){
+  const out = p.stock != null && p.stock <= 0;
+  const low = !out && p.stock <= 5;
+  const off = offPct(p);
+  return '<div class="pd-priceblock">' +
+  (p.mrp && p.mrp > p.price && !out ? '<span class="pdlbl">' + loc('சலுகை விலை', 'ఆఫర్ ధర', 'ಆಫರ್ ಬೆಲೆ', 'OFFER PRICE', 'ഓഫർ വില') + '</span>' : '<span class="pdlbl">' + loc('விலை', 'ధర', 'ಬೆಲೆ', 'PRICE', 'വില') + '</span>') +
+  '<div class="pd-price">' + (p.mrp && p.mrp > p.price ? '<s class="old-price">' + money(p.mrp) + '</s>' : '') + '<b>' + money(p.price) + '</b>' + (off && !out ? '<span class="off">' + off + '% OFF</span>' : '') + '</div>' +
+  (p.mrp && p.mrp > p.price && !out ? '<p class="pd-save">' + L_YOUSAVE() + ' ' + money(p.mrp - p.price) + '</p>' : '') +
+'</div>';
+}
+function pdStockChipHTML(p){
+  const out = p.stock != null && p.stock <= 0;
+  const low = !out && p.stock <= 5;
+  const off = offPct(p);
+  return (out
+  ? '<div class="lowchip out" style="margin:6px 0">😮 <b>' + loc('கையிருப்பு இல்லை', 'స్టాక్ లేదు', 'ಸ್ಟಾಕ್ ಇಲ್ಲ', 'Out of stock', 'സ്റ്റോക്ക് ഇല്ല') + '</b> — ' + loc('WhatsApp-ல் கேளுங்கள், அடுத்த தொகுதி விரைவில்!', 'WhatsApp లో అడగండి, త్వరలో అందుబాటులో!', 'WhatsApp ನಲ್ಲಿ ಕೇಳಿ, ಮುಂದಿನ ಬ್ಯಾಚ್ ಬರುತ್ತಿದೆ!', 'ask us on WhatsApp, next batch arriving soon!', 'WhatsApp-ൽ ചോദിക്കൂ, അടുത്ത ബാച്ച് വരുന്നു!') + '</div>'
+  : low
+    ? '<div class="lowchip" style="margin:6px 0">🔥 <b>' + loc('இன்னும்', 'ఇంకా', 'ಇನ್ನೂ', 'Only', 'ഇനിയും') + ' ' + p.stock + ' ' + loc('மட்டுமே', 'మాత్రమే', 'ಮಾತ್ರ', 'left', 'മാത്രം') + '</b> — ' + loc('விரைவில் ஆர்டர் செய்யுங்கள்!', 'త్వరగా ఆర్డర్ చేయండి!', 'ಬೇಗ ಆರ್ಡರ್ ಮಾಡಿ!', 'order soon, stock is limited!', 'വേഗം ഓർഡർ ചെയ്യൂ!') + '</div>'
+    : '<div class="instock" style="margin:6px 0">✅ <b>' + loc('கையிருப்பில் உள்ளது', 'స్టాక్‌లో ఉంది', 'ಸ್ಟಾಕ್ ಇದೆ', 'In stock', 'സ്റ്റോക്കിലുണ്ട്') + '</b> — ' + loc('இன்றே ஆர்டர் செய்யுங்கள், 24 மணி நேரத்தில் அனுப்பப்படும்', 'ఈరోజే ఆర్డర్ చేయండి, 24 గంటల్లో డిస్పాచ్', 'ಇಂದೇ ಆರ್ಡರ್ ಮಾಡಿ, 24 ಗಂಟೆಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'order today, dispatched within 24 hrs', 'ഇന്നുതന്നെ ഓർഡർ ചെയ്യൂ, 24 മണിക്കൂറിനുള്ളിൽ അയയ്ക്കും') + '</div>');
+}
+function pdBtnsHTML(p){
+  const out = p.stock != null && p.stock <= 0;
+  const low = !out && p.stock <= 5;
+  const off = offPct(p);
+  return '<div class="pd-btns">' +
+  (out
+    ? '<button type="button" class="btn btn-xl" data-notify="' + p.id + '">🔔 Notify Me When Back in Stock</button>'
+    : '<button type="button" class="btn btn-atc btn-xl" data-add="' + esc(p.id) + '">' + SVG_CART2 + '<span>' + L_ADDCART() + '</span></button>' +
+      '<button type="button" class="btn btn-pd-buy btn-xl" id="pdBuyBtn" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
+      '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>') +
+'</div>';
+}
+
 function renderProduct(){
   const app = document.getElementById('app'); if (!app) return;
   /* 🔐 defensive id: safeParams fixes broken links like
@@ -4175,13 +4389,10 @@ function renderProduct(){
         const old = i >= 0 ? PRODUCTS[i] : p;
         if (i >= 0) PRODUCTS[i] = live; else PRODUCTS.unshift(live);
         try{ LS.set('sk_products', PRODUCTS); }catch(e2){}
-        const changed = String(live.updatedAt || '') !== String(old.updatedAt || '')
-          || (+live.stock || 0) !== (+old.stock || 0)
-          || (+live.price || 0) !== (+old.price || 0)
-          || !!live.hidden !== !!old.hidden
-          || JSON.stringify(live.colourStock || null) !== JSON.stringify(old.colourStock || null);
-        /* __pdLiveChecked is already set, so this re-render cannot loop */
-        if (changed) renderProduct();
+        /* 👀 V72 — a hidden product still needs the full path (it redirects),
+           but a price / stock / photo change must NOT rebuild the page. */
+        if (!!live.hidden !== !!old.hidden){ renderProduct(); return; }
+        if (pdLiveDiffers(old, live)) pdApplyLive(live);
       }).catch(() => {});
     }
   }catch(e){}
@@ -4307,27 +4518,13 @@ function renderProduct(){
         /* 🧵 one-line honest benefit (from real product data only) */
         '<p class="pd-benefit">' + esc([p.fabric, cat ? cat.name : '', (p.blouse || '')].filter(Boolean).join(' • ')) + '</p>' +
         /* 💰 PRICE — current price dominant; old price smaller; honest savings */
-        '<div class="pd-priceblock">' +
-          (p.mrp && p.mrp > p.price && !out ? '<span class="pdlbl">' + loc('சலுகை விலை', 'ఆఫర్ ధర', 'ಆಫರ್ ಬೆಲೆ', 'OFFER PRICE', 'ഓഫർ വില') + '</span>' : '<span class="pdlbl">' + loc('விலை', 'ధర', 'ಬೆಲೆ', 'PRICE', 'വില') + '</span>') +
-          '<div class="pd-price">' + (p.mrp && p.mrp > p.price ? '<s class="old-price">' + money(p.mrp) + '</s>' : '') + '<b>' + money(p.price) + '</b>' + (off && !out ? '<span class="off">' + off + '% OFF</span>' : '') + '</div>' +
-          (p.mrp && p.mrp > p.price && !out ? '<p class="pd-save">' + L_YOUSAVE() + ' ' + money(p.mrp - p.price) + '</p>' : '') +
-        '</div>' +
+        pdPriceBlockHTML(p) +
         /* 🛡️ trust chips — right under the price (kills hesitation instantly) */
-        (out
-          ? '<div class="lowchip out" style="margin:6px 0">😮 <b>' + loc('கையிருப்பு இல்லை', 'స్టాక్ లేదు', 'ಸ್ಟಾಕ್ ಇಲ್ಲ', 'Out of stock', 'സ്റ്റോക്ക് ഇല്ല') + '</b> — ' + loc('WhatsApp-ல் கேளுங்கள், அடுத்த தொகுதி விரைவில்!', 'WhatsApp లో అడగండి, త్వరలో అందుబాటులో!', 'WhatsApp ನಲ್ಲಿ ಕೇಳಿ, ಮುಂದಿನ ಬ್ಯಾಚ್ ಬರುತ್ತಿದೆ!', 'ask us on WhatsApp, next batch arriving soon!', 'WhatsApp-ൽ ചോദിക്കൂ, അടുത്ത ബാച്ച് വരുന്നു!') + '</div>'
-          : low
-            ? '<div class="lowchip" style="margin:6px 0">🔥 <b>' + loc('இன்னும்', 'ఇంకా', 'ಇನ್ನೂ', 'Only', 'ഇനിയും') + ' ' + p.stock + ' ' + loc('மட்டுமே', 'మాత్రమే', 'ಮಾತ್ರ', 'left', 'മാത്രം') + '</b> — ' + loc('விரைவில் ஆர்டர் செய்யுங்கள்!', 'త్వరగా ఆర్డర్ చేయండి!', 'ಬೇಗ ಆರ್ಡರ್ ಮಾಡಿ!', 'order soon, stock is limited!', 'വേഗം ഓർഡർ ചെയ്യൂ!') + '</div>'
-            : '<div class="instock" style="margin:6px 0">✅ <b>' + loc('கையிருப்பில் உள்ளது', 'స్టాక్‌లో ఉంది', 'ಸ್ಟಾಕ್ ಇದೆ', 'In stock', 'സ്റ്റോക്കിലുണ്ട്') + '</b> — ' + loc('இன்றே ஆர்டர் செய்யுங்கள், 24 மணி நேரத்தில் அனுப்பப்படும்', 'ఈరోజే ఆర్డర్ చేయండి, 24 గంటల్లో డిస్పాచ్', 'ಇಂದೇ ಆರ್ಡರ್ ಮಾಡಿ, 24 ಗಂಟೆಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ', 'order today, dispatched within 24 hrs', 'ഇന്നുതന്നെ ഓർഡർ ചെയ്യൂ, 24 മണിക്കൂറിനുള്ളിൽ അയയ്ക്കും') + '</div>') +
+        pdStockChipHTML(p) +
         /* 👀 V71 — the view counter moved up next to the category label. */
         '<div class="qty-row"><b>' + L_QTY() + '</b>' + '<div class="qty"><button type="button" data-qm>−</button><span id="qtyVal">1</span><button type="button" data-qp>+</button></div><b id="qtyTotal" style="color:#B8860B;font-size:1.1rem;margin-left:auto">' + money(p.price) + '</b></div>' +
         /* 🔴 BUY NOW + sub-line + 📱 REAL VIDEO CTA + WhatsApp order */
-        '<div class="pd-btns">' +
-          (out
-            ? '<button type="button" class="btn btn-xl" data-notify="' + p.id + '">🔔 Notify Me When Back in Stock</button>'
-            : '<button type="button" class="btn btn-atc btn-xl" data-add="' + esc(p.id) + '">' + SVG_CART2 + '<span>' + L_ADDCART() + '</span></button>' +
-              '<button type="button" class="btn btn-pd-buy btn-xl" id="pdBuyBtn" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
-              '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>') +
-        '</div>' +
+        pdBtnsHTML(p) +
         '<input type="hidden" id="pdSelColour" value="' + esc((p.colors || [])[0] || '') + '">' +
         /* 🛡️ V38: honest "what you get / what if" block right under the CTA */
         '<div class="pd-delivery"><b>🚚 ' + loc('டெலிவரி தகவல்', 'డెలివరీ సమాచారం', 'ಡೆಲಿವರಿ ಮಾಹಿತಿ', 'DELIVERY INFORMATION', 'ഡെലിവറി വിവരം') + '</b>' +

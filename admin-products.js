@@ -449,6 +449,44 @@ function writeBatch(ops){
     return ops.length;
   });
 }
+/* ══════════════════════════════════════════════════════════════════════════
+   🗑 V72 — publish the site index (settings/site) so a delete or a hide reaches
+   EVERY visitor, not just this device. Read-modify-write: whatever is already
+   in the cloud is kept, only these ids move. Returns 'ok' | 'denied' | 'off'.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function publishSiteIndex(addDeleted, addHidden, removeHidden){
+  if (!(typeof FS !== 'undefined' && FS.enabled())) return 'off';
+  const A = x => (Array.isArray(x) ? x.map(String).filter(Boolean) : []);
+  try{
+    const db = await FS._getDb();
+    if (!db) return 'off';
+    const ref = db.collection('settings').doc('site');
+    let del = [], hid = [];
+    try{
+      const snap = await ref.get();
+      if (snap && snap.exists){
+        const cur = snap.data() || {};
+        del = A(cur.deletedIds); hid = A(cur.hiddenIds);
+      }
+    }catch(e){ /* first ever write — fall back to this device's own truth */ }
+    try{ if (!del.length) del = A(JSON.parse(localStorage.getItem('sk_deleted_products') || '[]')); }catch(e){}
+    try{ if (!hid.length) hid = A(JSON.parse(localStorage.getItem('sk_hidden_products') || '[]')); }catch(e){}
+    A(addDeleted).forEach(id => { if (del.indexOf(id) === -1) del.push(id); });
+    A(addHidden).forEach(id => { if (hid.indexOf(id) === -1) hid.push(id); });
+    const drop = {}; A(removeHidden).forEach(id => { drop[id] = 1; });
+    hid = hid.filter(id => !drop[id]);
+    del = del.slice(-5000); hid = hid.slice(-5000);
+    const payload = { deletedIds: del, hiddenIds: hid, updatedAt: nowMs() };
+    await cloud(() => ref.set(payload, { merge: true }));
+    try{ localStorage.setItem('sk_site_index', JSON.stringify({ deletedIds: del, hiddenIds: hid, updatedAt: Date.now() })); }catch(e){}
+    return 'ok';
+  }catch(err){
+    return isDenied(err) ? 'denied' : 'off';
+  }
+}
+/* one honest line for every toast that could not publish */
+const SITE_INDEX_WARN = ' ⚠️ Cloud site-index update ஆகல — delete/hide இந்த device-ல மட்டும் தான் வேலை செய்யும். Rules publish ஆனப்புறம் மறுபடி ஒரு தடவை பண்ணுங்க.';
+
 /* every cloud write goes through here so the "connect / rules" flow is consistent */
 async function cloud(fn){
   if (S.busy) throw new Error('busy');
@@ -866,10 +904,14 @@ function paintList(){
         '<td class="pms-c-act" data-label="">' +
           '<div class="pms-acts">' +
             '<button type="button" class="btn btn-outline btn-sm" data-pmsedit="' + E(p.id) + '">✏️ Edit</button>' +
+            /* 🗑 V72 — this button used to be rendered ONLY on rows that were
+               already hidden, so on a live product there was nothing to tap and
+               delete looked completely broken. askDeleteForever() already hides
+               first with its own confirmation, so it is safe on every row. */
             (isHiddenRow(p)
-              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>' +
-                '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">🗑</button>'
+              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>'
               : '<button type="button" class="btn btn-outline btn-sm pms-hidebtn" data-pmshide="' + E(p.id) + '" title="Hide from site">🙈 Hide</button>') +
+            '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">🗑 Delete</button>' +
             '<a class="btn btn-ghost btn-sm" href="' + E((typeof productUrl === 'function') ? productUrl(p) : 'product.html?id=' + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener" title="View on site">🔗</a>' +
           '</div></td>' +
       '</tr>';
@@ -1475,12 +1517,15 @@ async function runHide(ids){
     refused = isDenied(err) || m === 'not-connected' || m === 'busy';
     if (!refused) T('⚠️ Firestore write failed: ' + m.slice(0, 60));
   }
+  /* 🙈 V72 — publish, so hiding works for customers and not just on this phone */
+  let pubH = 'off';
+  try{ pubH = await publishSiteIndex([], rows.map(p => p.id), []); }catch(e){}
   try{ if (typeof refreshFeedCache === 'function') refreshFeedCache(); }catch(e){}
   const n = rows.length;
-  if (okCloud){
+  if (okCloud && pubH === 'ok'){
     T('🙈 ' + n + ' product' + (n > 1 ? 's' : '') + ' hidden — site-ல இருந்து மறைஞ்சிடுச்சு (Firestore update ஆச்சு)');
   }else{
-    T('🙈 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல hide ஆச்சு. ⚠️ Firestore permission இல்ல — எல்லா customer-க்கும் மறைய மேல ☁️ Connect அழுத்துங்க, இல்லனா Catalog Download → catalog.json upload பண்ணுங்க');
+    T('🙈 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல hide ஆச்சு.' + SITE_INDEX_WARN + ' (⚠️ Firestore permission இல்ல — எல்லா customer-க்கும் மறைய மேல ☁️ Connect அழுத்துங்க, இல்லனா Catalog Download → catalog.json upload பண்ணுங்க)');
   }
 }
 async function runUnhide(ids){
@@ -1494,6 +1539,9 @@ async function runUnhide(ids){
   });
   ids.forEach(id => delete S.sel[id]);
   paint();
+  /* 👁 V72 — take it back off the cloud hidden list, otherwise it would stay
+     hidden for every visitor even after she un-hid it. */
+  try{ await publishSiteIndex([], [], rows.map(p => p.id)); }catch(e){}
   let okCloud = false, refused = false;
   try{
     await cloud(() => writeBatch(rows.map(p => ({
@@ -1588,12 +1636,17 @@ async function runDeleteForever(ids){
     refused = isDenied(err) || m === 'not-connected' || m === 'busy';
     if (!refused) T('⚠️ Firestore delete failed: ' + m.slice(0, 60));
   }
+  /* 🗑 V72 — the step that was missing entirely: tell the WEBSITE. Without it
+     the product stayed in the static catalog.json and came back for every
+     visitor, which is exactly why delete "worked aagave maatenudhu". */
+  let pub = 'off';
+  try{ pub = await publishSiteIndex(rows.map(p => p.id), [], rows.map(p => p.id)); }catch(e){}
   try{ if (typeof refreshFeedCache === 'function') refreshFeedCache(); }catch(e){}
   const n = rows.length;
-  if (okCloud){
+  if (okCloud && pub === 'ok'){
     T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' permanently deleted — Firestore + இந்த device ரெண்டுலயும். Orders/customers safe ✅');
   }else{
-    T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல delete ஆச்சு. ⚠️ Firestore permission இல்ல — எல்லாருக்கும் நீங்க மேல ☁️ Connect அழுத்தி rules publish பண்ணுங்க, இல்லனா Catalog Download → catalog.json re-upload பண்ணுங்க');
+    T('🗑 ' + n + ' product' + (n > 1 ? 's' : '') + ' இந்த device-ல delete ஆச்சு.' + SITE_INDEX_WARN + ' (⚠️ Firestore permission இல்ல — எல்லாருக்கும் நீங்க மேல ☁️ Connect அழுத்தி rules publish பண்ணுங்க, இல்லனா Catalog Download → catalog.json re-upload பண்ணுங்க)');
   }
 }
 

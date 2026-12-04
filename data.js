@@ -341,6 +341,52 @@ function localHiddenIds(){
 }
 function isLocallyHidden(id){ return localHiddenIds().indexOf(String(id)) !== -1; }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   🗑 V72 — THE CLOUD SITE INDEX  (settings/site)
+   { deletedIds: [...], hiddenIds: [...], updatedAt }
+
+   A product deleted or hidden in the admin used to disappear on THAT DEVICE
+   ONLY, because both lists lived in localStorage while the storefront catalogue
+   is built from the static catalog.json file. This one small public-readable
+   document is what makes a delete reach every visitor:
+
+     · `settings` is `allow read: if true` in firestore.rules → one cheap doc
+       read, no collection scan, no index, works for signed-out customers;
+     · it is cached in localStorage and re-read at most every 30 minutes, so the
+       cost per visitor is ~0 and the catalogue build stays synchronous;
+     · FAIL-OPEN: if the read fails or the doc is missing, nothing is filtered.
+       A saree can never vanish because of a network hiccup.
+   ══════════════════════════════════════════════════════════════════════════ */
+function cloudSiteIndex(){
+  try{ return JSON.parse(localStorage.getItem('sk_site_index') || '{}') || {}; }catch(e){ return {}; }
+}
+function cloudDeletedIds(){
+  try{ const a = cloudSiteIndex().deletedIds; return Array.isArray(a) ? a.map(String) : []; }catch(e){ return []; }
+}
+function cloudHiddenIds(){
+  try{ const a = cloudSiteIndex().hiddenIds; return Array.isArray(a) ? a.map(String) : []; }catch(e){ return []; }
+}
+function isCloudDeleted(id){ return cloudDeletedIds().indexOf(String(id)) !== -1; }
+function isCloudHidden(id){ return cloudHiddenIds().indexOf(String(id)) !== -1; }
+/* splices the live catalogue in place — called once the cloud index arrives */
+function applySiteIndex(){
+  try{
+    const del = cloudDeletedIds(), hid = cloudHiddenIds();
+    if (!del.length && !hid.length) return 0;
+    const admin = (typeof isAdminDevice === 'function') && isAdminDevice();
+    const before = PRODUCTS.length;
+    for (let i = PRODUCTS.length - 1; i >= 0; i--){
+      const p = PRODUCTS[i];
+      const id = String((p && p.id) || '');
+      if (!id) continue;
+      /* a hidden product still shows in the admin console — that is deliberate,
+         so she can find it again and un-hide it. A deleted one is gone everywhere. */
+      if (del.indexOf(id) !== -1 || (!admin && hid.indexOf(id) !== -1)) PRODUCTS.splice(i, 1);
+    }
+    return before - PRODUCTS.length;
+  }catch(e){ return 0; }
+}
+
 /* customer-visible products (hidden ones stay in Admin but never on the store) */
 let PRODUCTS = (() => {
   /* 📦 CATALOG SOURCE: real products come from the ADMIN (sk_products) and
@@ -357,11 +403,21 @@ let PRODUCTS = (() => {
     return set;
   })();
   const notSample = p => p && p.id && !SAMPLE_IDS[p.id];
-  const notDeleted = p => { try{ return !JSON.parse(localStorage.getItem('sk_deleted_products') || '[]').map(String).includes(String(p && p.id)); }catch(e){ return true; } };
+  /* 🗑 V72 — a product the owner deleted in the admin is gone on EVERY device,
+     not just hers: the device tombstone is now backed by the cloud site index. */
+  const notDeleted = p => {
+    try{
+      const id = String((p && p.id) || '');
+      if (JSON.parse(localStorage.getItem('sk_deleted_products') || '[]').map(String).includes(id)) return false;
+      return !isCloudDeleted(id);
+    }catch(e){ return true; }
+  };
   /* 🙈 a locally hidden product disappears on EVERY device (including the admin
      phone) so the owner can verify it at once; a Firestore `hidden` flag only
      hides it from customers — the admin device still sees it. */
-  const notHidden = p => !isLocallyHidden(p && p.id) && (isAdminDevice() || !(p && p.hidden));
+  /* 🙈 V72 — same for Hide: the cloud index makes it store-wide. */
+  const notHidden = p => !isLocallyHidden(p && p.id) &&
+    (isAdminDevice() || (!(p && p.hidden) && !isCloudHidden(p && p.id)));
   let built = [];
   if (window.__KEEP_BASE){
     built = BASE.map(b => Object.assign({}, b));
@@ -2941,6 +2997,24 @@ const FS = {
       return Number.isFinite(v) && v > 0 ? v : 0;
     }catch(e){ return 0; }
   },
+  /* 🔥 V72 — the home page "Most viewed sarees" rail needs the whole counter,
+     not one document. `product_views` is public-read (rules: allow read: if true)
+     and a single-field orderBy needs no composite index, so this is one cheap
+     query. Returns [{id, views}] best first, and [] on any failure — the caller
+     must render NOTHING rather than invent a leaderboard. */
+  async listProductViews(limit){
+    const db = await this._getDb(); if (!db) return [];
+    try{
+      const n = Math.max(1, Math.min(50, parseInt(limit, 10) || 12));
+      const snap = await db.collection('product_views').orderBy('views', 'desc').limit(n).get();
+      const out = [];
+      snap.forEach(doc => {
+        const v = Math.round(+(((doc.data && doc.data()) || {}).views) || 0);
+        if (v > 0) out.push({ id: String(doc.id), views: v });
+      });
+      return out;
+    }catch(e){ return []; }
+  },
   async bumpProductView(id){
     const db = await this._getDb(); if (!db) return false;
     const ref = db.collection('product_views').doc(String(id));
@@ -3144,6 +3218,34 @@ const Sync = {
       }).catch(() => {});
     }).catch(() => {});
   },
+  /* 🗑 V72 — pull the site index (one document) and apply it to the catalogue.
+     Cheap, cached, fail-open. Customer pages only: the admin console keeps its
+     own live view of every product, hidden or not. */
+  pullSiteIndex(){
+    if (!FS.enabled || !FS.enabled()) return;
+    try{ if (document.body && document.body.dataset.page === 'admin') return; }catch(e){}
+    FS._getDb().then(db => {
+      if (!db) return;
+      return db.collection('settings').doc('site').get();
+    }).then(snap => {
+      if (!snap || !snap.exists) return;
+      const data = (snap.data && snap.data()) || {};
+      const norm = a => (Array.isArray(a) ? a.map(String).filter(Boolean).slice(0, 5000) : []);
+      const idx = { deletedIds: norm(data.deletedIds), hiddenIds: norm(data.hiddenIds), updatedAt: Date.now() };
+      try{ localStorage.setItem('sk_site_index', JSON.stringify(idx)); }catch(e){}
+      /* only touch the DOM when something really has to disappear */
+      const removed = applySiteIndex();
+      try{ window.__siteIndexRemoved = (window.__siteIndexRemoved || 0) + removed; }catch(e){}
+      if (removed > 0 && typeof rerenderPage === 'function'){
+        const pg = (document.body && document.body.dataset.page) || '';
+        /* never repaint the product page — that is exactly the blink V72 removed.
+           A deleted product's own page is handled by its own not-found path. */
+        if (pg === 'home' || pg === 'shop' || pg === 'collection' || pg === 'combo'){
+          try{ rerenderPage(); }catch(e){}
+        }
+      }
+    }).catch(() => {});
+  },
   pullProducts(){
     if (!FS.enabled()) return;
     FS._getDb().then(db => {
@@ -3253,6 +3355,10 @@ const Sync = {
          · products come from the static catalog.json + local cache (NO collection scan)
          · resellers pulled only where needed (share-earn / profile / checkout) + 24h TTL
          · user-cloud merge only on orders/profile/checkout pages + 6h TTL */
+      /* 🗑 V72 — one document, cached 30 min: keeps deletes/hides store-wide */
+      if (this.__ttl('siteindex', 0.5)){
+        try{ this.pullSiteIndex(); }catch(e){}
+      }
       if ((pg === 'share-earn' || pg === 'profile' || pg === 'checkout') && this.__ttl('resellers', 24)){
         try{ this.pullResellers(); }catch(e){}
       }
