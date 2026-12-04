@@ -371,6 +371,9 @@ function adminCloudDialog(kind, onGo){
    Orders tab fills in without a page reload */
 function adminCloudConnected(){
   try{ adminStartCloud(); }catch(e){}
+  /* ☁️ V75 — the "step 2 of 2" banner has done its job; take it down at once so
+     the owner gets immediate visual confirmation that the connect worked. */
+  try{ const b = document.getElementById('acStep2'); if (b && b.parentNode) b.parentNode.removeChild(b); }catch(e){}
   try{
     if (typeof window.SKPM !== 'undefined' && window.SKPM && window.SKPM.reload) window.SKPM.reload(true);
   }catch(e){}
@@ -789,11 +792,38 @@ function adminStartCloud(){
     FS._getDb().catch(() => {});
 }
 
+/* ☁️ V75 (owner audit, root cause #3) — "STEP 2 OF 2".
+   The password gate unlocks the interface; it does NOT sign anybody into
+   Firebase. Firestore authorisation comes from a separate Google sign-in
+   (ADMIN_CONNECT.ensure -> isAdmin() in firestore.rules). Without it the
+   Orders tab is empty and the console looks broken even though nothing is.
+   This banner is the missing instruction. It renders once, at the top of the
+   whole console (outside #tabBody, so switching tabs cannot hide it), and
+   adminCloudConnected() removes it the moment the sign-in succeeds.
+   Deliberately NOT dismissible: an empty Orders list with a hidden reason is
+   exactly the failure the owner just reported. */
+function adminConnectBanner(){
+  try{ if (ADMIN_CONNECT.connected()) return ''; }catch(e){ return ''; }
+  return '<div class="ac2" role="status" id="acStep2">' +
+    '<span class="ac2-n" aria-hidden="true">2</span>' +
+    '<div class="ac2-t">' +
+      '<b>Step 2 of 2 — connect your Google account</b>' +
+      '<span>Your password unlocked the panel. Orders, products and reviews live in ' +
+        'Firebase, and Firebase needs your <b>Google account</b> — the password does not ' +
+        'sign you into it. Until you connect, Orders shows only this device\u2019s orders.</span>' +
+    '</div>' +
+    '<button type="button" class="ac2-b" id="acStep2Go">☁️ Connect Google account</button>' +
+  '</div>';
+}
+
 function renderAdmin(){
   const app = document.getElementById('adminApp'); if (!app) return;
   app.innerHTML =
     '<div class="admin-top"><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1><p class="admin-sub">Orders, products and customer tools — all in one place.</p></div>' +
     '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" id="btnAlerts" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">🔔 Order Alerts</button><span class="sync-pill online" id="cloudPill">💾 Saved on device</span></div></div>' +
+    /* ☁️ V75 — the "step 2 of 2" connect banner. Empty string once connected,
+       so a connected owner never sees it and the layout is unchanged. */
+    adminConnectBanner() +
     /* 📱 V64 — icon + short label so the tabs fit a 3-column mobile grid.
        ids are unchanged, so every switchTab() binding still works. */
     '<div class="admin-tabs">' +
@@ -826,6 +856,25 @@ function renderAdmin(){
   document.getElementById('tabResellers').addEventListener('click', () => switchTab('resellers'));
   document.getElementById('tabFeed').addEventListener('click', () => switchTab('feed'));
   document.getElementById('logoutBtn').addEventListener('click', () => { ADMIN_GATE.close(); location.reload(); });
+  /* ☁️ V75 — same call the Orders tab's Connect button already makes, so there
+     is exactly one sign-in path in the whole console. */
+  const ac2 = document.getElementById('acStep2Go');
+  if (ac2) ac2.addEventListener('click', () => {
+    ac2.disabled = true; ac2.textContent = '⏳ Opening Google…';
+    try{
+      const p = ADMIN_CONNECT.ensure(true);
+      if (p && p.then) p.then(u => {
+        if (!u){ ac2.disabled = false; ac2.textContent = '☁️ Connect Google account';
+                 try{ toast('⚠️ Sign-in cancelled or failed — Orders will stay empty until you connect.'); }catch(e){} }
+      }).catch(e => {
+        ac2.disabled = false; ac2.textContent = '☁️ Connect Google account';
+        try{ toast('⚠️ Connect failed: ' + String((e && e.message) || e).slice(0, 70)); }catch(e2){}
+      });
+    }catch(e){
+      ac2.disabled = false; ac2.textContent = '☁️ Connect Google account';
+      try{ toast('⚠️ Connect failed: ' + String((e && e.message) || e).slice(0, 70)); }catch(e2){}
+    }
+  });
   /* 🔑 V64 — change-credential wiring removed together with the card above. */
 
   const ab = document.getElementById('btnAlerts');

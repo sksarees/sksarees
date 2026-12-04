@@ -1417,8 +1417,10 @@ const TPL_DELIVERY = o => {
 /* 📣 V73 — the message the CUSTOMER sends the SHOP right after tapping
    "I've Paid". Written for the owner's eyes, not the customer's: order id,
    who, how much, which UPI id the money went to, and the UTR if she typed one
-   — everything needed to spot the credit in the UPI app and tap
-   "✅ Payment Received". Nothing to read past. */
+   — everything needed to spot the credit in the UPI app and verify it.
+   Nothing to read past.
+   V75: this text lands in the CUSTOMER's WhatsApp compose box, so it must
+   never carry an instruction aimed at the shop owner. */
 const TPL_PAID_CLAIM = (o, due, ref) => {
   const c = (o && o.customer) || {}, t = (o && o.totals) || {};
   const amt = (due != null && due !== '') ? due : (t.grand || 0);
@@ -1431,7 +1433,15 @@ const TPL_PAID_CLAIM = (o, due, ref) => {
     'To UPI: ' + CONFIG.upiId + '\n' +
     (ref ? 'UTR / Ref: ' + ref + '\n' : '') +
     (items ? '\n' + items + '\n' : '') +
-    '\nAdmin -> Orders -> "\u2705 Payment Received" அழுத்துங்க — customer page automatic-ஆ SUCCESS ஆகிடும்.';
+    /* V75 (owner audit item 5) - this closing line used to be an INTERNAL
+       staff instruction telling the owner which admin button to press, and it
+       also promised the customer an automatic SUCCESS we cannot guarantee.
+       Because this template is what the customer herself composes and sends,
+       she was reading our internal note in her own WhatsApp box.
+       The removed wording is deliberately NOT quoted here: data.js is publicly
+       downloadable, so reproducing it would keep shipping it.
+       Rule going forward - never put an admin instruction in a customer string. */
+    '\nThank you! We will verify your payment and confirm your order shortly.';
 };
 const TPL_NOTIFY = o => {
   const c = (o && o.customer) || {}, t = (o && o.totals) || {}, items = (o && o.items) || [];

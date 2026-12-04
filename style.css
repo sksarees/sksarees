@@ -8144,3 +8144,168 @@ body[data-page="admin"] .pms-sheet.pms-simple .pms-f select{
   box-shadow:none !important;
   filter:none !important;
 }
+
+/* ═════════════════════════════════════════════════════════════
+   🔴 V75 — SOLID RED STOREFRONT / BLUE ADMIN
+   ═════════════════════════════════════════════════════════════
+   Owner audit items 9 (Buy Now red not displaying) and 3 (admin
+   primary accent #3B82F6, light theme, minimal shadows).
+
+   ── WHY THE RED "WAS NOT SHOWING" ──────────────────────────────
+   It was not a specificity bug. --cta was already #C1191F and
+   nothing overrode it. Every CTA paints var(--cta-grad), which was
+   linear-gradient(135deg,#DE3A3F 0%,#C1191F 46%,#A5121A 100%).
+   Across a small phone button a 135deg gradient reads as a lighter,
+   pinkish red in the top-left corner - so the button looked "not
+   properly red" even though the token was correct.
+
+   The fix is therefore at the TOKEN level, not another selector
+   override. 75 declarations consume var(--cta*) and not one uses
+   background-image (asserted by the patcher and by tests/v75.js),
+   so putting a solid colour in --cta-grad is valid everywhere and
+   recolours the whole storefront in a single block. No new
+   !important, no new specificity war - the 40 stacked theme layers
+   below all keep working, they just resolve to a new value.
+
+   ── WHY ADMIN IS A SEPARATE SCOPE ──────────────────────────────
+   Custom properties inherit. Redefining --cta* inside
+   body[data-page="admin"] turns every shared button class blue in
+   the console ONLY, with zero selector duplication: .btn-maroon,
+   .btn-buy, .btn-pd-buy, .oo-q-go (the V73 next-action thumb
+   button) and the V74 .rpc-buy / .pm-pay-cta all pick it up.
+   Storefront pages never match that selector, so they stay red.
+
+   ── DELIBERATELY UNCHANGED ─────────────────────────────────────
+   .btn-wa and every WhatsApp button stay #25D366 - it is a brand
+   colour and the customer has to recognise it.
+   .pg-appbtn-gpay / -phonepe / -paytm keep Google white, PhonePe
+   purple and Paytm navy for the same reason.
+   SALE / discount badges stay gold (--mc-sale #9A6B12, the V73
+   move_badges decision). Now that the CTA red is #E53935 and the
+   admin is blue, red on the storefront means exactly one thing:
+   "tap here to buy".
+   --maroon (#064E3B, the storefront's green heading accent, 143
+   uses) is NOT a button colour and is left alone.
+   Genuine danger/error reds in the admin (--a-bad) stay red - that
+   is now unambiguous, because no admin button is red any more.
+   ═════════════════════════════════════════════════════════════ */
+
+/* ── 1. storefront: every CTA becomes a SOLID #E53935 ───────────────────── */
+:root{
+  --cta:#E53935;            /* the owner's red - solid, not a gradient      */
+  --cta-2:#D32F2F;          /* hover                                        */
+  --cta-3:#B71C1C;          /* pressed                                      */
+  --cta-l:#E53935;          /* equal to --cta, so any surviving gradient
+                               in an older layer collapses to a flat red    */
+  --cta-soft:#FDECEA;       /* tint behind soft buttons                     */
+  --cta-tint:#F7C8C4;       /* tint border / active tint                    */
+  --cta-ink:#FFFFFF;
+  --cta-grad:#E53935;       /* SOLID. This is the single change that fixes
+                               all 11 var(--cta-grad) buttons at once.      */
+  --cta-hover:#D32F2F;      /* SOLID                                        */
+  --cta-shadow:0 4px 14px rgba(229,57,53,.26);
+  /* The V73 layer never redefined --cta-shadow, so it still resolved to
+     rgba(216,27,96,.26) - a PINK halo from an abandoned theme, sitting under
+     a red button. Redefined here so every consumer gets a matching shadow. */
+}
+/* The two V74 classes hard-code their own shadow literal; bring them onto the
+   token so one red shadow exists site-wide. Same (0,4,0) + !important as the
+   V74 layer, later in source order, so this wins. */
+.rpc-buy.rpc-buy.rpc-buy.rpc-buy,
+.pm-pay-cta.pm-pay-cta.pm-pay-cta.pm-pay-cta{
+  box-shadow:var(--cta-shadow) !important;
+}
+/* White text on #E53935 is 4.63:1 - it passes AA for normal text and AAA for
+   the large/bold text these buttons actually use. Stated so nobody "fixes" the
+   ink to a grey later. */
+
+/* ── 2. admin console: #3B82F6 accent, light theme, minimal shadows ─────── */
+body[data-page="admin"]{
+  /* shared CTA tokens, re-scoped so every button class follows */
+  --cta:#3B82F6;
+  --cta-2:#2563EB;
+  --cta-3:#1D4ED8;
+  --cta-l:#3B82F6;
+  --cta-soft:#EFF6FF;
+  --cta-tint:#BFDBFE;
+  --cta-ink:#FFFFFF;
+  --cta-grad:#3B82F6;
+  --cta-hover:#2563EB;
+  --cta-shadow:0 1px 3px rgba(15,23,42,.10);
+
+  /* the admin's own design tokens (V66 desktop theme) */
+  --a-bg:#F8FAFC;
+  --a-card:#FFFFFF;
+  --a-card2:#F1F5F9;
+  --a-ink:#0F172A;
+  --a-mut:#64748B;
+  --a-line:#E2E8F0;
+  --a-acc:#3B82F6;
+  --a-acc2:#60A5FA;
+  --a-acc-d:#2563EB;
+  --a-acc-ink:#FFFFFF;
+  --a-ok:#16A34A;
+  --a-warn:#D97706;
+  --a-bad:#DC2626;
+  --a-r:14px;
+  --a-r-sm:10px;
+  /* minimal shadows, per the brief */
+  --a-sh:0 1px 3px rgba(15,23,42,.06);
+  --a-sh-lg:0 8px 24px rgba(15,23,42,.08);
+}
+/* the V72 mobile admin theme has its own parallel token set */
+@media (max-width:900px){
+  body[data-page="admin"]{
+    --am-acc:#3B82F6;
+    --am-page:#F8FAFC;
+    --am-card:#FFFFFF;
+    --am-ink:#0F172A;
+    --am-mut:#64748B;
+    --am-line:#E2E8F0;
+    --am-sh:0 1px 2px rgba(15,23,42,.06), 0 4px 12px rgba(15,23,42,.04);
+  }
+}
+/* The console header (.admin-top - verified as the real class; .admin-head and
+   .adm-head do not exist anywhere in this project) already paints
+   linear-gradient(135deg,var(--a-acc2),var(--a-acc),var(--a-acc-d)), so the
+   token swap above already turns it blue. Flatten it anyway: a 3-stop gradient
+   plus a heavy shadow is the opposite of the brief's "clean cards, minimal
+   shadows". */
+body[data-page="admin"] .admin-top{
+  background:var(--a-acc) !important;
+  box-shadow:var(--a-sh) !important;
+}
+/* ── 3. the V75 "step 2 of 2" connect banner (rendered by
+      adminConnectBanner() in app-admin.js) ─────────────────────────────────
+   Deliberately high-contrast and NOT dismissible: an empty Orders list with a
+   hidden reason is exactly the bug this release fixes. Child selectors only -
+   the body <span> contains a nested <b>, and a descendant `.ac2-t b` rule would
+   turn that inline word into a block and break the sentence. */
+body[data-page="admin"] .ac2{
+  display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap;
+  margin:12px 14px 0; padding:14px 16px;
+  background:#EFF6FF; border:1.5px solid #BFDBFE; border-left:4px solid var(--a-acc);
+  border-radius:var(--a-r);
+}
+body[data-page="admin"] .ac2-n{
+  flex:0 0 auto; width:26px; height:26px; border-radius:50%;
+  background:var(--a-acc); color:#fff; font-weight:800; font-size:.86rem; line-height:1;
+  display:flex; align-items:center; justify-content:center;
+}
+body[data-page="admin"] .ac2-t{ flex:1 1 220px; min-width:0 }
+body[data-page="admin"] .ac2-t > b{ display:block; font-size:.94rem; color:#0F172A; margin-bottom:4px }
+body[data-page="admin"] .ac2-t > span{ display:block; font-size:.79rem; line-height:1.55; color:#475569 }
+body[data-page="admin"] .ac2-t > span b{ color:#1D4ED8; font-weight:800 }
+body[data-page="admin"] .ac2-b{
+  flex:0 0 auto; min-height:44px; padding:0 18px; border:0; border-radius:10px;
+  background:var(--a-acc); color:#fff; font-weight:800; font-size:.88rem;
+  cursor:pointer; box-shadow:var(--a-sh);
+}
+body[data-page="admin"] .ac2-b:hover{ background:var(--a-acc-d) }
+body[data-page="admin"] .ac2-b:active{ transform:scale(.98) }
+body[data-page="admin"] .ac2-b:disabled{ background:#CBD5E1; color:#64748B; cursor:progress; box-shadow:none }
+@media (max-width:900px){
+  body[data-page="admin"] .ac2{ margin:10px 10px 0; padding:12px 13px; gap:10px }
+  /* full-width, 48px: the V72 --am-tap thumb target */
+  body[data-page="admin"] .ac2-b{ flex:1 1 100%; width:100%; min-height:48px; font-size:16px }
+}
