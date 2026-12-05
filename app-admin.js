@@ -3926,6 +3926,14 @@ function renderResellers(){
 }
 
 /* ============================ PUSH NOTIFICATIONS ============================ */
+let fsOrders = [], fsClaims = [], fsResellers = [];   /* 📋 V78b (owner: "admin page
+   orders not showing") — these three ALSO lived in the block the Marketing cut
+   removed. Reads of an undeclared name would merely fall through to window, but
+   this file is 'use strict': the FIRST live Firestore snapshot does an
+   ASSIGNMENT (fsOrders = …) → ReferenceError inside the onSnapshot callback →
+   ordersLoaded never flips → the Orders tab sits on its skeleton forever.
+   jsdom/browser tests missed it because seeding window.fsOrders first makes the
+   assignment legal. Declared here, before any listener can fire. */
 let fsLeads = [], fsReviews = [];   /* 📋 V78 — declarations restored: their old home
    died with the Marketing renderers, but the live Firestore listeners (and the
    Reviews tab) still feed and read them. */

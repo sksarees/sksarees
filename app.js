@@ -7842,7 +7842,10 @@ document.addEventListener('click', function(e){
     e.preventDefault();
     if (!coValid()){   /* 🔴 V78 — red placeholders say it; no popup */
       co.editAddr = true;
-      try{ drawCo(); }catch(e2){}
+      /* 🔴 V78b (owner: "red color show" never showed) — drawCo() rebuilds every
+         input node, which threw away the .co-bad classes + red placeholders
+         coValid() had just painted on the OLD nodes. Repaint on the fresh ones. */
+      try{ drawCo(); coPaintBad(coBadFields()); }catch(e2){}
       return;
     }
     co.editAddr = false;
@@ -7898,7 +7901,7 @@ document.addEventListener('click', function(e){
   const pmc = e.target.closest && e.target.closest('#pmContinue');
   if (pmc){
     e.preventDefault();
-    if (!coValid()){ try{ co.step = 1; co.editAddr = true; drawCo(); }catch(e2){} return; }   /* 🔴 V78 — no popup */
+    if (!coValid()){ try{ co.step = 1; co.editAddr = true; drawCo(); coPaintBad(coBadFields()); }catch(e2){} return; }   /* 🔴 V78 — no popup; V78b repaints the red on the redrawn step-1 form */
     if (co.data.payment === 'cod'){
       try{ doPlaceOrder('cod'); }catch(e2){ toast('⚠️ Could not place the order'); }
       return;
