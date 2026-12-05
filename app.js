@@ -2312,14 +2312,14 @@ function ymalCard(o){
       (out ? '<span class="yl-out">' + loc('இருப்பு இல்லை', 'స్టాక్ లేదు', 'ಸ್ಟಾಕ್ ಇಲ್ಲ', 'Out of stock', 'സ്റ്റോക്ക് ഇല്ല') + '</span>' : '') +
       (o.score ? '<span class="yl-match">' + o.score + '% ' + loc('பொருத்தம்', 'సరిపోలిక', 'ಹೊಂದಾಣಿಕೆ', 'match', 'പൊരുത്തം') + '</span>' : '') +
     '</a>' +
-    '<button type="button" class="yl-heart' + (wish ? ' on' : '') + '" data-wish="' + esc(p.id) + '" aria-label="' + (wish ? 'Remove from wishlist' : 'Save to wishlist') + '">' + (wish ? '❤️' : '🤍') + '</button>' +
     '<div class="yl-b">' +
       '<h3 class="yl-n"><a href="' + esc(url) + '">' + esc(smartTitle(p)) + '</a></h3>' +
       '<p class="yl-id">' + esc(p.sku || p.id || '') + (o.reason ? ' · ' + esc(o.reason) : '') + '</p>' +
       '<p class="yl-price"><b>' + money(price) + '</b>' + (pct > 0 ? '<s>' + money(mrp) + '</s>' : '') + '</p>' +
       (p.stock != null && +p.stock > 0 && +p.stock <= 5 ? '<p class="yl-stock">🔥 ' + loc('கடைசி ' + p.stock + ' மட்டும்', 'చివరి ' + p.stock + ' మాత్రమే', 'ಕೊನೆಯ ' + p.stock + ' ಮಾತ್ರ', 'Only ' + p.stock + ' left', 'വെറും ' + p.stock + ' എണ്ണം') + '</p>' : '') +
       '<div class="yl-a">' +
-        '<button type="button" class="yl-qv" data-yqv="' + esc(p.id) + '" aria-label="Quick view">👁</button>' +
+        /* 📡 V79 (owner: quick view out, wishlist moves into the action row) */
+        '<button type="button" class="yl-wl' + (wish ? ' on' : '') + '" data-wish="' + esc(p.id) + '" aria-label="' + (wish ? 'Remove from wishlist' : 'Save to wishlist') + '">' + (wish ? '❤️' : '🤍') + ' ' + loc('விஷ்லிஸ்ட்', 'విష్‌లిస్ట్', 'ವಿಶ್‌ಲಿಸ್ಟ್', 'Wishlist', 'വിഷ್‌ലിസ്റ്റ്') + '</button>' +
         '<button type="button" class="yl-cart" data-add="' + esc(p.id) + '">🛒 ' + loc('கார்ட்', 'కార్ట్', 'ಕಾರ್ಟ್', 'Add', 'കാർട്ട്') + '</button>' +
         (out ? '<a class="yl-buy dis" href="' + esc(url) + '">' + loc('விவரம்', 'వివరాలు', 'ವಿವರ', 'Details', 'വിവരങ്ങൾ') + '</a>'
              : '<button type="button" class="yl-buy" data-buynow="' + esc(p.id) + '" data-qty="1">' + loc('இப்போதே வாங்க', 'ఇప్పుడే కొనండి', 'ಈಗಲೇ ಖರೀದಿಸಿ', 'Buy Now', 'ഇപ്പോൾ വാങ്ങൂ') + '</button>') +
@@ -6445,8 +6445,12 @@ function msOStatus(o){
      owner's verdict overrides everything else she would otherwise see. */
   if (o && o.payment === 'upi' && o.paymentRejected && !o.paidConfirmed)
     return { key: 'payfail', tone: 'bad', title: loc('பணம் தோல்வி — மீண்டும் முயற்சிக்கவும்', 'చెల్లింపు విఫలం — మళ్లీ ప్రయత్నించండి', 'ಪಾವತಿ ವಿಫಲ — ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', 'Payment failed — please try again', 'പേയ്മെന്റ് പരാജയം — വീണ്ടും ശ്രമിക്കൂ') };
+  /* 🗑️ V79 (owner: "admin delete order customer show order deleted") */
+  if (o && o.deletedByShop) return { key: 'deleted', tone: 'bad', title: loc('கடையால் நீக்கப்பட்டது', 'షాప్ తీసివేసింది', 'ಅಂಗಡಿ ತೆಗೆದುಹಾಕಿದೆ', 'Order deleted by the shop', 'കട ഇല്ലാതാക്കി') };
   if (st === 'cancelled') return { key: 'cancelled', title: loc('ஆர்டர் ரத்து', 'ఆర్డర్ రద్దు', 'ಆರ್ಡರ್ ರದ್ದು', 'Order Cancelled', 'ഓർഡർ റദ്ദാക്കി'), sub: loc('டெலிவரி நடக்கல', 'డెలివరీ జరగలేదు', 'ಡೆಲಿವರಿ ನಡೆಯಲಿಲ್ಲ', 'Delivery was unsuccessful', 'ഡെലിവറി നടന്നില്ല'), tone: 'bad' };
   if (st === 'delivered') return { key: 'delivered', title: loc('டெலிவரி ஆனது', 'డెలివరీ అయింది', 'ಡೆಲಿವರಿ ಆಯಿತು', 'Delivered', 'ഡെലിവറി കഴിഞ്ഞു'), sub: '', tone: 'good' };
+  /* 📦 V79 (owner: packed status too) */
+  if (st === 'packed') return { key: 'packed', title: loc('பேக் செய்யப்பட்டது — அனுப்ப தயார்', 'ప్యాక్ అయింది — పంపడానికి సిద్ధం', 'ಪ್ಯಾಕ್ ಆಗಿದೆ — ಕಳುಹಿಸಲು ಸಿದ್ಧ', 'Packed — ready to dispatch', 'പാക്ക് ചെയ്തു — അയയ്ക്കാൻ തയ്യാർ'), sub: '', tone: 'go' };
   if (st === 'shipped') return { key: 'shipped', title: loc('வழியில இருக்கு', 'దారిలో ఉంది', 'ದಾರಿಯಲ್ಲಿದೆ', 'On the way', 'വഴിയിലുണ്ട്'), sub: '', tone: 'go' };
   if (st === 'confirmed') return { key: 'confirmed', title: loc('ஆர்டர் உறுதி', 'ఆర్డర్ నిర్ధారణ', 'ಆರ್ಡರ್ ದೃಢೀಕರಣ', 'Order Confirmed', 'ഓർഡർ സ്ഥിരീകരിച്ചു'), sub: '', tone: 'go' };
   /* pending */
@@ -6466,6 +6470,17 @@ function msOAmount(o){
 /* one row in the list */
 function msOrderRow(o){
   const s = msOStatus(o);
+  /* 🗑️ V79 — a shop-deleted order stays visible as an honest tombstone card */
+  if (o && o.deletedByShop){
+    return '<article class="msord del">' +
+      '<div class="msord-img"><img src="' + esc(msOHero(o)) + '" alt="" loading="lazy" onerror="imgSafe(this)"></div>' +
+      '<div class="msord-b">' +
+        '<b class="msord-st bad">🗑️ ' + esc(s.title) + '</b>' +
+        '<span class="msord-sub" style="font-weight:800">#' + esc(o.id) + '</span>' +
+        '<span class="msord-sub">' + loc('கேள்விகள் இருந்தால் இந்த order id-உடன் WhatsApp-ல கேளுங்க.', 'ప్రశ్నలకు ఈ ఆర్డర్ id తో WhatsApp లో అడగండి.', 'ಪ್ರಶ್ನೆಗಳಿಗೆ ಈ ಆರ್ಡರ್ id ಜೊತೆ WhatsApp ನಲ್ಲಿ ಕೇಳಿ.', 'Questions? Message us this order id on WhatsApp.', 'ചോദ്യങ്ങൾക്ക് ഈ ഓർഡർ id ഉമായി WhatsApp-ൽ ചോദിക്കൂ.') + '</span>' +
+      '</div>' +
+    '</article>';
+  }
   const when = o.deliveredAt ? msODateLong(o.deliveredAt)
     : (o.deliverBy ? msODateLong(o.deliverBy)
       : (o.status === 'shipped' || o.status === 'confirmed' ? msODateLong(o.deliverBy || o.date) : ''));
@@ -6480,6 +6495,10 @@ function msOrderRow(o){
       /* 🧾 V65 — the Order ID was only visible inside the detail view, so a
          customer could not copy it for WhatsApp support or the Track-by-ID box. */
       '<span class="msord-sub" style="font-weight:800;letter-spacing:.2px">#' + esc(o.id) + '</span>' +
+      /* 🚚 V79 (owner: "customer tracking enable pannu with link") — the AWB
+         and the carrier's own tracking page, right on the list row. */
+      (o.trackingNo ? '<span class="msord-track">🚚 ' + esc(o.courierName || (((typeof courierById === 'function') ? (courierById(o.courier || '') || {}).name : '') || 'Courier')) + ' · ' + esc(o.trackingNo) +
+        (((typeof courierTrackUrl === 'function') && courierTrackUrl(o.courier || '', o.trackingNo)) ? ' <a href="' + esc(courierTrackUrl(o.courier || '', o.trackingNo)) + '" target="_blank" rel="noopener">' + loc('Track செய்யுங்கள்', 'ట్రాక్ చేయండి', 'ಟ್ರ್ಯಾಕ್ ಮಾಡಿ', 'Track parcel', 'ട്രാക്ക് ചെയ്യൂ') + ' ↗</a>' : '') + '</span>' : '') +
       '<span class="msord-meta">' + loc('சைஸ்', 'సైజ్', 'ಸೈಜ್', 'Size', 'സൈസ്') + ': ' + loc('ஃப்ரீ', 'ఫ్రీ', 'ಫ್ರೀ', 'Free', 'ഫ്രീ') + ' · ' + loc('எண்', 'క్యూ', 'ಕ್ವಾ', 'Qty', 'എണ്ണം') + ': ' + msOQty(o) + '</span>' +
       /* ⭐ V69 — a delivered order asks for a real review, and once she has
          written one the button turns into a thank-you instead of nagging. */
@@ -6496,7 +6515,7 @@ function msTrack(o){
   const orderD = msODate(o.date);
   const shipD = msODate(o.dispatchedAt);
   const delD = msODate(o.deliveredAt || o.deliverBy);
-  const idx = st === 'delivered' ? 3 : st === 'shipped' ? 2 : (st === 'confirmed' ? 1 : 0);
+  const idx = st === 'delivered' ? 3 : st === 'shipped' ? 2 : ((st === 'confirmed' || st === 'packed') ? 1 : 0);
   const steps = [
     { ic: '✓', lb: loc('ஆர்டர்', 'ఆర్డర్', 'ಆರ್ಡರ್', 'Ordered', 'ഓർഡർ'), dt: orderD },
     { ic: '✓', lb: loc('அனுப்பியது', 'పంపినది', 'ಕಳುಹಿಸಿದ್ದು', 'Shipped', 'അയച്ചു'), dt: shipD },
@@ -6632,6 +6651,8 @@ function renderOrdersPage(){
       '<button type="button" class="chip" data-of="placed">🆕 New</button>' +
       '<button type="button" class="chip" data-of="pending">⏳ Payment Pending</button>' +
       '<button type="button" class="chip" data-of="confirmed">✅ Confirmed</button>' +
+      '<button type="button" class="chip" data-of="packed">📦 Packed</button>' +
+      '<button type="button" class="chip" data-of="cancelled">🚫 Cancelled</button>' +
       '<button type="button" class="chip" data-of="shipped">🚚 Dispatched</button>' +
       '<button type="button" class="chip" data-of="delivered">✔ Delivered</button>' +
     '</div>' +
@@ -6732,7 +6753,8 @@ function statusTrack(o){
     ['placed',   '📝', 'Placed'],
     ['pending',  '⏳', 'Payment'],
     ['confirmed','✅', 'Confirmed'],
-    ['shipped',  '📦', 'Dispatched'],
+    ['packed',   '📦', 'Packed'],
+    ['shipped',  '🚚', 'Dispatched'],
     ['delivered','🏆', 'Delivered']
   ];
   const idx = steps.findIndex(s => s[0] === st);
@@ -6812,11 +6834,26 @@ function ordWatchVerdicts(list){
       if (!tk || __ordWatches[tk]) return;
       __ordWatches[tk] = FS.listenPayStatus(tk, st => {
         try{
-          if (!st || (!st.paid && !st.rejected)) return;
+          /* 📡 V79 — the doc now also carries the status mirror (st/awb/cn/del);
+             a mirror-only write (paid:false) is NOT a payment verdict. */
+          if (!st) return;
+          if (st.paid !== true && st.rejected !== true && !st.st && !st.awb && !st.cn && st.del !== true) return;
           const mine = (Store.orders || []).find(x => { try{ return payTokenOf(x) === tk; }catch(e3){ return false; } });
           if (!mine) return;
           if (st.paid === true){ mine.paidConfirmed = true; mine.paidClaimed = true; mine.paymentRejected = false; if (String(mine.status || '') === 'pending') mine.status = 'confirmed'; }
-          else { mine.paymentRejected = true; mine.paidConfirmed = false; if (String(mine.status || '') === 'confirmed') mine.status = 'pending'; }
+          else if (st.rejected === true){ mine.paymentRejected = true; mine.paidConfirmed = false; if (String(mine.status || '') === 'confirmed') mine.status = 'pending'; }
+          if (st.st){
+            mine.status = st.st;
+            const atIso = (st.at && st.at.toISOString) ? st.at.toISOString() : new Date().toISOString();
+            if (st.st === 'confirmed') mine.confirmedAt = mine.confirmedAt || atIso;
+            if (st.st === 'packed') mine.packedAt = mine.packedAt || atIso;
+            if (st.st === 'shipped') mine.dispatchedAt = mine.dispatchedAt || atIso;
+            if (st.st === 'delivered') mine.deliveredAt = mine.deliveredAt || atIso;
+            if (st.st === 'cancelled') mine.cancelledAt = mine.cancelledAt || atIso;
+          }
+          if (st.awb) mine.trackingNo = st.awb;
+          if (st.cn) mine.courierName = st.cn;
+          if (st.del === true) mine.deletedByShop = true;
           try{ payRememberLocal(mine); }catch(e3){}
           try{ Store.saveOrders(); }catch(e3){}
           try{ renderOrderList(); }catch(e3){}
@@ -7417,7 +7454,12 @@ document.addEventListener('click', function(e){
   if (ro){ e.preventDefault(); const o = myOrders().find(x => x.id === ro.dataset.reorder) || Store.orders.find(x => x.id === ro.dataset.reorder); if (o) orderAgain(o); return; }
   /* order detail fast toggle */
   const od = e.target.closest('[data-odetail]');
-  if (od){ e.preventDefault(); toggleDetail(od.dataset.odetail); return; }
+  if (od){
+    /* 📡 V79 — the Track-parcel link lives INSIDE the row now; a tap on it must
+       open the carrier, not swallow the click into the detail toggle. */
+    if (e.target.closest('a[href]')) return;
+    e.preventDefault(); toggleDetail(od.dataset.odetail); return;
+  }
   const cd = e.target.closest('[data-close-detail]');
   if (cd){ e.preventDefault(); if (openDetailId) toggleDetail(openDetailId); return; }
   /* ❤️ wishlist toggle (cards + product page) — must stop the card link nav */
@@ -8180,6 +8222,24 @@ function payWatchTokenStart(){
           payPaint();                     /* ❌ FAILED + retry */
           try{ window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(e){}
         }
+        /* 📡 V79 — the pay-link page hears the status mirror live too */
+        if (st.st || st.awb || st.del === true){
+          if (st.st){
+            __payOrder.status = st.st;
+            const atIso = (st.at && st.at.toISOString) ? st.at.toISOString() : new Date().toISOString();
+            if (st.st === 'confirmed') __payOrder.confirmedAt = __payOrder.confirmedAt || atIso;
+            if (st.st === 'packed') __payOrder.packedAt = __payOrder.packedAt || atIso;
+            if (st.st === 'shipped') __payOrder.dispatchedAt = __payOrder.dispatchedAt || atIso;
+            if (st.st === 'delivered') __payOrder.deliveredAt = __payOrder.deliveredAt || atIso;
+            if (st.st === 'cancelled') __payOrder.cancelledAt = __payOrder.cancelledAt || atIso;
+          }
+          if (st.awb) __payOrder.trackingNo = st.awb;
+          if (st.cn) __payOrder.courierName = st.cn;
+          if (st.del === true) __payOrder.deletedByShop = true;
+          window.__payOrder = __payOrder;
+          try{ payRememberLocal(__payOrder); }catch(e){}
+          payPaint();
+        }
       }catch(e){}
     }, () => { /* rules refused / offline — the poll below still runs */ });
   }catch(e){}
@@ -8767,7 +8827,7 @@ function payPaint(){
 
   app.innerHTML =
     '<header class="py2-top">' +
-      '<div class="py2-logo" aria-hidden="true">SK</div>' +
+      '<span class="py2-logo">' + SK_LOGOIMG + '</span>' +
       '<div class="py2-brand"><b>SK SAREES</b><span>' + L('பிரீமியம் சேலைகள் · Salem', 'ప్రీమియం చీరలు · Salem', 'ಪ್ರೀಮಿಯಂ ಸೀರೆಗಳು · Salem', 'Premium Sarees · Salem', 'പ്രീമിയം സാരികൾ · Salem') + '</span></div>' +
       '<span class="py2-secure">' + PY2_IC.lock + ' ' + L('Secure Payment', 'సురక్షిత చెల్లింపు', 'ಸುರಕ್ಷಿತ ಪಾವತಿ', 'Secure Payment', 'സുരക്ഷിത പേയ്മെന്റ്') + '</span>' +
     '</header>' +

@@ -3102,6 +3102,18 @@ const FS = {
   /* owner only — fired by "✅ Payment Received" / "❌ Not Received" in the
      admin Orders tab. Returns false when the rules refuse it, so the admin UI
      can say so out loud instead of pretending the customer was told. */
+  /* 📡 V79 — the customer-live status mirror. Firestore rules keep `orders`
+     admin-only on purpose, so the ONLY doc a customer may read is her own
+     payment_status/{token}. The admin writes a tiny mirror of every status
+     change / AWB / deletion here, and her Orders page hears it instantly. */
+  async mirrorOrder(token, patch){
+    const db = await this._getDb(); if (!db || !token) return false;
+    try{
+      await db.collection('payment_status').doc(String(token)).set(
+        Object.assign({}, patch || {}, { at: window.firebase.firestore.FieldValue.serverTimestamp() }), { merge: true });
+      return true;
+    }catch(e){ return false; }
+  },
   async setPayStatus(token, paid, rejected){
     const db = await this._getDb(); if (!db || !token) return false;
     try{
@@ -3627,6 +3639,10 @@ const NAV = [
   ['index.html', 'home'], ['shop.html', 'shop'], ['cart.html', 'cart'], ['orders.html', 'orders'], ['profile.html', 'profile'],
 ];
 const SK_LOGOSVG = '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4" fill="#E3C878"/><text x="12" y="16.8" text-anchor="middle" font-size="9.5" font-weight="800" fill="#B0144D" font-family="Arial, sans-serif">SK</text></svg>';
+/* 📡 V79 (owner: blogger logo jpg, "use all header small round logo") — the
+   real round logo image, with the old SVG monogram as an offline fallback. */
+const SK_LOGOIMG_URL = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhoxg9IueQIIa7BVPK0f2iLwnef2SqzyUQVmQO50Ob2ciT8W4ARwspI9A95gVVpTZbkHFVh1XResrLUtpikLkNcVdEPMnZqZYj2eYEE3JQTUNqFjM8tZ_jfF90m5r_FtSA5upDKBs4jKh2mr14M-WSjg5ULUY1VKW73D57NXtfra-BsA_6lMO9hBqaZ0Gg/s320/logo.jpg';
+const SK_LOGOIMG = '<img class="logo-img" src="' + SK_LOGOIMG_URL + '" alt="SK Sarees" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'\'"><span class="logo-badge" style="display:none">' + SK_LOGOSVG + '</span>';
 /* 🎬 reels drawer label — auto language (device) for te/kn users */
 function reelsDrawerLabel(){
   try{
@@ -3649,7 +3665,7 @@ function renderHeader(){
   <div class="topbar">
     <div class="wrap topbar-in">
       <button class="burger" id="btnMenu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <a class="logo" href="index.html"><span class="logo-badge">${SK_LOGOSVG}</span><span>${CONFIG.storeName}<small>Premium Sarees • Salem</small></span></a>
+      <a class="logo" href="index.html">${SK_LOGOIMG}<span>${CONFIG.storeName}<small>Premium Sarees • Salem</small></span></a>
       <nav class="desk-nav">
         <a href="index.html" class="${page==='home'?'on':''}">${t('home')}</a>
         <a href="shop.html" class="${page==='shop'?'on':''}">${t('shop')}</a>
@@ -3669,7 +3685,7 @@ function renderHeader(){
   </div>
   <div class="overlay" id="overlay"></div>
   <aside class="drawer" id="drawer">
-    <div class="drawer-head"><span class="logo-badge">${SK_LOGOSVG}</span><div><b>${CONFIG.storeName}</b><br><small style="opacity:.85;font-size:.72rem">2/130, Thoothanoor, Edanganasalai, Salem 637502</small></div></div>
+    <div class="drawer-head">${SK_LOGOIMG}<div><b>${CONFIG.storeName}</b><br><small style="opacity:.85;font-size:.72rem">2/130, Thoothanoor, Edanganasalai, Salem 637502</small></div></div>
     <nav class="drawer-nav" id="drawerNav">
       <a href="index.html">🏠 ${t('home')}</a>
       <a href="reels.html">${reelsDrawerLabel()}</a>
@@ -3708,7 +3724,7 @@ function renderFooter(){
   f.innerHTML = `
   <footer class="sk-footer">
     <div class="f-brand">
-      <span class="logo-badge">${SK_LOGOSVG}</span>
+      ${SK_LOGOIMG}
       <div><b>${CONFIG.storeName}</b><small>Premium Sarees • Salem</small></div>
     </div>
     <p class="f-alias">${CONFIG.storeName} is also searched as <b>SK Fancy Saree</b> / <b>SK Fancy Sarees</b>, Salem ·
@@ -4073,10 +4089,14 @@ function injectBottomNav(){
     const item = (href, ic, label, on, extra) =>
       '<a class="bn-i' + (on ? ' on' : '') + '" href="' + href + '"' + (extra || '') + '>' +
         '<span class="bn-ic">' + ic + '</span><small>' + label + '</small></a>';
+    /* 🧘 V79 (owner: "profile page bottom navigation make simple") — on the
+       profile page the bar drops Reels and the CSS paints it flat/monochrome. */
+    const simple = (page === 'profile');
+    if (simple) el.className = 'bot-nav simple';
     el.innerHTML =
       item('index.html', '🏠', 'Home', page === 'home') +
       item('shop.html', '🛍️', 'Shop', page === 'shop') +
-      item('reels.html', '🎬', 'Reels', page === 'reels') +
+      (simple ? '' : item('reels.html', '🎬', 'Reels', page === 'reels')) +
       item('orders.html', '📦', 'Orders', page === 'orders') +
       '<a class="bn-i' + (page === 'cart' ? ' on' : '') + '" id="bnCart" href="cart.html">' +
         '<span class="bn-ic">🛒<b class="bn-n" id="bnCartN"' + (n ? '' : ' hidden') + '>' + n + '</b></span><small>Cart</small></a>';

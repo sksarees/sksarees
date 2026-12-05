@@ -843,8 +843,8 @@ function renderAdmin(){
      to reconcile, so the e-mail IS the Firebase account. Escaped: it is data. */
   const who = String(ADMIN_CONNECT.email() || 'signed in').replace(/&/g, '&amp;').replace(/</g, '&lt;');
   app.innerHTML =
-    '<div class="admin-top"><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1>' +
-      '<p class="admin-sub">One login, every tool — orders and catalogue.</p></div>' +
+    '<div class="admin-top"><div style="display:flex;gap:10px;align-items:center"><span class="admin-logo">' + SK_LOGOIMG + '</span><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1>' +
+      '<p class="admin-sub">One login, every tool — orders and catalogue.</p></div></div>' +
     '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
       '<button type="button" class="btn btn-outline btn-sm" id="btnAlerts" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">🔔 Alerts</button>' +
       /* ☁️ the cloud-sync status pill adminStartCloud() writes into (:689).
@@ -1056,6 +1056,7 @@ function adminAutoDeliver(){
       if (fi >= 0) fsOrders[fi] = o;
       else Store.saveOrders();
       if (FS.enabled()) FS.updateStatus(o.id, 'delivered', { deliveredAt: o.deliveredAt }).catch(() => {});
+      try{ mirrorOrderStatus(o, { st: 'delivered' }); }catch(e){}   /* 📡 V79 */
       changed++;
       notifyAdmin('🚚 Auto-Delivered', o.id + ' — 7-day window passed', 'auto-deliver');
     });
@@ -2246,6 +2247,7 @@ function updateAwb(id, awb){
     ? ((c.name || 'Courier') + ' AWB format is ' + (c.awbHint || 'different') + ' — saved anyway')
     : '';
   o.trackingNo = v;
+  try{ mirrorOrderStatus(o, { awb: v, cn: String((c && c.name) || o.courierName || '') }); }catch(e){}   /* 📡 V79 */
   try{ Store.saveOrders(); }catch(e){}
   try{ if (typeof FS !== 'undefined' && FS.enabled()) FS.saveOrder(o); }catch(e){}
   toast(v ? (warn ? '⚠️ ' + warn + ': ' + v : '🚚 AWB saved — ' + v) : '🚚 AWB cleared');
@@ -2255,6 +2257,18 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t && t.tagName === 'INPUT' && t.dataset && t.dataset.awb !== undefined) updateAwb(t.dataset.awb, t.value);
 });
+/* 📡 V79 — customer-live mirror: every status / AWB / deletion the owner saves
+   is also written to payment_status/{payToken}, the one doc her customer's
+   device is allowed to read, so they see it WITHOUT refreshing. */
+function mirrorOrderStatus(o, patch){
+  try{
+    if (!o || typeof FS === 'undefined' || !FS.enabled() || !FS.mirrorOrder) return;
+    const tk = String(o.payToken || '');
+    if (!/^[A-Za-z0-9]{20,64}$/.test(tk)) return;
+    const pr = FS.mirrorOrder(tk, patch);
+    if (pr && pr.catch) pr.catch(() => {});
+  }catch(e){}
+}
 function updateStatus(id, status){
   /* ⏳ V66 duplicate-write guard — one order can never have two status writes
      in flight (a double tap, or a change event that fires twice). The card's
@@ -2344,6 +2358,7 @@ function updateStatus(id, status){
       else if (payExtra && payExtra.paymentRejected === true) publishPayVerdict(o, false, true);
       else if (/^(confirmed|processing|packed|shipped|out_for_delivery|delivered|complete)$/.test(String(status))) publishPayVerdict(o, true, false);
       else if (String(status) === 'cancelled') publishPayVerdict(o, false, !o.paidConfirmed);
+      mirrorOrderStatus(o, { st: String(status) });   /* 📡 V79 live mirror */
     }catch(e){}
     try{
       const pr = FS.updateStatus(id, status, extra);
@@ -4121,6 +4136,11 @@ document.addEventListener('click', e => {
   if (delo){
     const id = delo.dataset.delorder;
     if (!confirm('Delete order ' + id + '? This cannot be undone.')) return;
+    /* 📡 V79 — tell the customer FIRST (the order doc itself is about to vanish) */
+    try{
+      const dlo = (fsOrders || []).find(x => String(x.id) === String(id)) || (Store.orders || []).find(x => String(x.id) === String(id));
+      mirrorOrderStatus(dlo, { del: true });
+    }catch(e){}
     rememberAdminDeletedOrder(id);
     try{ Store.orders = Store.orders.filter(o => o.id !== id); Store.saveOrders(); }catch(e){}
     try{ fsOrders = (fsOrders || []).filter(o => o.id !== id); }catch(e){}
