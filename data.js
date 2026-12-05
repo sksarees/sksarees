@@ -4087,19 +4087,18 @@ function injectBottomNav(){
     el.id = 'botNav'; el.className = 'bot-nav';
     el.setAttribute('aria-label', 'Main');
     const item = (href, ic, label, on, extra) =>
-      '<a class="bn-i' + (on ? ' on' : '') + '" href="' + href + '"' + (extra || '') + '>' +
-        '<span class="bn-ic">' + ic + '</span><small>' + label + '</small></a>';
-    /* 🧘 V79 (owner: "profile page bottom navigation make simple") — on the
-       profile page the bar drops Reels and the CSS paints it flat/monochrome. */
-    const simple = (page === 'profile');
-    if (simple) el.className = 'bot-nav simple';
+      '<a class="bn-i' + (on ? ' on' : '') + '" href="' + href + '" aria-label="' + label + '" title="' + label + '"' + (extra || '') + '>' +
+        '<span class="bn-ic">' + ic + '</span></a>';
+    /* 🎯 V80 (owner: "home shop reels orders cart text remove use only logo") —
+       icons only; the words go away, aria-label/title keep it accessible. The
+       V79 "simple" profile variant is gone with them. */
     el.innerHTML =
       item('index.html', '🏠', 'Home', page === 'home') +
       item('shop.html', '🛍️', 'Shop', page === 'shop') +
-      (simple ? '' : item('reels.html', '🎬', 'Reels', page === 'reels')) +
+      item('reels.html', '🎬', 'Reels', page === 'reels') +
       item('orders.html', '📦', 'Orders', page === 'orders') +
-      '<a class="bn-i' + (page === 'cart' ? ' on' : '') + '" id="bnCart" href="cart.html">' +
-        '<span class="bn-ic">🛒<b class="bn-n" id="bnCartN"' + (n ? '' : ' hidden') + '>' + n + '</b></span><small>Cart</small></a>';
+      '<a class="bn-i' + (page === 'cart' ? ' on' : '') + '" id="bnCart" href="cart.html" aria-label="Cart" title="Cart">' +
+        '<span class="bn-ic">🛒<b class="bn-n" id="bnCartN"' + (n ? '' : ' hidden') + '>' + n + '</b></span></a>';
     document.body.appendChild(el);
     document.body.classList.add('has-botnav');
   }catch(e){}

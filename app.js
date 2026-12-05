@@ -2303,7 +2303,6 @@ function ymalCard(o){
   const price = +p.price || 0, mrp = +p.mrp || 0;
   const pct = mrp > price ? Math.round((mrp - price) / mrp * 100) : 0;
   const out = p.stock != null && +p.stock <= 0;
-  const wish = (Store.wish || []).includes(p.id);
   const url = productUrl(p);
   return '<article class="yl-card">' +
     '<a class="yl-img" href="' + esc(url) + '" aria-label="' + esc(p.name) + '">' +
@@ -2318,8 +2317,6 @@ function ymalCard(o){
       '<p class="yl-price"><b>' + money(price) + '</b>' + (pct > 0 ? '<s>' + money(mrp) + '</s>' : '') + '</p>' +
       (p.stock != null && +p.stock > 0 && +p.stock <= 5 ? '<p class="yl-stock">🔥 ' + loc('கடைசி ' + p.stock + ' மட்டும்', 'చివరి ' + p.stock + ' మాత్రమే', 'ಕೊನೆಯ ' + p.stock + ' ಮಾತ್ರ', 'Only ' + p.stock + ' left', 'വെറും ' + p.stock + ' എണ്ണം') + '</p>' : '') +
       '<div class="yl-a">' +
-        /* 📡 V79 (owner: quick view out, wishlist moves into the action row) */
-        '<button type="button" class="yl-wl' + (wish ? ' on' : '') + '" data-wish="' + esc(p.id) + '" aria-label="' + (wish ? 'Remove from wishlist' : 'Save to wishlist') + '">' + (wish ? '❤️' : '🤍') + ' ' + loc('விஷ்லிஸ்ட்', 'విష్‌లిస్ట్', 'ವಿಶ್‌ಲಿಸ್ಟ್', 'Wishlist', 'വിഷ್‌ലിസ്റ്റ്') + '</button>' +
         '<button type="button" class="yl-cart" data-add="' + esc(p.id) + '">🛒 ' + loc('கார்ட்', 'కార్ట్', 'ಕಾರ್ಟ್', 'Add', 'കാർട്ട്') + '</button>' +
         (out ? '<a class="yl-buy dis" href="' + esc(url) + '">' + loc('விவரம்', 'వివరాలు', 'ವಿವರ', 'Details', 'വിവരങ്ങൾ') + '</a>'
              : '<button type="button" class="yl-buy" data-buynow="' + esc(p.id) + '" data-qty="1">' + loc('இப்போதே வாங்க', 'ఇప్పుడే కొనండి', 'ಈಗಲೇ ಖರೀದಿಸಿ', 'Buy Now', 'ഇപ്പോൾ വാങ്ങൂ') + '</button>') +
@@ -6243,13 +6240,16 @@ function doWaOrder(){
    Back must leave the checkout flow entirely. We push one extra history entry
    and intercept the pop that tries to return into it: the browser lands on
    home instead of a half-filled checkout form that could be submitted twice. */
-function skGuardBackToHome(){
+/* ⬅️ V80 (owner: "after payment success page click back to go orders.html") —
+   Back from the success window / pay success now lands on HER ORDERS, never on
+   checkout and no longer on home either. Same one-pushState + popstate trick. */
+function skGuardBackToOrders(){
   try{
     if (window.__skBackGuard) return;
     window.__skBackGuard = 1;
     history.pushState({ skDone: 1 }, '', location.href);
     window.addEventListener('popstate', function(){
-      try{ location.replace(location.protocol + '//' + location.host + '/'); }catch(e){}
+      try{ location.replace(location.protocol + '//' + location.host + '/orders.html'); }catch(e){}
     });
   }catch(e){}
 }
@@ -6257,7 +6257,7 @@ function renderOrderComplete(o, viaWa){
   /* 🎉 V26 — order success = SMALL MODERN WINDOW (user request) instead of
      the old long success page. Behind it: a short thank-you screen. */
   const app = document.getElementById('app'); if (!app) return;
-  skGuardBackToHome();   /* ⬅️ V78 — Back from here goes home, not checkout */
+  skGuardBackToOrders();   /* ⬅️ V80 — Back from here goes to her Orders, not checkout */
   const t = o.totals || { itemsTotal: 0, shipping: 0, codFee: 0, discount: 0, grand: 0, eta: '' };
   const isUpi = (o.payment || '') === 'upi' || String(o.payment || '').indexOf('upi') === 0;
   const booking = isUpi ? t.grand : (t.shipping || 0);          /* 🚚 V48 COD = courier charge */
@@ -6828,7 +6828,11 @@ function ordWatchVerdicts(list){
   try{
     if (typeof FS === 'undefined' || !FS.enabled() || !FS.listenPayStatus) return;
     (list || []).forEach(o => {
-      if (!o || o.payment !== 'upi' || o.paidConfirmed || o.paymentRejected) return;
+      /* 📡 V80 (owner: "orders admin update show instent status") — V79's mirror
+         watch was still gated to UNSETTLED UPI orders, so a confirmed UPI order
+         or any COD order never heard packed/shipped/delivered live. Every order
+         that carries a payToken now keeps a live ear open. */
+      if (!o || o.deletedByShop) return;
       let tk = '';
       try{ tk = payTokenOf(o); }catch(e2){}
       if (!tk || __ordWatches[tk]) return;
@@ -8629,7 +8633,7 @@ function payPaint(){
   const items = (o.items || []);
   const qty = payQtyOf(o);
   const st = payStateOf(o);
-  if (st === 'paid') skGuardBackToHome();   /* ⬅️ V78 — success on the pay page too */
+  if (st === 'paid') skGuardBackToOrders();   /* ⬅️ V80 — success on the pay page too → Back = Orders */
   const due = PayLink.amountDue(o);
   const grand = PayLink.grand(o);
   const balance = Math.max(0, grand - due);
