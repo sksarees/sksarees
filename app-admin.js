@@ -337,11 +337,67 @@ function notifyAdmin(title, body, tag){
   try{ toast('🔔 ' + title + (body ? ' — ' + body : '')); }catch(e){}
   try{ __beep(); }catch(e){}
 }
+/* 🔔 V78 (owner: "alerts click panna last 10 poppup details kamikanum facebook
+   notification mathiri") — the bell no longer begs the browser for permission.
+   It opens a Facebook-style dropdown: the ten newest money-and-parcel events
+   across every order (placed · payment claimed · payment failed · confirmed ·
+   dispatched (+AWB) · delivered · cancelled), each with a relative time. Tap
+   the bell again or tap outside and it closes. Reads only, writes nothing. */
+function adminAlertEvents(){
+  const ev = [];
+  const src = (fsOrders && fsOrders.length) ? fsOrders : (Store.orders || []);
+  (src || []).forEach(o => {
+    if (!o || !o.id) return;
+    const c = o.customer || {}, t = o.totals || {};
+    const who = (c.name || 'Customer') + ' · ' + money(t.grand || 0);
+    const push = (ts, ic, txt) => {
+      const n = Date.parse(ts || '');
+      if (!n || isNaN(n)) return;
+      ev.push({ n: n, ic: ic, txt: txt + ' — #' + o.id + ' · ' + who, ago: new Date(n).toISOString() });
+    };
+    push(o.createdAt || o.date, '🛒', 'New order');
+    if (o.paidClaimed && !o.paidConfirmed) push(o.paidClaimedAt || o.createdAt || o.date, '💳', 'Payment claimed — verify');
+    if (o.paymentRejected) push(o.paymentRejectedAt || o.createdAt || o.date, '❌', 'Payment failed');
+    if (o.paidConfirmed) push(o.paidAt || o.confirmedAt || o.createdAt || o.date, '✅', 'Payment confirmed');
+    if (o.dispatchedAt) push(o.dispatchedAt, '📦', 'Dispatched' + (o.trackingNo ? ' · AWB ' + o.trackingNo : ''));
+    if (o.deliveredAt) push(o.deliveredAt, '🏆', 'Delivered');
+    if (o.cancelledAt) push(o.cancelledAt, '🚫', 'Cancelled');
+  });
+  ev.sort((a, b) => b.n - a.n);
+  return ev.slice(0, 10);
+}
 function enableAdminAlerts(){
-  if (!('Notification' in window)){ toast('⚠️ This browser does not support notifications'); return; }
-  Notification.requestPermission().then(p => {
-    toast(p === 'granted' ? '🔔 Order alerts ON — new orders will notify you!' : '⚠️ Notifications blocked — enable in browser settings');
-  }).catch(() => {});
+  const old = document.getElementById('admAlertsPanel');
+  if (old){ old.remove(); return; }
+  const btn = document.getElementById('btnAlerts'); if (!btn) return;
+  const ev = adminAlertEvents();
+  const panel = document.createElement('div');
+  panel.id = 'admAlertsPanel';
+  /* fixed to the VIEWPORT, not to .admin-top: the header clips overflow for its
+     rounded corners, which would eat an absolutely-positioned child */
+  const rr = btn.getBoundingClientRect();
+  const topPx = Math.round(rr.bottom + 6);
+  const rightPx = Math.max(8, Math.round((window.innerWidth || 360) - rr.right));
+  panel.setAttribute('style', 'position:fixed;top:' + topPx + 'px;right:' + rightPx + 'px;z-index:80;' +
+    'width:min(370px,94vw);max-height:70vh;overflow:auto;' +
+    'background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 38px rgba(20,10,5,.20)');
+  panel.innerHTML =
+    '<div style="padding:9px 12px;font-weight:900;font-size:.8rem;border-bottom:1px solid var(--line);background:#FBF7F2">' +
+      '🔔 Notifications — last ' + ev.length + '</div>' +
+    (ev.length
+      ? ev.map(e => '<div style="display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-bottom:1px solid #F1EAE2;font-size:.78rem">' +
+          '<span style="flex:0 0 auto" aria-hidden="true">' + e.ic + '</span>' +
+          '<span style="flex:1;min-width:0">' + esc(e.txt) +
+          '<small class="muted" style="display:block">' + esc(ooAgo({ date: e.ago, createdAt: e.ago })) + '</small></span></div>').join('')
+      : '<div class="muted" style="padding:16px 12px;font-size:.8rem">Nothing yet — new orders, payments and parcels will appear here.</div>');
+  document.body.appendChild(panel);
+  setTimeout(() => {
+    const close = e2 => {
+      if (panel.contains(e2.target) || e2.target === btn || (btn.contains && btn.contains(e2.target))) return;
+      panel.remove(); document.removeEventListener('click', close, true);
+    };
+    document.addEventListener('click', close, true);
+  }, 0);
 }
 function watchNewOrders(list){
   try{
@@ -436,8 +492,6 @@ function refreshAdminTab(){
     if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
     else if (adminTab === 'products') renderProducts();
     else if (adminTab === 'resellers') renderResellers();
-    else if (adminTab === 'leads') renderLeads();
-    else if (adminTab === 'push') renderPush();
     else if (adminTab === 'coupons') renderCoupons();
     else if (adminTab === 'feed') renderFeed();
   }catch(e){}
@@ -731,7 +785,7 @@ function adminStartCloud(){
       if (!db) return;
       db.collection('abandoned').onSnapshot(snap => {
         const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { device: x.id })));
-        fsAbandoned = l; if (adminTab === 'push') renderPush();
+        fsAbandoned = l;
       }, () => {});
       db.collection('resellers').onSnapshot(snap => {
         const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { code: x.id })));
@@ -740,7 +794,6 @@ function adminStartCloud(){
       db.collection('leads').onSnapshot(snap => {
         const l = []; snap.forEach(x => l.push(Object.assign({}, x.data(), { lid: x.id })));
         fsLeads = l; watchNewLeads(l);             /* 🔔 new lead alert */
-        if (adminTab === 'leads') renderLeads();
       }, () => {});
     }).catch(() => {});
     FS._getDb().catch(() => {});
@@ -767,23 +820,19 @@ function renderAdmin(){
   const app = document.getElementById('adminApp'); if (!app) return;
   /* 🚚 V77 — NEW SHELL. Three groups, THIRTEEN facilities. The previous bar had
      nine buttons while switchTab() understood thirteen: Leads, Push, Meta Ads and
-     Status Posts were complete features with NO way to reach them — no button and
-     no overflow menu, and leads/push were even re-rendered on data arrival for a
-     screen nobody could open. The rebuild brief ("already iruka ella vasathiyum
-     venum") makes exposing all thirteen the acceptance test.
-
-     ids are unchanged (tabOrders … tabResellers) and the four orphans gain
-     tabLeads / tabPush / tabMetaads / tabStatus, so every existing binding, test
-     and switchTab() call still resolves. Navigation is ONE delegated listener on
-     #admNav, so re-rendering the shell can never leak duplicate handlers.      */
+     V78 (owner): the Marketing group is GONE — Leads, Push, Meta Ads and Status
+     Posts were removed from the panel entirely, renderers and helpers included,
+     so NINE facilities remain (Sales 5 + Catalogue 4). The storefront still
+     collects leads and abandoned carts still land in Firestore — only the admin
+     screens are gone. Navigation is ONE delegated listener on #admNav, so
+     re-rendering the shell can never leak duplicate handlers.                */
   const GROUPS = [
     ['Sales',     [['orders','📋','Orders'], ['dashboard','📊','Dashboard'], ['manual','📝','Manual Order'], ['coupons','🎟️','Coupons'], ['resellers','💰','Resellers']]],
     ['Catalogue', [['products','🛍️','Products'], ['bulk','📥','Bulk Edit'], ['feed','📦','Catalog'], ['reviews','⭐','Reviews']]],
-    ['Marketing', [['leads','🧲','Leads'], ['push','🔔','Push'], ['metaads','📣','Meta Ads'], ['status','📲','Status Posts']]]
   ];
   const TABID = { orders:'tabOrders', dashboard:'tabDashboard', manual:'tabManual', coupons:'tabCoupons',
                   resellers:'tabResellers', products:'tabProducts', bulk:'tabBulk', feed:'tabFeed',
-                  reviews:'tabReviews', leads:'tabLeads', push:'tabPush', metaads:'tabMetaads', status:'tabStatus' };
+                  reviews:'tabReviews' };
   const nav = GROUPS.map(g =>
     '<div class="adm-grp"><span class="adm-grp-h">' + g[0] + '</span><div class="adm-grp-b">' +
     g[1].map(t =>
@@ -795,7 +844,7 @@ function renderAdmin(){
   const who = String(ADMIN_CONNECT.email() || 'signed in').replace(/&/g, '&amp;').replace(/</g, '&lt;');
   app.innerHTML =
     '<div class="admin-top"><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1>' +
-      '<p class="admin-sub">One login, every tool — orders, catalogue and marketing.</p></div>' +
+      '<p class="admin-sub">One login, every tool — orders and catalogue.</p></div>' +
     '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
       '<button type="button" class="btn btn-outline btn-sm" id="btnAlerts" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">🔔 Alerts</button>' +
       /* ☁️ the cloud-sync status pill adminStartCloud() writes into (:689).
@@ -852,7 +901,7 @@ function renderAdmin(){
 
 function switchTab(t){
   adminTab = t;
-  ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabResellers','tabFeed','tabCoupons','tabDashboard','tabLeads','tabPush','tabMetaads','tabStatus'].forEach(id => {
+  ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabResellers','tabFeed','tabCoupons','tabDashboard'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('on', id === 'tab' + t[0].toUpperCase() + t.slice(1));
   });
@@ -866,10 +915,6 @@ function switchTab(t){
     else if (t === 'coupons') renderCoupons();
     else if (t === 'resellers') renderResellers();
     else if (t === 'feed') renderFeed();
-    else if (t === 'leads') renderLeads();
-    else if (t === 'push') renderPush();
-    else if (t === 'metaads') renderMetaAds();
-    else if (t === 'status') renderStatusPosts();
     else if (t === 'dashboard') renderDashboard();
   }catch(e){ body.innerHTML = '<div class="empty"><div class="e-ic">⚠️</div><b>Could not load</b></div>'; }
 }
@@ -3543,98 +3588,6 @@ function couponAct(i, del){
    · generates ad headline / primary text / CTA + tracking link
    · copy buttons + WhatsApp/Telegram share + open Meta Ads Manager
    · optional discount code to sweeten the ad */
-function renderMetaAds(){
-  const body = document.getElementById('tabBody');
-  const picks = PRODUCTS.slice(0, 60);
-  const opt = id => '<option value="' + esc(id) + '">' + esc(byId(id) ? byId(id).name : id) + ' — ' + money(byId(id) ? byId(id).price : 0) + '</option>';
-  body.innerHTML =
-    '<div class="form-card"><h3>📣 Meta Ads — Ad Builder</h3>' +
-      '<p class="small muted">Pick a saree → we write the ad for you → copy it into Meta Ads Manager (or share on WhatsApp). Every ad carries a <b>tracking link</b> so you can see clicks &amp; orders.</p>' +
-      '<div class="field"><label>1️⃣ Choose product</label><select id="maProd" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:12px">' +
-        picks.map(p => opt(p.id)).join('') + '</select></div>' +
-      '<div class="field"><label>2️⃣ Discount coupon (optional)</label><input id="maCoupon" placeholder="e.g. AADI10 — leave empty for none" style="text-transform:uppercase"></div>' +
-      '<button type="button" class="btn btn-maroon" id="maGen" style="margin-top:4px">✨ Generate Ad</button></div>' +
-    '<div class="form-card" id="maOut" style="display:none"></div>' +
-    '<div class="form-card"><h3>📊 Quick actions</h3>' +
-      '<div style="display:grid;gap:8px;grid-template-columns:1fr 1fr">' +
-        '<a class="btn btn-outline btn-sm" href="https://www.facebook.com/adsmanager" target="_blank" rel="noopener">🖥️ Open Meta Ads Manager</a>' +
-        '<a class="btn btn-outline btn-sm" href="https://business.facebook.com/events_manager" target="_blank" rel="noopener">📈 Events Manager (Pixel)</a>' +
-        '<a class="btn btn-outline btn-sm" href="https://business.facebook.com" target="_blank" rel="noopener">🏢 Business Suite</a>' +
-        '<a class="btn btn-outline btn-sm" href="' + waLink('Hi! I am promoting my saree store on Meta ads — any tips for our area? 😊') + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>Ad tips on WhatsApp</a>' +
-      '</div>' +
-      '<p class="small muted" style="margin-top:10px">💡 <b>Tip:</b> the Meta Pixel is already installed — ads will automatically track AddToCart, InitiateCheckout &amp; Purchase. Start with ₹100–₹300/day targeting Tamil Nadu &amp; Karnataka, women 25–50.</p></div>';
-  document.getElementById('maGen').addEventListener('click', maGenerate);
-}
-function maGenerate(){
-  const out = document.getElementById('maOut'); if (!out) return;
-  const id = document.getElementById('maProd').value;
-  const p = byId(id); if (!p) return;
-  const coupon = document.getElementById('maCoupon').value.trim().toUpperCase();
-  const page = (CONFIG.siteUrl || (location.origin + location.pathname.replace(/[^/]*$/, ''))) + '/';
-  /* ✅ correct URL: product.html?id=X&coupon=Y — never a second ? */
-  const link = page + 'product.html?id=' + encodeURIComponent(p.id) + (coupon ? '&coupon=' + encodeURIComponent(coupon) : '');
-  const off = offPct(p);
-  const price = money(p.price);
-  const mrp = p.mrp ? money(p.mrp) : '';
-  const headline = p.name + (off ? ' — ' + off + '% OFF' : '');
-  const waNum = /^[6-9]\d{9}$/.test(String(CONFIG.waNumber).replace(/\D/g, '')) ? '91' + String(CONFIG.waNumber).replace(/\D/g, '') : String(CONFIG.waNumber).replace(/\D/g, '');
-  const primary = `💜 ${p.name}\n\n✨ Price: ${price}${mrp ? ' (MRP ' + mrp + ')' : ''}\n${off ? '🔥 Save ' + off + '% today!' : ''}\n🚚 Fast dispatch 12–24h • Free shipping ₹999+\n💵 COD available • UPI (GPay/PhonePe/Paytm)\n\n${coupon ? '🎟️ Use coupon ' + coupon + ' for extra discount!\n' : ''}👉 Order on WhatsApp: wa.me/${waNum}\n🔗 ${link}`;
-  out.style.display = 'block';
-  out.innerHTML =
-    '<h3 style="font-size:1rem;font-weight:800;margin-bottom:6px">✅ Ad ready — copy &amp; paste</h3>' +
-    '<div style="display:grid;gap:8px;margin-bottom:10px">' +
-      '<div><label class="small muted" style="font-weight:800">Headline</label><textarea id="maHead" rows="1" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px;font-size:.85rem;background:#fff;outline:none">' + esc(headline) + '</textarea></div>' +
-      '<div><label class="small muted" style="font-weight:800">Primary text</label><textarea id="maBody" rows="7" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px;font-size:.82rem;background:#fff;outline:none">' + esc(primary) + '</textarea></div>' +
-    '</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      '<button type="button" class="btn btn-outline btn-sm" data-copy="' + esc(primary) + '" style="width:auto">📋 Copy Ad Text</button>' +
-      '<a class="btn btn-wa btn-sm" href="' + waLink('Please promote my saree: ' + headline + ' — ' + link) + '" target="_blank" rel="noopener" style="width:auto"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>Send to my WhatsApp</a>' +
-      '<a class="btn btn-gold btn-sm" href="https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link) + '" target="_blank" rel="noopener" style="width:auto">📤 Share on Facebook</a>' +
-    '</div>' +
-    '<p class="small muted" style="margin-top:10px">🔗 Tracking link: <b style="word-break:break-all">' + esc(link) + '</b> <button type="button" class="btn btn-ghost btn-sm" data-copy="' + esc(link) + '" style="width:auto;min-height:28px;padding:3px 10px">Copy</button></p>' +
-    '<p class="small muted">📷 Ad image: use <b>' + esc(p.img) + '</b> (or any of the ' + ((p.images || []).length) + ' product photos).</p>';
-}
-
-/* ============================ LEADS (customer numbers from first-load popup) ============================
-   Every number collected on first visit (coupon popup) is saved here —
-   local sk_lead_list + Firestore leads — with name, phone, code & date.
-   WhatsApp / call each lead to convert them into orders. */
-let fsLeads = [];
-function renderLeads(){
-  const body = document.getElementById('tabBody');
-  /* merge local + Firestore (dedupe by phone) */
-  const merged = [];
-  const seen = {};
-  try{ const l = JSON.parse(localStorage.getItem('sk_lead_list') || '[]'); l.forEach(x => { const k = String(x.phone); if (!seen[k]){ seen[k] = 1; merged.push(x); } }); }catch(e){}
-  (fsLeads || []).forEach(x => { if (!x || !x.phone) return; const k = String(x.phone); if (!seen[k]){ seen[k] = 1; merged.push(x); } });
-  merged.sort((a, b) => (b.date || 0) - (a.date || 0));
-  body.innerHTML =
-    '<div class="form-card"><h3>📋 Customer Leads — collected on first visit</h3>' +
-      '<p class="small muted">Numbers captured from the welcome-offer popup. Contact them on WhatsApp — they already wanted the coupon! Total: <b>' + merged.length + '</b>.</p></div>' +
-    '<div id="leadList"></div>';
-  const wrap = document.getElementById('leadList');
-  if (!merged.length){
-    wrap.innerHTML = '<div class="empty"><div class="e-ic">📋</div><b>No leads yet</b>When visitors enter their number in the ₹50-off popup, they appear here.</div>';
-    return;
-  }
-  wrap.innerHTML = merged.map((r, i) => {
-    const when = r.date ? fmtDT(r.date) : '—';
-    const msg = '🎉 Hi ' + (r.name || 'there') + '! Your SK Sarees 5% OFF coupon (' + (r.code || 'SHARE5') + ') is ready — shop now & save! 🪡\n\n👉 https://www.sksaree.shop/shop.html';
-    return '<div class="order-card">' +
-      '<div class="oc-top"><b>👤 ' + esc(r.name || 'Customer') + '</b><span class="status-pill status-delivered">🎟️ ' + esc(r.code || 'SHARE5') + '</span></div>' +
-      '<div class="oc-items">📱 ' + esc(r.phone) + ' • ' + when + '</div>' +
-      '<div class="oc-btns" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-        '<a class="btn btn-wa btn-sm" style="width:auto" href="' + waLink(msg, r.phone) + '" target="_blank" rel="noopener">💬 Send Offer</a>' +
-        '<a class="btn btn-gold btn-sm" style="width:auto" href="tel:+91' + esc(String(r.phone).replace(/\D/g, '')) + '">📞 Call</a>' +
-        '<a class="btn btn-outline btn-sm" style="width:auto" href="sms:+91' + esc(String(r.phone).replace(/\D/g, '')) + '?body=' + encodeURIComponent('Hi! Your 5% OFF coupon is ready: ' + (r.code || 'SHARE5')) + '">📱 SMS</a>' +
-      '</div></div>';
-  }).join('');
-}
-
-/* 🖼️ feed/product image URL — Google needs REAL image files at
-   https://www.sksaree.shop/product/<sku>.jpg. data: URIs are NEVER used in
-   feeds; a product photo that is a data URI is referenced as its sku.jpg
-   file instead. (Product page links use the classic product.html?id= format.) */
 function feedImg(p, base){
   try{
     const raw = String(p && p.img || '').trim();
@@ -3927,216 +3880,6 @@ function renderFeed(){
    copy text / share on WhatsApp / download a shareable STATUS IMAGE (1080×1080
    with the saree photo, name, price & offers). Share daily on WhatsApp status,
    Instagram, Facebook → more visitors & orders. */
-function statusPostFor(p){
-  const off = offPct(p);
-  const price = money(p.price), mrp = p.mrp ? money(p.mrp) : '';
-  const d = new Date();
-  const dateStr = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
-  const link = (CONFIG.siteUrl || location.origin) + '/product.html?id=' + encodeURIComponent(p.id);
-  const text =
-    '🪡 ** இன்றைய சேலை ஸ்பெஷல் — ' + dateStr + ' ** 🎉\n\n' +
-    '✨ ' + p.name + '\n' +
-    '💰 விலை: ' + price + (off ? ' (' + off + '% OFF)' : '') + (mrp ? ' | MRP ' + mrp : '') + '\n' +
-    '🧵 ' + (p.fabric || 'Premium') + (p.color ? ' • ' + p.color : '') + '\n' +
-    '🚚 ₹999+ மேல இலவச டெலிவரி • 💵 COD & UPI உண்டு\n' +
-    '✅ 7 நாள் ரிட்டர்ன் • ⏱ 24–48 மணி நேர டிஸ்பாட்ச்\n' +
-    'South India-வின் நம்பர் 1 சேலை ஸ்டோர் 🏆\n\n' +
-    '👉 ' + link + '\n\n' +
-    '🔥 WhatsApp-ல பகிருங்க — உங்களுக்கும் ' + (CONFIG.resellerMarginPct || 5) + '% மார்கின்! 🎁\n' +
-    '#SKSarees #SareeOfTheDay #SalemSarees #SouthIndiaSarees #WeddingSarees #Pongal #Diwali';
-  return { text, link, dateStr, off };
-}
-/* render a 1080×1080 status image (canvas) → download as JPG */
-function statusImage(p){
-  return new Promise(resolve => {
-    try{
-      const W = 1080, H = 1080;
-      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      const ctx = cv.getContext('2d');
-      if (!ctx){ resolve(null); return; }
-      /* background gradient */
-      const g = ctx.createLinearGradient(0, 0, W, H);
-      g.addColorStop(0, '#D81B60'); g.addColorStop(1, '#8A0F3C');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      /* gold inner border */
-      ctx.strokeStyle = '#e8c66a'; ctx.lineWidth = 14;
-      ctx.strokeRect(26, 26, W - 52, H - 52);
-
-      const draw = (img, imgOk) => {
-        try{
-          /* 🖼️ ORIGINAL product photo — top area, cover-cropped into a rounded card */
-          const phTop = 74, phH = 470, phPad = 74, phW = W - phPad * 2;
-          ctx.fillStyle = '#faf7f2'; ctx.fillRect(phPad, phTop, phW, phH);
-          ctx.save();
-          roundRect(ctx, phPad, phTop, phW, phH, 24); ctx.clip();
-          if (imgOk && img){
-            const iw = img.width || 800, ih = img.height || 600;
-            const s = Math.max(phW / iw, phH / ih);
-            const dw = iw * s, dh = ih * s;
-            ctx.drawImage(img, phPad + (phW - dw) / 2, phTop + (phH - dh) / 2, dw, dh);
-          } else {
-            /* fallback: clean SK monogram */
-            ctx.fillStyle = 'rgba(216,27,96,.12)'; ctx.fillRect(phPad, phTop, phW, phH);
-            ctx.fillStyle = '#D81B60'; ctx.font = 'bold 190px Georgia, serif'; ctx.textAlign = 'center';
-            ctx.fillText('SK', W / 2, phTop + phH / 2 + 60);
-          }
-          ctx.restore();
-          ctx.strokeStyle = 'rgba(232,198,106,.6)'; ctx.lineWidth = 3;
-          roundRect(ctx, phPad, phTop, phW, phH, 24); ctx.stroke();
-
-          /* ✍️ TEXT — clean centered alignment with generous spacing */
-          const cx = W / 2;
-          let y = phTop + phH + 66;
-          ctx.textAlign = 'center';
-          /* store line */
-          ctx.fillStyle = '#e8c66a'; ctx.font = 'bold 44px Georgia, serif';
-          ctx.fillText('🪡 SK SAREES — SALEM', cx, y); y += 66;
-          /* saree name (wrapped, max 3 lines) */
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 60px Georgia, serif';
-          const nameLines = wrapLines(ctx, String(p.name || 'Saree'), W - 200, 3);
-          nameLines.forEach(l => { ctx.fillText(l, cx, y); y += 66; });
-          y += 16;
-          /* price + discount pill */
-          ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 84px Arial, sans-serif';
-          ctx.fillText('₹' + Number(p.price || 0).toLocaleString('en-IN'), cx, y); y += 40;
-          if (p.mrp > p.price){
-            ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '44px Arial, sans-serif';
-            const off = offPct(p);
-            ctx.fillText('MRP ₹' + Number(p.mrp).toLocaleString('en-IN') + (off ? '   •   ' + off + '% OFF' : ''), cx, y); y += 10;
-          }
-          y += 26;
-          /* offers card */
-          const oy = y;
-          const oLines = ['🚚 Free delivery above ₹999  •  💵 COD & UPI', '✅ 7-day returns  •  ⏱ 24–48h dispatch'];
-          const oh = 46 * oLines.length + 44;
-          roundRect(ctx, 90, oy, W - 180, oh, 22);
-          ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill();
-          ctx.strokeStyle = 'rgba(232,198,106,.5)'; ctx.lineWidth = 2; ctx.stroke();
-          ctx.fillStyle = '#fff'; ctx.font = '38px Arial, sans-serif';
-          oLines.forEach((l, i) => ctx.fillText(l, cx, oy + 62 + i * 48));
-          y = oy + oh + 58;
-          /* bottom line */
-          ctx.fillStyle = '#e8c66a'; ctx.font = 'bold 46px Arial, sans-serif';
-          ctx.fillText("🏆 South India's #1 saree store", cx, y); y += 54;
-          ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 40px Arial, sans-serif';
-          ctx.fillText('www.sksaree.shop', cx, y);
-        }catch(e){}
-        try{ resolve(cv.toDataURL('image/jpeg', 0.9)); }catch(e){ resolve(null); }
-      };
-
-      const img = new Image();
-      img.crossOrigin = /^https:/i.test(String(p.img || '')) ? 'anonymous' : '';
-      const t = setTimeout(() => draw(null, false), 6000);
-      img.onload = () => { clearTimeout(t); draw(img, true); };
-      img.onerror = () => { clearTimeout(t); draw(null, false); };
-      img.src = String(p.img || '');
-    }catch(e){ resolve(null); }
-  });
-}
-/* canvas rounded-rect helper */
-function roundRect(ctx, x, y, w, h, r){
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-function wrapLines(ctx, text, maxW, maxLines){
-  const words = String(text).split(' ');
-  const out = []; let line = '';
-  for (const w of words){
-    const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > maxW && line){
-      out.push(line); line = w;
-      if (out.length >= maxLines) return out;
-    } else line = test;
-  }
-  if (line) out.push(line);
-  return out;
-}
-function wrapText(ctx, text, x, y, maxW, lineH, maxLines){
-  const words = String(text).split(' ');
-  let line = '', n = 0;
-  for (const w of words){
-    const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > maxW && line){
-      ctx.fillText(line, x, y); y += lineH; line = w; n++;
-      if (n >= maxLines) return;
-    } else line = test;
-  }
-  if (line) ctx.fillText(line, x, y);
-}
-function renderStatusPosts(){
-  const body = document.getElementById('tabBody');
-  const pool = PRODUCTS.filter(p => !p.hidden && p.stock > 0 && p.img);
-  const day = Math.floor(Date.now() / 864e5);
-  const defId = pool.length ? pool[day % pool.length].id : '';
-  body.innerHTML =
-    '<div class="form-card"><h3>📱 Daily Status Post — viral content for social media</h3>' +
-      '<p class="small muted">Share this on <b>WhatsApp Status, Instagram, Facebook</b> every day — auto-rotates to a new saree daily. Customers see a fresh saree + offer → more visits & orders.</p>' +
-      '<div style="display:grid;gap:10px;grid-template-columns:1fr 1fr;margin-top:8px">' +
-        '<div class="field" style="margin:0"><label>🎀 Choose saree</label><select id="spProd" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff">' +
-          pool.map(x => '<option value="' + esc(x.id) + '"' + (x.id === defId ? ' selected' : '') + '>' + esc(x.name) + ' — ' + money(x.price) + '</option>').join('') +
-        '</select></div>' +
-        '<div class="field" style="margin:0"><label>🎲 or</label><button type="button" class="btn btn-outline" id="spSurprise" style="width:100%">🎲 Surprise Me (random saree)</button></div>' +
-      '</div>' +
-      '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-maroon" id="spCopy" style="width:auto;min-width:170px">📋 Copy Caption</button>' +
-        '<button type="button" class="btn btn-wa" id="spWa" style="width:auto;min-width:220px">💬 Share on WhatsApp</button>' +
-        '<button type="button" class="btn btn-buy" id="spImg" style="width:auto;min-width:240px">🖼️ Download Status Image (JPG)</button>' +
-      '</div>' +
-      '<p class="small muted" id="spInfo" style="margin-top:8px"></p></div>' +
-    '<div class="form-card"><h3>📝 Caption preview</h3><textarea id="spText" rows="10" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px;font-size:.78rem;background:var(--bg);outline:none;font-family:inherit"></textarea></div>' +
-    '<div class="form-card"><h3>🖼️ Status Image Preview</h3><p class="small muted">Uses the selected saree’s original Image URL from the product record.</p><img id="spPreview" alt="Status image preview" style="max-width:min(340px,100%);border-radius:12px;border:1px solid var(--line)"></div>';
-  const refill = () => {
-    const id = document.getElementById('spProd').value;
-    const p = byId(id);
-    if (!p) return;
-    const sp = statusPostFor(p);
-    document.getElementById('spText').value = sp.text;
-    document.getElementById('spInfo').innerHTML = '📅 Today: <b>' + sp.dateStr + '</b> • Saree of the day • Auto-rotates daily';
-    /* image preview + download */
-    statusImage(p).then(uri => {
-      const im = document.getElementById('spPreview');
-      if (im && uri) im.src = uri;
-      if (im && !uri) im.style.display = 'none';
-      document.getElementById('spImg').dataset.uri = uri || '';
-    });
-  };
-  document.getElementById('spProd').addEventListener('change', refill);
-  document.getElementById('spSurprise').addEventListener('click', () => {
-    const pool2 = PRODUCTS.filter(x => !x.hidden && x.stock > 0 && x.img);
-    if (!pool2.length) return;
-    const r = pool2[Math.floor(Math.random() * pool2.length)];
-    document.getElementById('spProd').value = r.id;
-    refill();
-    toast('🎲 ' + r.name);
-  });
-  document.getElementById('spCopy').addEventListener('click', () => {
-    copyText(document.getElementById('spText').value);
-    toast('📋 Caption copied — paste on WhatsApp Status!');
-  });
-  document.getElementById('spWa').addEventListener('click', () => {
-    const txt = document.getElementById('spText').value;
-    try{ window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener'); }catch(e){}
-  });
-  document.getElementById('spImg').addEventListener('click', () => {
-    const uri = document.getElementById('spImg').dataset.uri;
-    if (!uri){ toast('⏳ Image not ready yet — wait a second'); return; }
-    const a = document.createElement('a');
-    a.href = uri; a.download = 'sk-status-' + new Date().toISOString().slice(0, 10) + '.jpg';
-    document.body.appendChild(a); a.click(); a.remove();
-    toast('🖼️ Status image downloaded — share it!');
-  });
-  refill();
-}
-
-/* ============================ RESELLERS (Share & Earn) ============================
-   Shows every reseller: name, phone, code, orders count, total margin, and the
-   order details they brought in — so the owner can pay commission via GPay. */
-let fsResellers = [];
 function renderResellers(){
   const body = document.getElementById('tabBody');
   /* merge local + Firestore resellers (dedupe by code) */
@@ -4183,102 +3926,10 @@ function renderResellers(){
 }
 
 /* ============================ PUSH NOTIFICATIONS ============================ */
+let fsLeads = [], fsReviews = [];   /* 📋 V78 — declarations restored: their old home
+   died with the Marketing renderers, but the live Firestore listeners (and the
+   Reviews tab) still feed and read them. */
 let fsAbandoned = [];
-let pushPage = 1;                 /* abandoned carts pagination */
-const PUSH_PAGE_SIZE = 10;
-function allAbandoned(){
-  const localRec = (function(){ try{ const r = JSON.parse(localStorage.getItem('sk_abandoned') || 'null'); return r ? [r] : []; }catch(e){ return []; } })();
-  let all = (fsAbandoned || []).concat(localRec.filter(r => r && !(fsAbandoned || []).some(f => f.device === r.device)));
-  /* newest first */
-  all.sort((a, b) => ((b.time || 0) - (a.time || 0)) || (b.t || 0) - (a.t || 0));
-  return all;
-}
-function renderPush(){
-  const body = document.getElementById('tabBody');
-  const all = allAbandoned();
-  body.innerHTML =
-    '<div class="form-card"><h3>📣 Push Notifications</h3>' +
-      '<p class="small muted">Send abandoned-cart &amp; offer reminders straight to customers\' phones (needs HTTPS). ' +
-      'Subscribed visitors appear below when they leave items 30+ min.</p></div>' +
-    '<div class="form-card"><h3>🔑 Push Keys (VAPID)</h3>' +
-      '<p class="small muted">Public key is built into the site. Private key is used to sign pushes — only this browser needs it.</p>' +
-      '<textarea id="vkPriv" style="width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px;font-size:.72rem;background:#fff;outline:none;min-height:46px;font-family:monospace">' + esc(vapidPrivate()) + '</textarea>' +
-      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-outline btn-sm" id="vkSave" style="width:auto">💾 Save Key</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" id="vkTest" style="width:auto">🔔 Test on My Device</button>' +
-      '</div>' +
-      '<p class="small" id="vkMsg" style="margin-top:6px"></p></div>' +
-    '<div class="form-card"><h3>🧺 Abandoned Carts <span class="muted small">(' + all.length + ')</span></h3><div id="abList"></div>' +
-    '<div style="text-align:center;margin-top:10px"><button type="button" class="btn btn-outline" id="moreAb" style="width:auto;min-width:200px;display:none">Load More Carts ↓</button></div></div>';
-  document.getElementById('vkSave').addEventListener('click', () => {
-    saveVapidPrivate(document.getElementById('vkPriv').value.trim());
-    document.getElementById('vkMsg').innerHTML = '<b style="color:var(--green)">✅ Key saved</b>';
-  });
-  document.getElementById('vkTest').addEventListener('click', async () => {
-    const msg = document.getElementById('vkMsg');
-    try{
-      saveVapidPrivate(document.getElementById('vkPriv').value.trim());
-      const sub = await subscribePush();
-      if (!sub){ msg.innerHTML = '<b style="color:var(--red)">⚠️ Not subscribed — allow notifications & use HTTPS</b>'; return; }
-      await webPushSend(sub.toJSON(), JSON.stringify({ title: '🪡 SK Sarees', body: 'Push notifications work! You can now send cart reminders.', url: './cart.html' }));
-      msg.innerHTML = '<b style="color:var(--green)">✅ Push sent to your device!</b>';
-    }catch(e){ msg.innerHTML = '<b style="color:var(--red)">⚠️ Push service blocked from browser (' + esc(String(e.message||e).slice(0,80)) + ')</b> — use HTTPS, or send via WhatsApp instead.'; }
-  });
-  renderAbandonedList(all);
-}
-function renderAbandonedList(list){
-  const wrap = document.getElementById('abList'); if (!wrap) return;
-  if (!list.length){
-    wrap.innerHTML = '<p class="small muted">No abandoned carts yet — visitors who leave items 30+ min will appear here.</p>';
-    const mo = document.getElementById('moreAb'); if (mo) mo.style.display = 'none';
-    return;
-  }
-  /* first 10 (newest) + Load More */
-  const visible = list.slice(0, pushPage * PUSH_PAGE_SIZE);
-  wrap.innerHTML = visible.map((r, i) => {
-    const items = (r.items || []).map(it => esc(it.name) + ' ×' + it.qty).join(', ');
-    const when = r.time ? fmtDT(r.time) : '—';
-    const hasSub = !!(r.sub && r.sub.endpoint);
-    const cartUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + 'cart.html';
-    const msg = 'Hi! You left sarees in your cart 🧺\n\n' + items + '\n\n🎟️ Use coupon CARTOFFER for 1% off — offer valid today!\n\n👉 Complete your order: ' + cartUrl + '\n\nHappy shopping! 😊';
-    return '<div class="order-card">' +
-      '<div class="oc-top"><b>🧺 Abandoned cart</b><span class="status-pill ' + (hasSub ? 'status-delivered' : 'status-placed') + '">' + (hasSub ? '🔔 Push ready' : 'No push sub') + '</span></div>' +
-      '<div class="oc-items">' + when + (r.phone ? ' • 📱 ' + esc(r.phone) : '') + '<br>' + items + '<br><b>' + money(r.total || 0) + '</b></div>' +
-      '<div class="oc-btns" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-maroon btn-sm" data-pushsend="' + i + '" ' + (hasSub ? '' : 'disabled style="opacity:.5"') + '>📣 Send Push</button>' +
-        '<a class="btn btn-wa btn-sm" href="' + waLink(msg) + '" target="_blank" rel="noopener" style="width:auto"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>WhatsApp</a>' +
-        '<a class="btn btn-outline btn-sm" href="sms:+91' + CONFIG.waNumber + '?body=' + encodeURIComponent(msg) + '" style="width:auto">📱 SMS</a>' +
-      '</div></div>';
-  }).join('');
-  const mo = document.getElementById('moreAb');
-  if (mo){
-    const hasMore = pushPage * PUSH_PAGE_SIZE < list.length;
-    mo.style.display = hasMore ? 'inline-flex' : 'none';
-    mo.onclick = () => { pushPage++; renderAbandonedList(list); };
-  }
-}
-async function sendPushTo(i){
-  const all = allAbandoned();
-  const r = all[i]; if (!r) return;
-  const items = (r.items || []).map(it => esc(it.name) + ' ×' + it.qty).join(', ');
-  const payload = JSON.stringify({ title: '🧺 Your saree cart is waiting!', body: items + ' — use coupon CARTOFFER for 1% off.', url: './cart.html' });
-  try{
-    if (!(r.sub && r.sub.endpoint)) throw new Error('No push subscription');
-    await webPushSend(r.sub, payload);
-    toast('📣 Push sent!');
-  }catch(e){
-    toast('⚠️ Could not send push — ' + String(e.message || e).slice(0, 40));
-  }
-}
-
-/* ============================ REVIEWS ============================ */
-let fsReviews = [];
-let fsOrders = [];   /* cloud orders — runtime ONLY, never saved to sk_orders */
-let fsClaims = [];   /* 💳 V67 — customer payment claims (payment_claims/*) */
-/* Merge every claim into the cloud order it belongs to, so the Orders tab
-   shows "Customer says paid — VERIFY" + the UPI reference even when the
-   customer's own order update was refused by the security rules.
-   paidConfirmed is NEVER touched here — that stays the owner's decision. */
 function ooMergeClaims(list, claims){
   try{
     const m = {};
@@ -4322,7 +3973,10 @@ function renderReviews(){
     '<div class="rev-admin-row" style="display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px">' +
     '<span class="avatar" style="background:#D81B60;flex:0 0 auto;width:34px;height:34px;font-size:.8rem">' + esc((r.name || 'A')[0]) + '</span>' +
     '<div style="flex:1;min-width:0"><b style="font-size:.85rem">' + esc(r.name) + '</b> <span class="stars" style="display:inline">' + '★'.repeat(r.rating || 5) + '☆'.repeat(5 - (r.rating || 5)) + '</span>' +
-    '<small class="muted" style="display:block">on ' + esc(r.pname) + '</small>' +
+    /* 🛍️ V78 (owner: "admin review click panna antha product open aganum,
+       SKU-um kamikanum") — the product name is now a button: SKU in plain
+       sight, one tap opens that product in the manager. */
+    '<small class="muted" style="display:block">on <button type="button" class="btn btn-ghost btn-sm" data-revprod="' + esc(r.pid) + '" style="width:auto;min-height:0;padding:2px 7px;font-size:.72rem" title="Open this product">' + esc(r.pname) + ((byId(r.pid) || {}).sku ? ' · SKU ' + esc((byId(r.pid) || {}).sku) : '') + '</button></small>' +
     '<p style="font-size:.82rem;margin-top:3px;color:#4a3f38">' + esc(r.text) + '</p></div>' +
     '<button type="button" class="btn btn-ghost btn-sm" data-delreview="' + (r.fromFS ? 'fs::' + r.rid : 'local::' + r.pid + '::' + r.idx) + '">🗑️</button></div>').join('');
   const mo = document.getElementById('moreRevs');
@@ -4465,6 +4119,23 @@ document.addEventListener('click', e => {
     try{ if (FS.enabled()) FS._getDb().then(db => { if (db) db.collection('orders').doc(String(id)).delete().then(()=>toast('🗑️ Order deleted from Firestore')).catch(()=>toast('⚠️ Firestore delete failed — check internet')); }).catch(()=>{}); }catch(e){}
     renderFilters(); renderOrderList(); toast('🗑️ Order deleted'); return;
   }
+  const rvp = e.target.closest('[data-revprod]');
+  if (rvp){
+    const pid = rvp.dataset.revprod;
+    switchTab('products');
+    let tries = 0;
+    const open = () => {
+      tries++;
+      try{
+        const S = window.SKPM;
+        if (S && S.state && (S.state.list || []).some(x => String(x.id) === String(pid))){ S.openForm(pid); return; }
+      }catch(err){}
+      if (tries < 10) setTimeout(open, 300);
+      else toast('⚠️ Product list இன்னும் load ஆகல — Refresh அழுத்தி முயற்சிக்கவும்');
+    };
+    setTimeout(open, 80);
+    return;
+  }
   const delr = e.target.closest('[data-delreview]');
   if (delr){ deleteReview(delr.dataset.delreview); }
   /* ✅ reseller margin paid → reset count */
@@ -4490,9 +4161,6 @@ document.addEventListener('click', e => {
     }
     return;
   }
-  /* send push to an abandoned cart */
-  const ps = e.target.closest('[data-pushsend]');
-  if (ps){ sendPushTo(+ps.dataset.pushsend); return; }
   /* coupon toggle / delete */
   const cpt = e.target.closest('[data-cp-toggle]');
   if (cpt){ couponAct(+cpt.dataset.cpToggle, false); return; }

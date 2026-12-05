@@ -5933,16 +5933,25 @@ function drawUpiQR(){
    so on a phone she lands exactly where the problem is. The rules themselves
    are unchanged (name >= 2, a real 10-digit mobile, address >= 10, 6-digit
    PIN); only the feedback is new. */
+/* 🔴 V78 (owner: "please full name nu popup kamikama, fill pannatha idam
+   placeholder red colour-la error kamikanum") — each rule now carries its OWN
+   message, and that message becomes the field's placeholder in red. No popup:
+   the empty box itself says what is missing, in the box, where her eyes are. */
 function coBadFields(){
   const d = co.data || {};
   const bad = [];
   if (String(d.name || '').trim().length < 2)
-    bad.push(['coName', loc('பெயர்', 'పేరు', 'ಹೆಸರು', 'Name', 'പേര്')]);
+    bad.push(['coName', loc('பெயர்', 'పేరు', 'ಹೆಸರು', 'Name', 'പೇര്'),
+      loc('முழு பெயரை நிரப்பவும்', 'పూర్తి పేరు నింపండి', 'ಪೂರ್ಣ ಹೆಸರು ಭರ್ತಿ ಮಾಡಿ', 'Please fill full name', 'പൂർണ്ണ പേര് പൂരിപ്പിക്കൂ')]);
   if (!validPhone(d.phone))
-    bad.push(['coPhone', loc('WhatsApp எண்', 'WhatsApp నంబర్', 'WhatsApp ಸಂಖ್ಯೆ', 'WhatsApp number', 'WhatsApp നമ്പർ')]);
+    bad.push(['coPhone', loc('WhatsApp எண்', 'WhatsApp నంబర్', 'WhatsApp ಸಂಖ್ಯೆ', 'WhatsApp number', 'WhatsApp നമ്പർ'),
+      loc('10-இலக்க மொபைல் நம்பர் நிரப்பவும்', '10-అంకెల మొబైల్ నంబర్ నింపండి', '10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ಭರ್ತಿ ಮಾಡಿ', 'Please fill 10-digit mobile number', '10 അക്ക മൊബൈൽ നമ്പർ പൂരിപ്പിക്കൂ')]);
   if (String(d.address || '').trim().length < 10)
-    bad.push(['coAddr', loc('முகவரி', 'చిరునామా', 'ವಿಳಾಸ', 'Address', 'വിലാസം')]);
-  if (!/^\d{6}$/.test(String(d.pincode || '').trim())) bad.push(['coPin', 'PIN']);
+    bad.push(['coAddr', loc('முகவரி', 'చిరునామా', 'ವಿಳಾಸ', 'Address', 'വിലാಸം'),
+      loc('முழு முகவரியை நிரப்பவும்', 'పూర్తి చిరునామా నింపండి', 'ಪೂರ್ಣ ವಿಳಾಸ ಭರ್ತಿ ಮಾಡಿ', 'Please fill full address', 'പൂർണ്ണ വിലാസം പൂരിപ്പിക്കൂ')]);
+  if (!/^\d{6}$/.test(String(d.pincode || '').trim()))
+    bad.push(['coPin', 'PIN',
+      loc('6-இலக்க PIN நிரப்பவும்', '6-అంకెల PIN నింపండి', '6 ಅಂಕಿಯ PIN ಭರ್ತಿ ಮಾಡಿ', 'Please fill 6-digit PIN code', '6 അക്ക PIN പൂരിപ്പിക്കൂ')]);
   return bad;
 }
 function coPaintBad(bad){
@@ -5953,11 +5962,23 @@ function coPaintBad(bad){
       el.classList.remove('co-bad');
       el.removeAttribute('aria-invalid');
     });
+    const badIds = {}; (bad || []).forEach(b => { badIds[b[0]] = 1; });
+    ['coName', 'coPhone', 'coAddr', 'coPin'].forEach(id => {
+      if (badIds[id]) return;
+      const el = document.getElementById(id);
+      try{ if (el && el.dataset.phOrig !== undefined) el.placeholder = el.dataset.phOrig; }catch(e2){}
+    });
     (bad || []).forEach(b => {
       const el = document.getElementById(b[0]);
       if (!el) return;
       el.classList.add('co-bad');
       el.setAttribute('aria-invalid', 'true');
+      /* the error lives IN the box: original placeholder is kept in dataset
+         and restored the moment the field becomes valid again */
+      try{
+        if (!el.dataset.phOrig) el.dataset.phOrig = el.placeholder || '';
+        el.placeholder = b[2] || el.dataset.phOrig;
+      }catch(e2){}
     });
   }catch(e){}
 }
@@ -5965,7 +5986,6 @@ function coValid(){
   const bad = coBadFields();
   coPaintBad(bad);
   if (!bad.length) return true;
-  const names = bad.map(b => b[1]).join(', ');
   try{
     const first = document.getElementById(bad[0][0]);
     if (first){
@@ -5974,9 +5994,7 @@ function coValid(){
       setTimeout(() => { try{ first.focus({ preventScroll: true }); }catch(e){} }, 280);
     }
   }catch(e){}
-  toast('⚠️ ' + loc(names + ' — சரியா நிரப்புங்க', names + ' — సరిగ్గా నింపండి',
-                     names + ' — ಸರಿಯಾಗಿ ಭರ್ತಿ ಮಾಡಿ', 'Please fill: ' + names,
-                     names + ' — ശരിയായി പൂരിപ്പിക്കുക'));
+  /* 🔴 V78 — NO toast/popup: the red placeholders are the message now. */
   return false;
 }
 /* cart item → safe product ref (never crashes if product was deleted) */
@@ -6220,10 +6238,26 @@ function doWaOrder(){
     try{ window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(e){ try{ window.scrollTo(0, 0); }catch(e2){} }
   }catch(err){ console.warn(err); try{ renderOrderComplete({ id: genOrderId(), date: new Date().toISOString(), items: [], customer: co.data, payment:'cod', totals: coTotals(), status:'placed' }, true); }catch(e){} }
 }
+/* ⬅️ V78 (owner: "payment success aanathum back button click panna home page
+   than open aganum, checkout page poda kudathu") — once a success screen is up,
+   Back must leave the checkout flow entirely. We push one extra history entry
+   and intercept the pop that tries to return into it: the browser lands on
+   home instead of a half-filled checkout form that could be submitted twice. */
+function skGuardBackToHome(){
+  try{
+    if (window.__skBackGuard) return;
+    window.__skBackGuard = 1;
+    history.pushState({ skDone: 1 }, '', location.href);
+    window.addEventListener('popstate', function(){
+      try{ location.replace(location.protocol + '//' + location.host + '/'); }catch(e){}
+    });
+  }catch(e){}
+}
 function renderOrderComplete(o, viaWa){
   /* 🎉 V26 — order success = SMALL MODERN WINDOW (user request) instead of
      the old long success page. Behind it: a short thank-you screen. */
   const app = document.getElementById('app'); if (!app) return;
+  skGuardBackToHome();   /* ⬅️ V78 — Back from here goes home, not checkout */
   const t = o.totals || { itemsTotal: 0, shipping: 0, codFee: 0, discount: 0, grand: 0, eta: '' };
   const isUpi = (o.payment || '') === 'upi' || String(o.payment || '').indexOf('upi') === 0;
   const booking = isUpi ? t.grand : (t.shipping || 0);          /* 🚚 V48 COD = courier charge */
@@ -6407,6 +6441,10 @@ function msOStatus(o){
   const st = String((o && o.status) || 'pending');
   const paid = payIsClaimedByCustomer(o);
   const isCod = (o && o.payment) === 'cod';
+  /* ❌ V78 (owner: "payment failed admin kudutha customer-ku kamikanum") — the
+     owner's verdict overrides everything else she would otherwise see. */
+  if (o && o.payment === 'upi' && o.paymentRejected && !o.paidConfirmed)
+    return { key: 'payfail', tone: 'bad', title: loc('பணம் தோல்வி — மீண்டும் முயற்சிக்கவும்', 'చెల్లింపు విఫలం — మళ్లీ ప్రయత్నించండి', 'ಪಾವತಿ ವಿಫಲ — ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', 'Payment failed — please try again', 'പേയ്മെന്റ് പരാജയം — വീണ്ടും ശ്രമിക്കൂ') };
   if (st === 'cancelled') return { key: 'cancelled', title: loc('ஆர்டர் ரத்து', 'ఆర్డర్ రద్దు', 'ಆರ್ಡರ್ ರದ್ದು', 'Order Cancelled', 'ഓർഡർ റദ്ദാക്കി'), sub: loc('டெலிவரி நடக்கல', 'డెలివరీ జరగలేదు', 'ಡೆಲಿವರಿ ನಡೆಯಲಿಲ್ಲ', 'Delivery was unsuccessful', 'ഡെലിവറി നടന്നില്ല'), tone: 'bad' };
   if (st === 'delivered') return { key: 'delivered', title: loc('டெலிவரி ஆனது', 'డెలివరీ అయింది', 'ಡೆಲಿವರಿ ಆಯಿತು', 'Delivered', 'ഡെലിവറി കഴിഞ്ഞു'), sub: '', tone: 'good' };
   if (st === 'shipped') return { key: 'shipped', title: loc('வழியில இருக்கு', 'దారిలో ఉంది', 'ದಾರಿಯಲ್ಲಿದೆ', 'On the way', 'വഴിയിലുണ്ട്'), sub: '', tone: 'go' };
@@ -6713,8 +6751,11 @@ function orderCard(o){
   /* 💳 UPI payment waiting? (customer tapped Continue to Payment but hasn't
      marked "I've Paid") → the QR + Pay block shows INSIDE this card, so she
      can finish paying right from the Orders tab. */
+  const payFailed = (o.payment === 'upi' && o.paymentRejected && !o.paidConfirmed);
   const payWaiting = (o.payment === 'upi' && !payIsClaimedByCustomer(o));
-  const pill = payWaiting
+  const pill = payFailed
+    ? '<span class="status-pill status-cancelled">❌ ' + loc('பணம் தோல்வி', 'చెల్లింపు విఫలం', 'ಪಾವತಿ ವಿಫಲ', 'Payment Failed', 'പേയ്മെന്റ് പരാജയം') + '</span>'
+    : payWaiting
     ? '<span class="status-pill status-paywait">💳 Payment Waiting</span>'
     : (o.payment === 'upi' && payIsClaimedByCustomer(o) && st === 'pending'
         ? '<span class="status-pill status-pending">⏳ Waiting Confirmation</span>'
@@ -6735,9 +6776,14 @@ function orderCard(o){
     '<div class="oc-actions">' +
     '<button type="button" class="btn btn-outline btn-sm" data-odetail="' + esc(o.id) + '">👁️ ' + (openDetailId === o.id ? 'Close' : 'View Details') + '</button>' +
     (payWaiting ? '<button type="button" class="btn btn-pay btn-sm" data-contpay="' + esc(o.id) + '">💳 ' + loc('பணம் செலுத்த தொடரவும்', 'చెల్లింపు కొనసాగించండి', 'ಪಾವತಿ ಮುಂದುವರಿಸಿ', 'Continue Payment', 'പേയ്മെന്റ് തുടരുക') + '</button>' : '') +
+    (payFailed ? '<button type="button" class="btn btn-pay btn-sm" data-contpay="' + esc(o.id) + '">💳 ' + loc('மீண்டும் payment செய்ய', 'మళ్లీ చెల్లించండి', 'ಮತ್ತೆ ಪಾವತಿಸಿ', 'Retry Payment', 'വീണ്ടും പേ ചെയ്യൂ') + '</button>' : '') +
     '<button type="button" class="btn btn-maroon btn-sm" data-reorder="' + esc(o.id) + '">🔁 ' + loc('மீண்டும் ஆர்டர் செய்யுங்கள்', 'మళ్ళీ ఆర్డర్', 'ಮತ್ತೆ ಆರ್ಡರ್', 'Order Again', 'വീണ്ടും ഓർഡർ') + '</button>' +
     '</div>' +
     (payWaiting ? '<div class="oc-paywrap">' + pendingPaymentHTML(o) + '</div>' : '') +
+    (payFailed ? '<div class="oc-paywrap"><p class="small" style="color:var(--red);font-weight:800;margin:0 0 6px">❌ ' +
+      loc('உங்கள் payment reach ஆகல என்று shop confirm பண்ணிருக்கு. கீழே Retry அழுத்தி மீண்டும் pay பண்ணுங்க — அல்லது WhatsApp-ல கேளுங்க.', 'మీ చెల్లింపు రాలేదని షాప్ నిర్ధారించింది. క్రింద Retry నొక్కండి — లేదా WhatsApp లో అడగండి.', 'ನಿಮ್ಮ ಪಾವತಿ ತಲುಪಿಲ್ಲ ಎಂದು ಷಾಪ್ ಖಚಿತಪಡಿಸಿದೆ. ಕೆಳಗೆ Retry ಒತ್ತಿ — ಅಥವಾ WhatsApp ನಲ್ಲಿ ಕೇಳಿ.', 'The shop could not confirm your payment. Tap Retry below to pay again — or ask us on WhatsApp.', 'നിങ്ങളുടെ പേയ്മെന്റ് ലഭിച്ചില്ലെന്ന് ഷോപ്പ് സ്ഥിരീകരിച്ചു. താഴെ Retry അമർത്തി വീണ്ടും പേ ചെയ്യൂ — അല്ലെങ്കിൽ WhatsApp-ൽ ചോദിക്കൂ.') +
+      '</p><a class="btn btn-outline btn-sm" style="width:auto" href="' + esc(waLink(payWaMessage())) + '" target="_blank" rel="noopener">💬 ' +
+      loc('WhatsApp-ல கேளுங்க', 'WhatsApp లో అడగండి', 'WhatsApp ನಲ್ಲಿ ಕೇಳಿ', 'Ask on WhatsApp', 'WhatsApp-ൽ ചോദിക്കൂ') + '</a></div>' : '') +
     '</div>';
 }
 /* Full order detail — rendered inline, opens/closes instantly, no page reload */
@@ -6751,9 +6797,38 @@ function showDetail(o){
   try{ drawPendingQrs(); }catch(e){}
   try{ wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); }catch(e){ try{ wrap.scrollIntoView(); }catch(e2){} }
 }
+/* 🔑 V78 — the pay-link page heard the owner's verdict live (V73); her Orders
+   tab never did, so a failed payment kept showing "Payment Waiting" forever.
+   Every pending UPI order with a V73 token now listens to its own verdict doc;
+   the card flips to ❌ Failed (or ✅) the moment the owner taps, no reload. */
+const __ordWatches = {};
+function ordWatchVerdicts(list){
+  try{
+    if (typeof FS === 'undefined' || !FS.enabled() || !FS.listenPayStatus) return;
+    (list || []).forEach(o => {
+      if (!o || o.payment !== 'upi' || o.paidConfirmed || o.paymentRejected) return;
+      let tk = '';
+      try{ tk = payTokenOf(o); }catch(e2){}
+      if (!tk || __ordWatches[tk]) return;
+      __ordWatches[tk] = FS.listenPayStatus(tk, st => {
+        try{
+          if (!st || (!st.paid && !st.rejected)) return;
+          const mine = (Store.orders || []).find(x => { try{ return payTokenOf(x) === tk; }catch(e3){ return false; } });
+          if (!mine) return;
+          if (st.paid === true){ mine.paidConfirmed = true; mine.paidClaimed = true; mine.paymentRejected = false; if (String(mine.status || '') === 'pending') mine.status = 'confirmed'; }
+          else { mine.paymentRejected = true; mine.paidConfirmed = false; if (String(mine.status || '') === 'confirmed') mine.status = 'pending'; }
+          try{ payRememberLocal(mine); }catch(e3){}
+          try{ Store.saveOrders(); }catch(e3){}
+          try{ renderOrderList(); }catch(e3){}
+        }catch(e3){}
+      }, () => {});
+    });
+  }catch(e){}
+}
 function renderOrderList(){
   const wrap = document.getElementById('orderList'); if (!wrap) return;
   let mine = myOrders();
+  try{ ordWatchVerdicts(mine); }catch(e){}
   if (msOrdSearch){
     const qq = msOrdSearch;
     mine = mine.filter(o => String((o.id || '') + ' ' + ((o.customer || {}).name || '') + ' ' + ((o.items || []).map(i => i.name).join(' '))).toLowerCase().includes(qq));
@@ -7602,6 +7677,8 @@ document.addEventListener('input', function(e){
   else return;
   /* 🔴 V73 — she is fixing the box, so drop its red error state immediately */
   try{ if (e.target.classList) e.target.classList.remove('co-bad'); }catch(e2){}
+  /* 🔴 V78 — and give the box its normal example back once she types */
+  try{ if (e.target.dataset && e.target.dataset.phOrig !== undefined) e.target.placeholder = e.target.dataset.phOrig; }catch(e2){}
   saveCoDraft();   /* remember address/name/phone/coupon as the user types */
   /* 🚚 V77 — the picker prints per-courier delivery DAYS, which depend on the PIN.
      Without this the days stay blank/stale until the next full redraw. Targeted
@@ -7763,8 +7840,7 @@ document.addEventListener('click', function(e){
   const rvwC = e.target.closest && e.target.closest('#rvwContinue');
   if (rvwC){
     e.preventDefault();
-    if (!coValid()){
-      toast('⚠️ ' + loc('பெயர் · எண் · முகவரி · PIN நிரப்புங்க', 'పేరు · నంబర్ · చిరునామా · PIN నింపండి', 'ಹೆಸರು · ಸಂಖ್ಯೆ · ವಿಳಾಸ · PIN ತುಂಬಿಸಿ', 'Please fill name, number, address and PIN', 'പേര് · നമ്പർ · വിലാസം · PIN പൂരിപ്പിക്കൂ'));
+    if (!coValid()){   /* 🔴 V78 — red placeholders say it; no popup */
       co.editAddr = true;
       try{ drawCo(); }catch(e2){}
       return;
@@ -7822,7 +7898,7 @@ document.addEventListener('click', function(e){
   const pmc = e.target.closest && e.target.closest('#pmContinue');
   if (pmc){
     e.preventDefault();
-    if (!coValid()){ toast('⚠️ ' + loc('முகவரி நிரப்புங்க', 'చిరునామా నింపండి', 'ವಿಳಾಸ ತುಂಬಿಸಿ', 'Please fill your address', 'വിലാസം പൂരിപ്പിക്കൂ')); try{ co.step = 1; co.editAddr = true; drawCo(); }catch(e2){} return; }
+    if (!coValid()){ try{ co.step = 1; co.editAddr = true; drawCo(); }catch(e2){} return; }   /* 🔴 V78 — no popup */
     if (co.data.payment === 'cod'){
       try{ doPlaceOrder('cod'); }catch(e2){ toast('⚠️ Could not place the order'); }
       return;
@@ -8490,6 +8566,7 @@ function payPaint(){
   const items = (o.items || []);
   const qty = payQtyOf(o);
   const st = payStateOf(o);
+  if (st === 'paid') skGuardBackToHome();   /* ⬅️ V78 — success on the pay page too */
   const due = PayLink.amountDue(o);
   const grand = PayLink.grand(o);
   const balance = Math.max(0, grand - due);
@@ -8581,14 +8658,19 @@ function payPaint(){
 
   /* ── 5. PENDING — the payment screen ── */
   }else{
+    /* 🎨 V78 — owner-supplied brand artwork for GPay and PhonePe; the other two
+       keep their letter badge so the row stays visually even. */
     const apps = [
-      ['gpay',    'GPay',    '#1B8EFF'],
-      ['phonepe', 'PhonePe', '#5F259F'],
-      ['paytm',   'Paytm',   '#00BAF2'],
-      ['bhim',    'BHIM & other UPI', '#0B6E4F'],
-    ].map(([k, lab, col]) => '<a class="py2-app" style="--apc:' + col + '" href="' +
+      ['gpay',    'GPay',    '#1B8EFF', 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEirtiT462N1CdgkksjOm1Ha4ui9QD6j0ACNtWiyGGaMUrqYHQoJrP0NEKowXywO-FxWciY5Bn2q5hCH8na1eXaOkV_ZFmyBvsNkFwNczszZtPq0WJRLeQ3Eb-JYc6HvFlIn-5gSGWzg2Ga5cDDFn4lNrGg9uzrw8M2vMARz6wMx2BwP_2fcVI7_fXCDGwY/s320/gpay.jfif'],
+      ['phonepe', 'PhonePe', '#5F259F', 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhHDjjL8EvPMyM9lvgs7chdx_GFXaMTl7yuFxfBo9ubBfgr8T8LOmaK3huoeAg1YEMjIzYXSDwv5LQPnzgXRKugIE7NXMEzQhPuzZdp6q-3YZ3yCQ0Otafa4l_RFQ0RHEx79RP07ZqCBLQM2vPkLN105brbclKr4z8uIFb8CwlwqAwMxOj67Wr-UG1bu48/s320/phonepe.png'],
+      ['paytm',   'Paytm',   '#00BAF2', ''],
+      ['bhim',    'BHIM & other UPI', '#0B6E4F', ''],
+    ].map(([k, lab, col, logo]) => '<a class="py2-app" style="--apc:' + col + '" href="' +
       esc(k === 'bhim' ? upiLink(due, note) : upiAppLink(k, due, note)) + '" data-pyapp="' + k + '">' +
-      '<span class="py2-app-d" aria-hidden="true">' + lab.charAt(0) + '</span>' + lab + '</a>').join('');
+      (logo
+        ? '<img src="' + esc(logo) + '" alt="" aria-hidden="true" loading="lazy" style="width:22px;height:22px;object-fit:contain;border-radius:6px;flex:0 0 auto" onerror="this.outerHTML=\'<span class=&quot;py2-app-d&quot; aria-hidden=&quot;true&quot;>' + lab.charAt(0) + '</span>\'">'
+        : '<span class="py2-app-d" aria-hidden="true">' + lab.charAt(0) + '</span>') +
+      lab + '</a>').join('');
 
     const itemRows = items.map(i => {
       const price = (+i.price || 0), q = (+i.qty || 1), pic = payItemImg(i);
