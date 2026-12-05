@@ -122,6 +122,74 @@ function deliveryZone(pincode){
   return 'other';
 }
 
+/* ==================== 2c. 🚚 V77 — COURIER PARTNERS (real carriers) ====================
+   A COURIER is a carrier company the customer picks at checkout. It is NOT a
+   delivery zone: ZONES (2a, above) stay geographic and still drive pricing and
+   the base delivery window. `deliveryZone()` is untouched.
+
+   dayAdj = [minAdd, maxAdd] days added to the chosen zone's days[min,max].
+   Every courier ships FREE — V57 made shipping always ₹0 for UPI orders and
+   V77 changes no money anywhere (owner decision `diff_eta`): only the delivery
+   window differs per carrier. Confirmed ETA table, 16 Aug 2026:
+       professional +0/+0   st +0/+1   dtdc +1/+2   indiapost +2/+4
+
+   LOGO WARNING (measured, not guessed): professional/dtdc/indiapost are OPAQUE
+   RGB PNGs whose art sits on a WHITE background (64–76% white pixels); st is a
+   PALETTE PNG that is 75% transparent. So all four MUST be rendered on their own
+   white tile. Put them on a tinted or selected-colour card background and three
+   of the four turn into visible white boxes while st blends in.
+
+   TRACKING: all four carriers gate their lookup behind a CAPTCHA, so no URL can
+   auto-run a search for a given AWB. The link therefore lands the customer on
+   the correct official page and the AWB is displayed + copyable separately.
+   `{AWB}` is substituted when present. Endpoints verified HTTP 200 on
+   2026-08-16. The legacy India Post path /VAS/Pages/trackconsignment.aspx is
+   DEAD (502) — the working page is /track-and-trace.                        */
+const COURIERS = [
+  { id:'professional', name:'Professional', full:'The Professional Couriers', tag:'Fastest — recommended',
+    logo:'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEimRvw4L-1lBSXJGen28kJ72hKqkt7IznNaujKutBWP5dKVnbaH3SCCVsXpH6wtNSOvYWfmDTCR4sRzCZcXuSFqODaXkjVVxUUCUzzrDU_M0TcARfEuk0n_IW5ideBYPeAYGfxjMSWrjOxqZNR41EH6PlkIVKir7gCGIqRIbZSvSDe2r4McJ2NZLTKyYZM/s320/prof.png', dayAdj:[0, 0],
+    awbRe:/^[A-Za-z]{3}[\s-]?[0-9]{7,11}$/,
+    awbHint:'3-letter branch code + 7–11 digits — e.g. KNP250001196',
+    trackUrl:'https://www.tpcindia.com/Default.aspx' },
+  { id:'st', name:'ST', full:'ST Courier Pvt Ltd — Chennai', tag:'Strong across South India',
+    logo:'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEj_Z10OHqD0fB-QqkQyaqlI4WIN0nlRjMPBsu4ScLosaq12-AtlCWtgLud0Cc2mDRym_GfSwAHb7Yv-M_mvRTccBOSUaIIUIdq6ZQs0-0_iU7w4-UxyXN-wNbVVFrNsf1v3EWJH7HMMIOBluLe6vREIzRnfAhPmuMy3pPfcMWFFQ-NdyR6oxvd7NeEVMp0/s320/st.png', dayAdj:[0, 1],
+    awbRe:/^[0-9]{9,13}$/,
+    awbHint:'11-digit AWB — e.g. 12345678901',
+    trackUrl:'https://www.stcourier.com/track/shipment' },
+  { id:'dtdc', name:'DTDC', full:'DTDC Express', tag:'Pan-India network',
+    logo:'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEixdArNFQxJAgPn-mlFdZdsU62XDm7a2Ck6cAyZf0AzUGjCZ_KNSkQzPw5Q4IzAVS-uJqB53rNDdSHlowWtPO9IoDkiX22PP7xc-VlEaO4gFmODaaPLhFu7OGkca8t_Y4NfoBhNF9dD7E67pg6CQYOox9FMDG_WwSyivcekgZ7eoXZQzXS8dld7QSx8G7Q/s320/dtdc%20copy.png', dayAdj:[1, 2],
+    awbRe:/^[A-Za-z][0-9]{8,10}$/,
+    awbHint:'1 letter + 8 digits — e.g. D16444492',
+    trackUrl:'https://www.dtdc.com/track-your-shipment/?awb={AWB}' },
+  { id:'indiapost', name:'India Post', full:'India Post — Speed Post / Registered', tag:'Reaches every PIN code',
+    logo:'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhDoyUEwZHfGD-Ajmr9w5FPNIFC1tuE23HAhMOryOFSerLBgZ6DXa5_P5IZVe8iY9k8bEnV2o1FxTDbEz335Vshv_9nD2DxWVoNBqhn6FifmVWvuo-RtrhV691HaBs_5vBWMTpjpUQFXNWjvaHA-sIDXBd3Ftu9WuMrfTcus27QHJQKJDUXQfiuCDZ4abk/s320/indiapost%20copy.png', dayAdj:[2, 4],
+    awbRe:/^[A-Za-z]{2}[0-9]{9}IN$/,
+    awbHint:'13-char S10 — e.g. EE123456789IN',
+    trackUrl:'https://www.indiapost.gov.in/track-and-trace' },
+];
+const COURIER_DEFAULT = 'professional';
+/* Look a carrier up by id. Anything unknown/absent falls back to the default so a
+   stored order can never render a blank courier block. */
+function courierById(id){
+  const c = COURIERS.find(x => x.id === id);
+  return c || COURIERS.find(x => x.id === COURIER_DEFAULT) || COURIERS[0];
+}
+/* Official tracking page for a carrier, with {AWB} substituted when we have one.
+   Never returns an empty string — the base page is always useful. */
+function courierTrackUrl(id, awb){
+  const c = courierById(id);
+  const a = String(awb || '').trim();
+  if (!c.trackUrl) return '';
+  if (a) return c.trackUrl.replace('{AWB}', encodeURIComponent(a.toUpperCase()));
+  /* ⚠ No AWB yet. Returning c.trackUrl unchanged would hand the customer a URL
+     containing the literal text {AWB} — a broken link. Strip the placeholder and
+     any query pair it leaves behind, so we fall back to the bare official page. */
+  return c.trackUrl
+    .replace(/([?&])[A-Za-z_]+=\{AWB\}/, '$1')
+    .replace(/[?&]$/, '')
+    .replace(/\{AWB\}/g, '');
+}
+
 /* ============================ 3. CATEGORIES (16) ============================ */
 const CATEGORIES = [
   { slug:'kanchipuram', name:'Kanchipuram Sarees', emoji:'👑', cls:'c-kanchipuram', blurb:'Heritage zari silks' },
@@ -1060,19 +1128,29 @@ const shippingFor = (total, pincode, qty) => {
 /* Delivery estimate — zone + payment aware.
    Dispatch: 12–24h (COD: 24–48h).
    Days: TN 2–3 · Andhra/Karnataka 3–4 · others 5–7 · COD (any zone) 5–7. */
-function deliveryEstimate(pincode, payment){
+/* 🚚 V77 — optional 3rd arg `courier`. All pre-V77 call sites pass 2 args,
+   which resolves to COURIER_DEFAULT whose dayAdj is [0,0], so from/to/text are
+   byte-identical to before. `text` is intentionally NOT touched: four call sites
+   render it verbatim. Courier detail is exposed as new keys instead. */
+function deliveryEstimate(pincode, payment, courier){
   const now = new Date();
   const add = d => { const x = new Date(now); x.setDate(x.getDate() + d); return x; };
   const zone = ZONES[deliveryZone(pincode)] || ZONES.tn;
   const cod = payment === 'cod';
   const days = cod ? ZONES.other.days : zone.days;         /* COD → 5–7 everywhere */
   const dispatch = cod ? '24–48 hrs' : '12–24 hrs';
-  const a = days[0], b = days[1];
+  const cr = (typeof courierById === 'function') ? courierById(courier) : null;
+  const adj = (cr && Array.isArray(cr.dayAdj)) ? cr.dayAdj : [0, 0];
+  const a = days[0] + (adj[0] || 0), b = days[1] + (adj[1] || 0);
   return {
     zone: zone.name,
     from: add(1 + a), to: add(1 + b),
     text: 'Dispatch in ' + dispatch + ' • Delivery ' + add(1 + a).toLocaleDateString('en-IN',{day:'numeric',month:'short'}) + ' – ' + add(1 + b).toLocaleDateString('en-IN',{day:'numeric',month:'short'}) +
       (zone.name !== 'Tamil Nadu' || cod ? ' (' + (cod ? 'COD' : zone.name) + ')' : ''),
+    /* ↓ new in V77 — additive keys only, nothing above changed */
+    courier: cr ? cr.id : COURIER_DEFAULT,
+    courierName: cr ? cr.name : 'Professional',
+    days: [a, b],
   };
 }
 

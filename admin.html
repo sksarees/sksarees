@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B6E62">
+<!-- V77: the console accent is the V75 admin blue (--a-acc #3B82F6), not the old
+     peacock teal this tag carried since V60. -->
+<meta name="theme-color" content="#3B82F6">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,43 +15,98 @@
 <meta name="robots" content="noindex">
 <title>Store Admin — SK Sarees</title>
 <meta name="description" content="SK Sarees admin panel — orders, status, WhatsApp automation.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230B6E62'/%3E%3Ctext x='50' y='68' font-size='48' text-anchor='middle' fill='%23C9A227' font-family='Georgia'%3ESK%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%233B82F6'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E">
 <link rel="preload" href="catalog.json" as="fetch" crossorigin="anonymous">
 <link rel="stylesheet" href="style.css">
 <style>
-.admin-wrap{max-width:1080px;margin:0 auto;padding:0 14px 70px}
-.admin-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 4px;flex-wrap:wrap}
-.admin-top h1{font-size:1.4rem;font-weight:800}
-.sync-pill{display:inline-flex;align-items:center;gap:7px;font-size:.74rem;font-weight:800;padding:6px 12px;border-radius:999px;background:var(--gold-soft);color:#6b4c05;border:1px dashed #d8b24e}
-.sync-pill.online{background:#e9f7ef;color:var(--green);border-color:#bfe6cf}
-.admin-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
-.admin-tab{flex:1;min-height:48px;border-radius:12px;background:#fff;border:1.5px solid var(--line);font-weight:800;font-size:.92rem}
-.admin-tab.on{background:var(--maroon);border-color:var(--maroon);color:#fff}
-.filter-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
-.filter-chips::-webkit-scrollbar{display:none}
-.filter-chip{white-space:nowrap;padding:9px 15px;border-radius:999px;background:#fff;border:1.5px solid var(--line);font-weight:800;font-size:.78rem;flex:0 0 auto}
-.filter-chip.on{background:var(--maroon);border-color:var(--maroon);color:#fff}
-.stat-row{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 4px}
-.stat-chip{flex:1;min-width:104px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px;text-align:center}
-.stat-chip b{display:block;font-size:1.15rem;color:var(--maroon)}
-.stat-chip small{font-size:.66rem;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.5px}
-.order-card{border:1px solid var(--line);border-radius:var(--r);background:#fff;padding:14px;margin-bottom:12px}
-.order-card .oc-top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
-.order-card .oc-top b{font-size:.92rem}
-.order-card .oc-items{font-size:.8rem;color:var(--muted);margin:4px 0}
-.order-card select{border:1.5px solid var(--line);border-radius:9px;padding:9px 10px;font-size:.82rem;background:#fff;width:100%;margin-top:6px;font-weight:700}
-.oc-btns{display:grid;gap:8px;margin-top:10px}
-.oc-btns .btn{min-height:46px}
-.tpl-card{background:#fff;border:1px dashed #d8b24e;border-radius:var(--r);padding:14px;margin-top:14px}
-.tpl-card h3{font-size:.95rem;margin-bottom:8px;font-family:var(--font-body)}
-.tpl-card p{font-size:.8rem;color:#7a6230;margin-bottom:10px}
-.prod-table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r)}
-.prod-table{width:100%;font-size:.8rem;border-collapse:collapse;min-width:560px}
-.prod-table th{text-align:left;padding:11px;font-size:.7rem;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--line)}
-.prod-table td{padding:10px 11px;border-bottom:1px solid var(--line)}
-.prod-table tr:last-child td{border-bottom:none}
-.prod-table img{width:44px;height:34px;object-fit:cover;border-radius:7px}
-.low{color:var(--red);font-weight:800}
+/* ══════════════════════ V77 ADMIN SHELL ══════════════════════
+   style.css already styles every FACILITY class under
+   body[data-page="admin"] (order cards, stat chips, product tables,
+   filter chips, sync pill …) and wins the accent with --a-acc:#3B82F6.
+   This inline block therefore holds only:
+     1. the two layout rules the facility markup still needs locally,
+     2. the NEW grouped navigation (.adm-*) for the 13-facility shell,
+     3. the NEW single sign-in screen (.adml-*),
+     4. two accent fixes — the old selection colour was var(--maroon),
+        the peacock teal #064E3B, which fought the V75/V76 blue console.
+   Do not re-add facility CSS here; edit the readable stylesheet source
+   and rebuild the minified copy that every page links.                  */
+/* Selectors carry body[data-page="admin"] because style.css:5003+ styles the same
+   classes at that specificity. A bare .admin-tab here would LOSE, and the console
+   would keep the old horizontal pill bar's geometry (border-radius:999px,
+   white-space:nowrap, padding:0 15px) instead of the new grouped tiles. Same
+   specificity + later source order = the shell below wins, deterministically. */
+body[data-page="admin"] .admin-wrap{max-width:1080px;margin:0 auto;padding:0 14px 70px}
+body[data-page="admin"] .admin-top h1{font-size:1.4rem;font-weight:800}
+body[data-page="admin"] .sync-pill{display:inline-flex;align-items:center;gap:7px;font-size:.74rem;font-weight:800;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.34);color:#fff}
+
+/* ── grouped navigation: 3 groups, 13 facilities ───────────────────── */
+body[data-page="admin"] .adm-nav{display:flex;flex-direction:column;gap:14px;margin:16px 0 8px}
+body[data-page="admin"] .adm-grp-h{display:block;font-size:.66rem;font-weight:900;letter-spacing:.7px;text-transform:uppercase;color:var(--a-mut,#64748B);margin:0 0 7px 2px}
+body[data-page="admin"] .adm-grp-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+body[data-page="admin"] .adm-grp-b .admin-tab{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  flex:initial;white-space:normal;text-align:center;
+  min-height:62px;border-radius:14px;background:var(--a-card,#fff);border:1.5px solid var(--a-line,#E2E8F0);
+  color:var(--a-ink,#0F172A);font-weight:800;font-size:.78rem;font-family:inherit;cursor:pointer;padding:9px 5px;
+  box-shadow:var(--a-sh,0 1px 3px rgba(15,23,42,.06));transition:.16s}
+body[data-page="admin"] .adm-grp-b .admin-tab .at-ic{font-size:1.2rem;line-height:1}
+body[data-page="admin"] .adm-grp-b .admin-tab .at-tx{line-height:1.2}
+body[data-page="admin"] .adm-grp-b .admin-tab.on{
+  background:linear-gradient(135deg,var(--a-acc2,#60A5FA),var(--a-acc-d,#2563EB));
+  border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.28)}
+body[data-page="admin"] .adm-grp-b .admin-tab:not(.on):hover{border-color:var(--a-acc,#3B82F6);color:var(--a-acc,#3B82F6)}
+body[data-page="admin"] .adm-grp-b .admin-tab:active{transform:scale(.97)}
+body[data-page="admin"] .adm-grp-b .admin-tab:focus-visible{outline:3px solid var(--a-acc,#3B82F6);outline-offset:2px}
+body[data-page="admin"] .filter-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
+body[data-page="admin"] .filter-chips::-webkit-scrollbar{display:none}
+body[data-page="admin"] .filter-chip{white-space:nowrap;padding:9px 15px;border-radius:999px;background:#fff;border:1.5px solid var(--a-line,#E2E8F0);font-weight:800;font-size:.8rem;font-family:inherit;cursor:pointer}
+body[data-page="admin"] .filter-chip.on{background:var(--a-acc,#3B82F6);border-color:var(--a-acc,#3B82F6);color:#fff}
+
+/* ── facility layout the markup still expects locally ──────────────── */
+body[data-page="admin"] .stat-row{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 4px}
+body[data-page="admin"] .stat-chip{flex:1;min-width:104px;background:#fff;border:1px solid var(--a-line,#E2E8F0);border-radius:12px;padding:11px;text-align:center}
+body[data-page="admin"] .stat-chip b{display:block;font-size:1.15rem;color:var(--a-acc,#3B82F6)}
+body[data-page="admin"] .stat-chip small{font-size:.66rem;color:var(--a-mut,#64748B);font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+body[data-page="admin"] .order-card{border:1px solid var(--a-line,#E2E8F0);border-radius:var(--a-r,14px);background:#fff;padding:14px;margin-bottom:12px}
+body[data-page="admin"] .order-card .oc-top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+body[data-page="admin"] .order-card .oc-top b{font-size:.92rem}
+body[data-page="admin"] .order-card .oc-items{font-size:.8rem;color:var(--a-mut,#64748B);margin:4px 0}
+body[data-page="admin"] .order-card select{border:1.5px solid var(--a-line,#E2E8F0);border-radius:9px;padding:9px 10px;font-size:.82rem;background:#fff;width:100%;margin-top:6px;font-family:inherit}
+body[data-page="admin"] .oc-btns{display:grid;gap:8px;margin-top:10px}
+body[data-page="admin"] .oc-btns .btn{min-height:46px}
+body[data-page="admin"] .tpl-card{background:#fff;border:1px dashed #d8b24e;border-radius:var(--a-r,14px);padding:14px;margin-top:14px}
+body[data-page="admin"] .tpl-card h3{font-size:.95rem;margin-bottom:8px}
+body[data-page="admin"] .tpl-card p{font-size:.8rem;color:#7a6230;margin-bottom:10px}
+body[data-page="admin"] .prod-table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--a-line,#E2E8F0);border-radius:var(--a-r,14px)}
+body[data-page="admin"] .prod-table{width:100%;font-size:.8rem;border-collapse:collapse;min-width:560px}
+body[data-page="admin"] .prod-table th{text-align:left;padding:11px;font-size:.7rem;text-transform:uppercase;letter-spacing:.5px;color:var(--a-mut,#64748B);border-bottom:1px solid var(--a-line,#E2E8F0)}
+body[data-page="admin"] .prod-table td{padding:10px 11px;border-bottom:1px solid var(--a-line,#E2E8F0)}
+body[data-page="admin"] .prod-table tr:last-child td{border-bottom:none}
+body[data-page="admin"] .prod-table img{width:44px;height:34px;object-fit:cover;border-radius:7px}
+body[data-page="admin"] .low{color:var(--a-bad,#DC2626);font-weight:800}
+
+/* ── the one and only sign-in screen ──────────────────────────────── */
+body[data-page="admin"] .adml-wrap{max-width:340px;margin:44px auto;text-align:center;padding:0 4px}
+body[data-page="admin"] .adml-mark{font-size:2.6rem;line-height:1}
+body[data-page="admin"] .adml-h{margin-top:10px;font-size:1.5rem;font-weight:800;color:var(--a-ink,#0F172A)}
+body[data-page="admin"] .adml-sub{color:var(--a-mut,#64748B);font-size:.82rem;font-weight:700;margin:4px 0 16px}
+body[data-page="admin"] .adml-wrap form{text-align:left}
+body[data-page="admin"] .adml-l{display:block;margin:0 2px 5px;font-weight:800;font-size:.76rem;color:var(--a-mut,#64748B)}
+body[data-page="admin"] .adml-wrap input{width:100%;box-sizing:border-box;border:1.5px solid var(--a-line,#E2E8F0);border-radius:12px;
+  padding:12px 13px;background:#fff;outline:none;font-size:16px;font-family:inherit;color:#0F172A;margin-bottom:12px}
+body[data-page="admin"] .adml-wrap input:focus{border-color:var(--a-acc,#3B82F6);box-shadow:0 0 0 3px rgba(59,130,246,.16)}
+body[data-page="admin"] .adml-err{margin:0 0 10px;color:#DC2626;min-height:18px;font-size:.8rem;font-weight:800}
+body[data-page="admin"] .adml-go{width:100%;min-height:48px;border:0;border-radius:12px;
+  background:linear-gradient(135deg,var(--a-acc2,#60A5FA),var(--a-acc-d,#2563EB));
+  color:#fff;font-weight:800;font-size:.95rem;font-family:inherit;cursor:pointer}
+body[data-page="admin"] .adml-go:disabled{background:#CBD5E1;color:#475569;cursor:progress}
+body[data-page="admin"] .adml-go:focus-visible{outline:3px solid var(--a-acc,#3B82F6);outline-offset:2px}
+body[data-page="admin"] .adml-help{margin-top:16px;color:var(--a-mut,#64748B);font-size:.76rem;font-weight:700}
+body[data-page="admin"] .adml-spin{width:34px;height:34px;margin:64px auto 14px;border-radius:50%;
+  border:3px solid var(--a-line,#E2E8F0);border-top-color:var(--a-acc,#3B82F6);animation:admlspin .8s linear infinite}
+body[data-page="admin"] .adml-note{color:var(--a-mut,#64748B);font-size:.82rem;font-weight:800}
+@keyframes admlspin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body data-page="admin">

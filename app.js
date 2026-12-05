@@ -5183,7 +5183,11 @@ function renderCartPage(){
       (bundle > 0 ? '<div class="row"><span>🎁 Bundle deal (2+ sarees)</span><b style="color:var(--green)">−' + money(bundle) + '</b></div>' : '') +
       (pointsBalance() > 0 ? '<label style="display:flex;gap:8px;align-items:center;font-size:.82rem;font-weight:700;padding:6px 0"><input type="checkbox" id="usePts"' + (co.data.usePoints ? ' checked' : '') + ' style="width:18px;height:18px"> ⭐ Use ' + pointsBalance() + ' points (−' + money(Math.min(pointsRedeemable(), t - disc - bundle)) + ')</label>' : '') +
       (co.data.usePoints && (function(){ try{ return coTotals().pts; }catch(e){ return 0; } })() > 0 ? '<div class="row"><span>⭐ Points discount</span><b style="color:var(--green)">−' + money((function(){ try{ return coTotals().pts; }catch(e){ return 0; } })()) + '</b></div>' : '') +
-      '<div class="row"><span>🚚 ' + loc('கொரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + ' (' + shipKg(cartWeightGrams()) + 'kg × ₹' + (CONFIG.shipPerKg || 30) + ')</span><b>' + (sh ? money(sh) : 'FREE 🎉') + '</b></div>' +
+      /* 🚚 V77 — CONFIG.shipFreeAbove is 0, so shipForWeight() ALWAYS returns 0 and
+         the "× ₹30" rate shown here could never apply. Dead text removed; the parcel
+         weight stays because it is genuinely useful. No carrier name on the cart
+         page: the courier is chosen later, in checkout. */
+      '<div class="row"><span>🚚 ' + loc('கொரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + ' (' + shipKg(cartWeightGrams()) + 'kg)</span><b>' + (sh ? money(sh) : 'FREE 🎉') + '</b></div>' +
       '<div class="row total"><span>' + loc('மொத்தம் (ஆன்லைன்)', 'మొత్తం (ఆన్‌లైన్)', 'ಒಟ್ಟು (ಆನ್‌ಲೈನ್)', 'Total (Pay Online)', 'ആകെ (ഓൺലൈൻ)') + '</span><b>' + money(Math.max(0, t - disc - bundle - (co.data.usePoints ? (function(){ try{ return coTotals().pts; }catch(e){ return 0; } })() : 0)) + sh) + '</b></div>' +
 
       '<div class="cod-note">🚚 ' + loc('கூரியர் முழுசும் இலவசம்', 'కొరియర్ పూర్తిగా ఉచితం', 'ಕೊರಿಯರ್ ಸಂಪೂರ್ಣ ಉಚಿತ', 'Courier is completely FREE', 'കൊറിയർ പൂർണ്ണമായും സൗജന്യം') + ' <b>' + money(0) + '</b> • ' + loc('UPI-ல pay பண்ணுங்க → நாங்க verify பண்ணி → WhatsApp-ல order confirm', 'UPI లో pay చేయండి → మేము verify చేసి → WhatsApp లో order confirm', 'UPI ನಲ್ಲಿ pay ಮಾಡಿ → ನಾವು verify ಮಾಡಿ → WhatsApp ನಲ್ಲಿ order confirm', 'pay by UPI → we verify it → order confirmed on WhatsApp', 'UPI-ൽ pay ചെയ്യൂ → ഞങ്ങൾ verify ചെയ്ത് → WhatsApp-ൽ order confirm') + '</div>' +
@@ -5206,7 +5210,7 @@ function renderCartPage(){
    the order document always stored city:'' and state:''. They are OPTIONAL so
    checkout friction stays low, but the courier label + WhatsApp order now carry
    a complete address. */
-let co = { step: 1, buyOnly: null, data: { name:'', phone:'', address:'', pincode:'', city:'', district:'', state:'', payment:'upi', coupon:'' } };
+let co = { step: 1, buyOnly: null, data: { name:'', phone:'', address:'', pincode:'', city:'', district:'', state:'', payment:'upi', coupon:'', courier:'' } };   /* 🚚 V77 courier:'' → defaults to COURIER_DEFAULT */
 /* ✅ V36 BUGFIX: module-level idempotency flag — `co` is rebuilt after every order,
    so a flag stored on `co` was lost and a double-tap created duplicate orders. */
 let __placingOrder = false;
@@ -5227,7 +5231,15 @@ function renderCheckoutPage(){
     address: co.data.address || draft.address || profile.address || '',
     pincode: co.data.pincode || draft.pincode || profile.pincode || '',
     city: co.data.city || draft.city || '',
+    district: co.data.district || draft.district || '',   /* 🚚 V77 — was dropped on every reload */
     state: co.data.state || draft.state || '',
+    /* 🚚 V77 — BUGFIX. This assign is field-by-field, so a key that is not listed
+       here is silently reset to its initial value on every page load. `courier`
+       was missing: saveCoDraft() stored the choice correctly but nothing read it
+       back, so a customer who picked a carrier and refreshed was reset to the
+       default while localStorage still said otherwise. Falls back to
+       COURIER_DEFAULT (guarded, because a stale cached data.js may lack it). */
+    courier: co.data.courier || draft.courier || (typeof COURIER_DEFAULT !== 'undefined' ? COURIER_DEFAULT : 'professional'),
     payment: 'upi',   /* payment is chosen by BUTTON (Pay Online / COD WhatsApp) */
   });
   saveCoDraft();
@@ -5299,7 +5311,8 @@ function coTotals(){
   const online = 0;
   const totalDisc = discount + bundle + pts + online;
   const grand = Math.max(0, itemsTotal - totalDisc) + codFee + shipping;
-  return { itemsTotal, codFee, shipping, discount, bundle, pts, online, grand, eta: deliveryEstimate(co.data.pincode, co.data.payment).text, zone: deliveryEstimate(co.data.pincode, co.data.payment).zone };
+  const _etaV77 = deliveryEstimate(co.data.pincode, co.data.payment, co.data.courier);   /* 🚚 V77 — one call, courier-aware */
+  return { itemsTotal, codFee, shipping, discount, bundle, pts, online, grand, eta: _etaV77.text, zone: _etaV77.zone };
 }
 /* 🎁 AI "Complete your look" — before paying, suggest matching sarees to add.
    Keeps the cart growing → bigger orders. */
@@ -5327,8 +5340,12 @@ function coSummaryHTML(){
         (off > 0 ? '<br><small style="color:#0e7d46;font-weight:800">🎁 ' + loc('ஷேர் தள்ளுபடி', 'షేర్ తగ్గింపు', 'ಶೇರ್ ರಿಯಾಯಿತಿ', 'Share discount', 'ഷെയർ ഡിസ്കൗണ്ട്') + ' −' + money(off) + '</small>' : '') +
         '</span><b>' + money(Math.max(1, p.price - off) * i.qty) + '</b></div>';
     }).join('');
+    /* 🚚 V77 — this used to print the delivery ZONE name (e.g. "Tamil Nadu") as if
+       it were a courier company. It now prints the carrier the customer chose.
+       `zn` is still used by the row below, so the ZONES lookup stays. */
+    const _cr = chosenCourier();
     const courier = pin
-      ? '📦 Courier: <b>' + esc(zn.name) + '</b> • ' + loc('கூரியர் இலவசம் (ஆன்லைன் pay)', 'కొరియర్ ఉచితం (ఆన్‌లైన్ పే)', 'ಕೊರಿಯರ್ ಉಚಿತ (ಆನ್‌ಲೈನ್ ಪೇ)', 'Courier <b>FREE</b> (paid online)', 'കൊറിയർ സൗജന്യം (ഓൺലൈൻ പേ)') + ' • ' + t.eta
+      ? '📦 Courier: <b>' + esc(_cr.name) + '</b> • ' + loc('கூரியர் இலவசம் (ஆன்லைன் pay)', 'కొరియర్ ఉచితం (ఆన్‌లైన్ పే)', 'ಕೊರಿಯರ್ ಉಚಿತ (ಆನ್‌ಲೈನ್ ಪೇ)', 'Courier <b>FREE</b> (paid online)', 'കൊറിയർ സൗജന്യം (ഓൺലൈൻ പേ)') + ' • ' + t.eta
       : '📦 Enter your <b>PIN code</b> to see courier + delivery date';
     /* 🎉 savings + 🚚 FREE-delivery nudge (grows the order value) */
     const saved = orderSavings(t);
@@ -5346,7 +5363,10 @@ function coSummaryHTML(){
       (t.online > 0 ? '<div class="row"><span>💳 ' + loc('ஆன்லைன் பேமென்ட் தள்ளுபடி', 'ఆన్‌లైన్ పేమెంట్ డిస్కౌంట్', 'ಆನ್‌ಲೈನ್ ಪೇಮೆಂಟ್ ರಿಯಾಯಿತಿ', 'Online payment discount', 'ഓൺലൈൻ പേമെന്റ് ഡിസ്കൗണ്ട്') + ' (' + (CONFIG.onlineDiscount || 0) + '%)</span><b class="co-save">−' + money(t.online) + '</b></div>' : '') +
       (t.pts > 0 ? '<div class="row"><span>⭐ Loyalty points</span><b class="co-save">−' + money(t.pts) + '</b></div>' : '') +
       ((function(){ const sv = coItems().reduce((s,i) => s + Math.min(SHARE_MAX, Math.max(0, +(i.off||0))) * (i.qty||1), 0); return sv > 0 ? '<div class="row"><span>🎁 ' + loc('ஷேர் தள்ளுபடி', 'షేర్ తగ్గింపు', 'ಶೇರ್ ರಿಯಾಯಿತಿ', 'Share discount', 'ഷെയർ ഡിസ്കൗണ്ട്') + '</span><b class="co-save">−' + money(sv) + '</b></div>' : ''; })()) +
-      '<div class="row"><span>🚚 ' + loc('கொரியர்', 'కొరియర్', 'ಕೊರಿಯರ್', 'Courier', 'കൊറിയർ') + ' (' + shipKg(orderWeightGrams()) + 'kg × ₹' + (CONFIG.shipPerKg || 30) + ')</span><b class="' + (t.shipping ? '' : 'co-save') + '">' + (t.shipping ? money(t.shipping) : 'FREE 🎉') + '</b></div>' +
+      /* 🚚 V77 — was "Courier (0.8kg × ₹30)" while shipping is ALWAYS ₹0 under the
+         V57 UPI-only model, so the rate shown could never apply. Now it names the
+         carrier the customer picked and keeps the parcel weight (useful to pack). */
+      '<div class="row"><span>🚚 ' + esc(chosenCourier().name) + ' (' + shipKg(orderWeightGrams()) + 'kg)</span><b class="' + (t.shipping ? '' : 'co-save') + '">' + (t.shipping ? money(t.shipping) : 'FREE 🎉') + '</b></div>' +
       (t.codFee > 0 ? '<div class="row"><span>💵 COD booking charge</span><b>+' + money(t.codFee) + '</b></div>' : '') +
       '<div class="row total"><span>' + loc('மொத்தம்', 'మొత్తం', 'ಒಟ್ಟು', 'Total', 'ആകെ') + '</span><b>' + money(t.grand) + '</b></div>' +
       (saved > 0 ? '<p class="co-saved">🎉 ' + loc('இந்த ஆர்டரில் நீங்கள்', 'ఈ ఆర్డర్‌లో మీరు', 'ಈ ಆರ್ಡರ್‌ನಲ್ಲಿ ನೀವು', 'You saved') + ' <b>₹' + saved.toLocaleString('en-IN') + '</b> ' + loc('மிச்சம் பண்ணிட்டீங்க!', 'ఆదా చేసారు!', 'ಉಳಿಸಿದ್ದೀರಿ!', 'on this order!') + '</p>' : '') +
@@ -5605,7 +5625,7 @@ function rvwAddrHTML(){
   if (saved && !co.editAddr){
     let eta = '';
     try{
-      const e = deliveryEstimate(d.pincode, co.data.payment);
+      const e = deliveryEstimate(d.pincode, co.data.payment, co.data.courier);   /* 🚚 V77 */
       if (e && e.to) eta = e.to.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
     }catch(err){}
     return '<div class="rvw-block">' +
@@ -5628,6 +5648,74 @@ function rvwAddrHTML(){
     '</div>';
 }
 
+/* ============================ 🚚 V77 — COURIER PICKER ============================
+   Owner request: "address fill ku keela courier selection add pannu".
+   rvwPageHTML() renders this IMMEDIATELY AFTER rvwAddrHTML(), so it sits directly
+   below the delivery-address block in checkout step 1 — and directly above the
+   ETA strip, so picking a courier and watching the delivery date move are one
+   glance apart.
+
+   Load-bearing design notes:
+   · COURIERS / COURIER_DEFAULT live in data.js. This function is defensive: if
+     they are absent (an older cached data.js — the site serves max-age=600) it
+     returns '' and checkout renders exactly as it did before V77. A new app.js
+     can never be stranded by an old data.js, and the whole body is in try/catch
+     so a throw can never blank the checkout page.
+   · The 4 logos are the owner's own hotlinked blogger assets. THREE are opaque
+     PNGs whose art sits on a white background and ONE (st) is 75% transparent, so
+     every logo sits on its own white .cp-logo tile. Tint that tile and three of
+     the four become visible white boxes.
+   · onerror hides the <img> instead of showing a broken-image icon, and .cp-nm
+     always carries the carrier name — a failed hotlink still leaves a usable card.
+   · All four ship FREE (the V57 UPI-only model). This picker changes DELIVERY
+     DAYS only and never touches money: coTotals() still returns shipping = 0.
+   · data-courier is handled by the ONE delegated document click listener (next to
+     #editAddrBtn), not by per-render listeners — so re-rendering cannot leak
+     duplicate handlers.                                                          */
+function courierPickerHTML(){
+  try{
+    if (typeof COURIERS === 'undefined' || !COURIERS || !COURIERS.length) return '';
+    const cur = co.data.courier || (typeof COURIER_DEFAULT !== 'undefined' ? COURIER_DEFAULT : 'professional');
+    const pin = String(co.data.pincode || '').trim();
+    const hasPin = /^\d{6}$/.test(pin);
+    const free = loc('இலவசம்', 'ఉచితం', 'ಉಚಿತ', 'FREE', 'സൗജന്യം');
+    const dayW  = loc('நாள்', 'రోజు', 'ದಿನ', 'day', 'ദിവസം');
+    const daysW = loc('நாட்கள்', 'రోజులు', 'ದಿನಗಳು', 'days', 'ദിവസം');
+    const cards = COURIERS.map(function(c){
+      const on = c.id === cur;
+      let days = '';
+      if (hasPin){
+        try{
+          const e = deliveryEstimate(pin, co.data.payment, c.id);
+          if (e && e.days) days = (e.days[0] === e.days[1])
+            ? e.days[0] + ' ' + dayW
+            : e.days[0] + '–' + e.days[1] + ' ' + daysW;
+        }catch(err){}
+      }
+      return '<button type="button" class="cp-card' + (on ? ' on' : '') + '" data-courier="' + esc(c.id) + '"'
+        + ' aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(c.full || c.name) + '">'
+        + '<span class="cp-chk" aria-hidden="true">' + (on ? '✓' : '') + '</span>'
+        + '<span class="cp-logo"><img src="' + esc(c.logo) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.hidden=true"></span>'
+        + '<span class="cp-nm">' + esc(c.name) + '</span>'
+        + '<span class="cp-days">' + (days ? esc(days) : '&nbsp;') + '</span>'
+        + '<span class="cp-free">' + free + '</span>'
+        + '</button>';
+    }).join('');
+    return '<div class="rvw-block cp-wrap" id="courierPick">'
+      + '<b class="cp-h">🚚 ' + loc('கூரியர் தேர்வு', 'కొరియర్ ఎంపిక', 'ಕೊರಿಯರ್ ಆಯ್ಕೆ', 'Choose your courier', 'കൊറിയർ തിരഞ്ഞെടുക്കൂ') + '</b>'
+      + '<div class="cp-grid">' + cards + '</div>'
+      + (hasPin ? '' : '<p class="cp-note">📍 ' + loc('டெலிவரி நாட்களை பார்க்க மேலே PIN code உள்ளிடவும்', 'డెలివరీ రోజులు చూడటానికి పైన PIN కోడ్ నమోదు చేయండి', 'ಡೆಲಿವರಿ ದಿನಗಳನ್ನು ನೋಡಲು ಮೇಲಿನ PIN ಕೋಡ್ ನಮೂದಿಸಿ', 'Enter your PIN code above to see delivery days', 'ഡെലിവറി ദിവസങ്ങൾ കാണാൻ മുകളിലെ PIN കോഡ് നൽകൂ') + '</p>')
+      + '</div>';
+  }catch(e){ return ''; }
+}
+/* The carrier the customer actually chose, or the default. Never throws. */
+function chosenCourier(){
+  try{
+    const id = co.data.courier || (typeof COURIER_DEFAULT !== 'undefined' ? COURIER_DEFAULT : 'professional');
+    return (typeof courierById === 'function') ? courierById(id) : { id:id, name:'Professional' };
+  }catch(e){ return { id:'professional', name:'Professional' }; }
+}
+
 function rvwPageHTML(){
   const t = coTotals();
   const d = co.data;
@@ -5636,7 +5724,7 @@ function rvwPageHTML(){
   let etaTxt = '';
   try{
     if (/^\d{6}$/.test(String(d.pincode || ''))){
-      const e = deliveryEstimate(d.pincode, d.payment);
+      const e = deliveryEstimate(d.pincode, d.payment, d.courier);   /* 🚚 V77 */
       if (e && e.to) etaTxt = e.to.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
     }
   }catch(err){}
@@ -5655,6 +5743,7 @@ function rvwPageHTML(){
     rvwItemCard() +
     '<div class="rvw-soldby">' + loc('விற்பவர்', 'విక్రేత', 'ಮಾರಾಟಗಾರ', 'Sold by', 'വിൽപ്പനക്കാരൻ') + ': <b>SK SAREES</b></div>' +
     rvwAddrHTML() +
+    courierPickerHTML() +   /* 🚚 V77 — "address fill ku keela" */
 
     /* delivery estimate strip (always, when we know the PIN) */
     (etaTxt ? '<div class="rvw-eta">🚚 ' + loc('தோராயமான டெலிவரி', 'అంచనా డెలివరీ', 'ಅಂದಾಜು ಡೆಲಿವರಿ', 'Estimated Delivery by', 'ഏകദേശ ഡെലിവറി') + ' <b>' + esc(etaTxt) + '</b></div>' : '') +
@@ -5924,7 +6013,7 @@ function createPendingPaymentOrder(){
       return;
     }
     const d = co.data, t = coTotals(), res = currentReseller();
-    const order = { id:co.pendingId, date:new Date().toISOString(), items:coItems().map(safeItem), customer:{name:d.name.trim(),phone:d.phone.trim(),address:d.address.trim(),pincode:d.pincode.trim(),city:(d.city||'').trim(),district:(d.district||'').trim(),state:(d.state||'').trim()}, payment:'upi', totals:t, reseller:res ? {code:res.code,name:res.name,phone:res.phone}:null, margin:0, status:'pending', paidConfirmed:false, paymentStarted:true, bookingPaid:0, device:deviceId() };
+    const order = { id:co.pendingId, date:new Date().toISOString(), items:coItems().map(safeItem), customer:{name:d.name.trim(),phone:d.phone.trim(),address:d.address.trim(),pincode:d.pincode.trim(),city:(d.city||'').trim(),district:(d.district||'').trim(),state:(d.state||'').trim()}, courier:(d.courier||'').trim(), courierName:(typeof chosenCourier==='function'?chosenCourier().name:''), payment:'upi', totals:t, reseller:res ? {code:res.code,name:res.name,phone:res.phone}:null, margin:0, status:'pending', paidConfirmed:false, paymentStarted:true, bookingPaid:0, device:deviceId() };
     payTokenFor(order);                       /* 🔑 V73 — same token the pay link will carry */
     try{ co.payToken = order.payToken; }catch(e1){}
     Store.orders.unshift(order); Store.saveOrders();
@@ -6013,6 +6102,11 @@ function doPlaceOrder(payment){
       id: co.pendingId || genOrderId(), date: new Date().toISOString(),
       items: coItems().map(safeItem),
       customer: { name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), pincode: d.pincode.trim(), city: (d.city || '').trim(), district: (d.district || '').trim(), state: (d.state || '').trim() },
+      /* 🚚 V77 — courier at TOP level of the order (not inside customer) so the
+         admin order list and the pay page can read it without touching the address
+         object. courierName is denormalised on purpose: it keeps old orders readable
+         if the COURIERS table is ever renamed. */
+      courier: (d.courier || '').trim(), courierName: (typeof chosenCourier === 'function' ? chosenCourier().name : ''), trackingNo: '',
       payment,
       totals: t,
       reseller: myReseller ? { code: myReseller.code, name: myReseller.name, phone: myReseller.phone } : null,
@@ -6046,7 +6140,7 @@ function doPlaceOrder(payment){
     consumeStock(order.items);                 /* 1 psc model: stock goes down for next customer */
     if (!co.buyOnly){ Store.cart = []; Store.saveCart(); syncCartReservation(); }
     co.buyOnly = null;   /* buy-now order done → back to normal cart mode */
-    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi' } };
+    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi', courier: order.courier || '' } };   /* 🚚 V77 */
     saveCoDraft();
     if (couponUsed) useCoupon(couponUsed);     /* count coupon usage (before co reset) */
     try{ earnPoints(order); }catch(e){}   /* ⭐ loyalty points */
@@ -6075,6 +6169,11 @@ function doWaOrder(){
       id: co.pendingId || genOrderId(), date: new Date().toISOString(),
       items: coItems().map(safeItem),
       customer: { name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), pincode: d.pincode.trim(), city: (d.city || '').trim(), district: (d.district || '').trim(), state: (d.state || '').trim() },
+      /* 🚚 V77 — courier at TOP level of the order (not inside customer) so the
+         admin order list and the pay page can read it without touching the address
+         object. courierName is denormalised on purpose: it keeps old orders readable
+         if the COURIERS table is ever renamed. */
+      courier: (d.courier || '').trim(), courierName: (typeof chosenCourier === 'function' ? chosenCourier().name : ''), trackingNo: '',
       payment: 'cod', totals: t, status: 'pending',   /* 🔔 V55: shop must confirm COD */
       attr: getAttribution(),                     /* ✅ V37: which ad brought her */
       bookingPaid: t.shipping || 0,               /* 🚚 V48 courier charge paid now */
@@ -6098,7 +6197,7 @@ function doWaOrder(){
     consumeStock(order.items);
     if (!co.buyOnly){ Store.cart = []; Store.saveCart(); syncCartReservation(); }
     co.buyOnly = null;   /* buy-now order done → back to normal cart mode */
-    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi' } };
+    co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi', courier: order.courier || '' } };   /* 🚚 V77 */
     saveCoDraft();
     /* ✅ V37 HONEST TRACKING: a WhatsApp order is a LEAD, not a purchase —
        staff still has to confirm it. Firing Purchase here made Meta optimise
@@ -6386,6 +6485,21 @@ function msOrderDetail(o){
   const c = o.customer || {};
   const payWaiting = o.payment === 'upi' && !payIsClaimedByCustomer(o);
   const dBy = msODateLong(o.deliverBy || o.dispatchedAt || o.date);
+  /* 🚚 V77 Phase D — once the owner saves an AWB, she sees it HERE: carrier,
+     the number in full with a one-tap copy, and one honest link — the
+     carrier's own tracking page (every Indian carrier CAPTCHA-gates deep
+     links, so nothing smarter is promised). No AWB → no block at all. */
+  const awbD = String(o.trackingNo || '').trim();
+  const cD = (typeof courierById === 'function') ? courierById(o.courier || '') : null;
+  const shipD = awbD
+    ? '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0;padding:8px 10px;border:1px dashed var(--line,#ddd);border-radius:10px;font-size:12.5px">' +
+        '<span>🚚 ' + esc(o.courierName || (cD && cD.name) || 'Courier') + ' · AWB <b style="letter-spacing:.4px">' + esc(awbD) + '</b></span>' +
+        '<span style="display:flex;gap:8px;align-items:center">' +
+          '<button type="button" class="py2-cp" data-copy="' + esc(awbD) + '" aria-label="Copy tracking number">⧉</button>' +
+          ((typeof courierTrackUrl === 'function' && courierTrackUrl(o.courier || (cD && cD.id) || '', awbD))
+            ? '<a href="' + esc(courierTrackUrl(o.courier || (cD && cD.id) || '', awbD)) + '" target="_blank" rel="noopener" style="color:var(--acc,#C1191F);font-weight:600;text-decoration:none">Track parcel ↗</a>' : '') +
+        '</span></div>'
+    : '';
   return '<div class="msdet">' +
     '<div class="msdet-top"><button type="button" class="msdet-back" data-close-detail aria-label="Back">‹</button>' +
       '<b>' + loc('ஆர்டர் விவரம்', 'ఆర్డర్ వివరాలు', 'ಆರ್ಡರ್ ವಿವರ', 'ORDER DETAILS', 'ഓർഡർ വിവരം') + '</b>' +
@@ -6407,6 +6521,7 @@ function msOrderDetail(o){
       '<div class="msdet-srow"><span class="msdet-sic">' + (s.tone === 'bad' ? '✕' : s.tone === 'wait' ? '⏳' : '📦') + '</span>' +
         '<div><b>' + esc(s.title) + '</b>' + (dBy && s.key !== 'cancelled' ? '<small>' + loc('டெலிவரி', 'డెలివరీ', 'ಡೆಲಿವರಿ', 'Delivery by', 'ഡെലിവറി') + ' ' + esc(dBy) + '</small>' : '') + '</div></div>' +
       (s.key === 'cancelled' ? '' : msTrack(o)) +
+      shipD +
     '</div>' +
 
     /* pay block for a pending UPI order */
@@ -7137,6 +7252,20 @@ document.addEventListener('click', function(e){
   /* ✏️ V28: EDIT ADDRESS — open the full pre-filled details form */
   const eab = e.target.closest('#editAddrBtn');
   if (eab){ e.preventDefault(); co.editAddr = true; try{ drawCo(); }catch(e2){} return; }
+  /* 🚚 V77 — COURIER PICKER. Delegated like #editAddrBtn, so re-rendering the page
+     can never attach duplicate listeners. Re-tapping the already-chosen card is a
+     no-op (no redraw, no flicker). */
+  const cpk = e.target.closest('[data-courier]');
+  if (cpk){
+    e.preventDefault();
+    const id = cpk.dataset.courier;
+    if (id && id !== co.data.courier){
+      co.data.courier = id;
+      try{ saveCoDraft(); }catch(e2){}          /* survives a reload, like the address */
+      try{ drawCo(); }catch(e2){}               /* redraws step 1 so the ETA strip moves too */
+    }
+    return;
+  }
   const pon = e.target.closest('[data-payonline]');
   if (pon){
     e.preventDefault();
@@ -7474,6 +7603,17 @@ document.addEventListener('input', function(e){
   /* 🔴 V73 — she is fixing the box, so drop its red error state immediately */
   try{ if (e.target.classList) e.target.classList.remove('co-bad'); }catch(e2){}
   saveCoDraft();   /* remember address/name/phone/coupon as the user types */
+  /* 🚚 V77 — the picker prints per-courier delivery DAYS, which depend on the PIN.
+     Without this the days stay blank/stale until the next full redraw. Targeted
+     re-render of #courierPick ONLY: a full drawCo() here would rebuild the address
+     form and steal focus from the box she is typing in. #coPin is not inside
+     #courierPick, so focus is safe. Also refreshes the summary's courier line. */
+  try{
+    if (e.target.id === 'coPin'){
+      const cp = document.getElementById('courierPick');
+      if (cp && typeof courierPickerHTML === 'function') cp.outerHTML = courierPickerHTML();
+    }
+  }catch(e3){}
   /* 🧾 live refresh the order summary (courier by pincode) + perks */
   try{
     if (document.body.dataset.page === 'checkout' && co.step === 1 && document.getElementById('coSummaryBox')){
@@ -8078,6 +8218,7 @@ function payRememberLocal(o){
     const copy = {
       id: o.id, date: o.date || new Date().toISOString(), items: (o.items || []).map(i => ({ id: i.id, name: i.name, price: +i.price || 0, qty: +i.qty || 1, colour: i.colour || '' })),
       customer: { name: (o.customer || {}).name || '', phone: (o.customer || {}).phone || '', address: (o.customer || {}).address || '', pincode: (o.customer || {}).pincode || '', city: (o.customer || {}).city || '', district: (o.customer || {}).district || '', state: (o.customer || {}).state || '' },
+      courier: o.courier || '', courierName: o.courierName || '', trackingNo: o.trackingNo || '',   /* 🚚 V77 */
       payment: o.payment || 'upi', totals: o.totals || {}, status: o.status || 'pending',
       paidConfirmed: !!o.paidConfirmed, paidClaimed: !!(o.paidClaimed || __payDone),
       source: o.source || 'manual', device: deviceId()

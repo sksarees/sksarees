@@ -5,107 +5,33 @@
    ========================================================================== */
 'use strict';
 /* 🔐 V74 — ADMIN LOGIN: USERNAME + PASSWORD (owner's decision, 2026-08-16)
-   Replaces the V60 4-digit PIN. The retired PIN is deliberately NOT written
-   down here — this file is publicly downloadable, so printing an old
-   credential in a comment would undo the point of removing it. It no longer
-   opens anything: its hash is gone and the session key changed.
+   V77 — THE LOCAL PASSWORD GATE NO LONGER EXISTS.
 
-   What is stored here, and what is NOT:
-     · ADMIN_USER  — the username, in plain text. It is not a secret: it is the
-       shop's public contact e-mail, already printed in the site footer.
-     · ADMIN_PW_HASH — a hash of the password. The password itself is not
-       written anywhere in this file, in localStorage, or in any log.
+   V74 kept TWO doors: a local username+password hash that opened the panel, and
+   Firebase Auth that opened the DATA. The owner therefore typed credentials
+   twice ("login 1 thadava mattumthan kekkanum"), and rotating the password meant
+   editing a hash into this publicly-downloadable file and re-uploading it.
 
-   ⚠ THE HONEST LIMIT OF A CLIENT-SIDE LOGIN, stated once, clearly:
-   this is a static site with no server, so app-admin.js is downloadable by
-   anyone. A hash in public JavaScript can be brute-forced OFFLINE, and this
-   hash is a fast non-salted one. It raises the bar against a casual visitor
-   and it keeps the owner's own devices locked; it is NOT protection against
-   someone who really wants in.
-
-   The REAL lock on the data is server-side and already shipped:
-     · firebase/firestore.rules — every orders/*, products/* and settings/*
-       WRITE requires isAdmin(), and reads of /orders are admin-only.
-     · isAdmin() = the signed-in Google account's uid is in ownerUids().
-   So even with the admin page wide open, nothing can be read or written unless
-   the owner's Google account is signed in AND firestore.rules is PUBLISHED.
-   That is why V73 item 2 of the owner's TODO (publish the rules, paste the uid)
-   still matters more than any password chosen here. */
+   V77 leaves exactly ONE door: Firebase Auth. It persists its session, so a
+   returning owner is asked nothing at all and a first visit is asked once.
+   The real lock on the data was always server-side and is unchanged:
+     · firebase/firestore.rules — orders/*, products/* and settings/* writes need
+       isAdmin(); reads of /orders are admin-only.
+     · isAdmin() = the signed-in uid is in ownerUids().
+   Removed with the gate: ADMIN_USER, ADMIN_PW_HASH, LOGIN_KEY, LOGIN_DAYS,
+   LOGIN_MAX_TRIES, LOGIN_LOCK_MS, credHash(), normUser(), ADMIN_GATE, the
+   PIN_GATE alias and SK_ADMIN.newHash(). The retired credentials are
+   deliberately NOT written down here — this file is publicly downloadable. */
 
 /* ── Firebase Auth (compat SDK, loaded only on /admin.html) ─────────────── */
-/* ===================== 🔑 LOGIN GATE (V74) =====================
-   Username + password, verified against a HASH.
+/* ==================== 🔑 V77 — FIREBASE IS THE ONLY DOOR ====================
+   Nothing to rotate in this file any more: the password lives in Firebase Auth
+   and the owner resets it in Firebase Console → Authentication → Users, or via
+   ADMIN_AUTH.changePassword() from the phone.
 
-   To change the password later, either:
-     · in the browser console on /admin.html run
-           SK_ADMIN.newHash('the-new-password')
-       and paste the printed string into ADMIN_PW_HASH below, or
-     · ask for a new build.
-   Then upload this file again. Changing the hash logs every device out, because
-   the stored session is compared against the CURRENT hash.
-
-   The username is matched case-insensitively and trimmed, so a phone keyboard
-   that capitalises the first letter does not lock the owner out. */
-const ADMIN_USER    = 'sk7867915699@gmail.com';
-const ADMIN_PW_HASH = 'vla9ko-1a6e4zl';
-const LOGIN_KEY     = 'sk_admin_login_v74';   /* new key: the old PIN session dies */
-const LOGIN_DAYS    = 30;
-const LOGIN_MAX_TRIES = 5;
-const LOGIN_LOCK_MS   = 60000;
-
-function credHash(p){
-  let h1 = 0x811c9dc5, h2 = 0x1000193;
-  const s = 'skadmin$' + String(p) + '#v74';
-  for (let i = 0; i < s.length; i++){
-    h1 = (h1 ^ s.charCodeAt(i)) * 16777619 >>> 0;
-    h2 = ((h2 << 5) + h2 + s.charCodeAt(i)) >>> 0;
-  }
-  return h1.toString(36) + '-' + h2.toString(36);
-}
-/* Normalise the way a person actually types an e-mail on a phone. */
-function normUser(u){ return String(u || '').trim().toLowerCase(); }
-
-const ADMIN_GATE = {
-  /* Both halves must match. The username is compared in plain text (it is not a
-     secret) and the password only ever through its hash. */
-  check(user, pw){
-    return normUser(user) === ADMIN_USER && credHash(String(pw == null ? '' : pw)) === ADMIN_PW_HASH;
-  },
-  checkSession(){
-    try{
-      const raw = JSON.parse(localStorage.getItem(LOGIN_KEY) || 'null');
-      if (!raw || !raw.h || !raw.t) return false;
-      if ((Date.now() - raw.t) / 86400000 > LOGIN_DAYS) return false;
-      return String(raw.h) === ADMIN_PW_HASH;   /* changing the password kills every old session */
-    }catch(e){ return false; }
-  },
-  open(user){
-    try{ localStorage.setItem(LOGIN_KEY, JSON.stringify({ h: ADMIN_PW_HASH, t: Date.now() })); }catch(e){}
-    /* Remember the USERNAME only — never the password, never the hash. This just
-       pre-fills the first box next time so a typo there cannot lock him out. */
-    try{ localStorage.setItem('sk_admin_user', normUser(user)); }catch(e){}
-    try{ LS.set('sk_admin', '1'); }catch(e){}
-  },
-  close(){
-    try{ localStorage.removeItem(LOGIN_KEY); }catch(e){}
-    try{ LS.set('sk_admin', '0'); }catch(e){}
-  },
-  rememberedUser(){
-    try{ return localStorage.getItem('sk_admin_user') || ''; }catch(e){ return ''; }
-  },
-};
-/* Deprecated alias: older code (and older tests) referred to the gate as
-   PIN_GATE. It now points at the username/password gate, so nothing that still
-   says PIN_GATE silently stops working. There is no PIN any more. */
-const PIN_GATE = ADMIN_GATE;
-/* Console helper for the owner — no UI card, because the V64 request removed the
-   Change-PIN card on purpose and this keeps that decision intact. */
-try{
-  window.SK_ADMIN = Object.assign(window.SK_ADMIN || {}, {
-    newHash(pw){ const h = credHash(pw); console.log('ADMIN_PW_HASH = ' + JSON.stringify(h)); return h; },
-    user(){ return ADMIN_USER; },
-  });
-}catch(e){}
+   The session key of the removed V74 gate is cleared once on boot (see
+   LOGIN_KEY_LEGACY in adminInit) so no stale "logged in" hint survives. */
+const LOGIN_KEY_LEGACY = 'sk_admin_login_v74';   /* V74 session, cleared once on boot */
 
 const ADMIN_AUTH = {
   _mod: null,
@@ -530,22 +456,31 @@ async function adminInit(){
   try{ Sync.run(); }catch(e){}
   /* Admin Products: Firestore is the only source. Never merge GitHub catalog or local product cache. */
   if (document.body && document.body.dataset.page === 'admin'){ try{ PRODUCTS = []; localStorage.removeItem('sk_products'); localStorage.removeItem('sk_products_cloud'); Sync.pullProducts(); }catch(e){} }
-  /* 🔑 V74 — username + password. Still no network, no Firebase, no claim:
-     the real data lock is firestore.rules + ownerUids(), see the header. */
-  try{ localStorage.removeItem('sk_admin_pin_v60'); }catch(e){}   /* kill the dead V60 PIN session */
-  const pinOk = ADMIN_GATE.checkSession();
-  if (pinOk){
-    try{ LS.set('sk_admin', '1'); }catch(e){}   /* device hint only — never the gate */
-    window.__adminUser = { email: ADMIN_USER, login: true };
-    renderAdmin();
-    /* ensure Firestore collections exist (admins, cart, categories, ...) */
-    try{ seedFirestoreCollections(); }catch(e){}
-    /* 🚚 auto-delivery watcher (every 30s) */
-    try{ setTimeout(adminAutoDeliver, 4000); setInterval(adminAutoDeliver, 30000); }catch(e){}
-    /* 🔄 24-hr live sync */
-    try{ enableLiveSync(); }catch(e){}
-  } else {
-    renderLogin();
+  /* 🔑 V77 — ONE LOGIN, EVER. The V74 local gate is gone; Firebase Auth is the
+     only door. It restores a saved session on every visit, so a returning owner
+     is asked nothing and a first visit is asked exactly once.
+
+     We must WAIT for the session to restore: `currentUser` is null until
+     onAuthStateChanged fires — which is precisely why a synchronous local gate
+     existed before; deciding on the synchronous value would re-ask every visit.
+     So: show a neutral boot shell now; on the FIRST auth event WITH a user enter
+     the panel; on an event with NO user show the single sign-in form; and if a
+     slow restore delivers a user AFTER the form appeared, the same listener
+     still enters the panel, so a slow network can never strand him. */
+  try{ localStorage.removeItem('sk_admin_pin_v60'); }catch(e){}   /* dead V60 PIN */
+  try{ localStorage.removeItem(LOGIN_KEY_LEGACY); }catch(e){}     /* dead V74 session */
+  try{ renderAdminBoot(); }catch(e){}
+  try{
+    ADMIN_AUTH.ready().then(fb => {
+      if (!fb || !fb.auth){ renderAdminLogin('Sign-in service could not load. Check the internet connection and reload.'); return; }
+      let loginShown = false;
+      const un = fb.auth().onAuthStateChanged(u => {
+        if (u){ try{ un(); }catch(e){} adminEnter(u); return; }
+        if (!loginShown){ loginShown = true; renderAdminLogin(''); }
+      });
+    }).catch(() => { try{ renderAdminLogin('Sign-in service could not load. Check the internet connection and reload.'); }catch(e2){} });
+  }catch(e){
+    try{ renderAdminLogin('Sign-in service could not load. Check the internet connection and reload.'); }catch(e2){}
   }
 }document.addEventListener('DOMContentLoaded', adminInit);
 
@@ -617,78 +552,100 @@ function showAdminHelp(e){
   if (box.innerHTML) box.style.display = 'block';
 }
 
-function renderLogin(){
+/* ═══════════════════════ 🚪 V77 — THE ONE AND ONLY DOOR ═══════════════════════
+   Three pieces replace the old local login AND the old "Step 2 of 2 — connect
+   your Google account" banner:
+     renderAdminBoot()   neutral shell while the Firebase session restores
+     adminEnter(user)    the single post-login path (panel + watchers), guarded
+     renderAdminLogin()  the only credential prompt in the whole console
+
+   Deliberately NOT used: ADMIN_AUTH.signIn(). It demands the `admin: true`
+   custom claim and SIGNS THE OWNER OUT when it is absent. The owner's working
+   path is ownerUids() in firestore.rules — no Cloud Function, no service
+   account — so this signs in with plain e-mail + password, exactly like
+   ADMIN_CONNECT.ensure() already does.                                     */
+let __adminEntered = false;
+function renderAdminBoot(){
   const app = document.getElementById('adminApp'); if (!app) return;
-  const INP = 'width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;' +
-              'padding:12px 13px;background:#fff;outline:none;font-size:16px;font-family:inherit;color:#1B1B1B';
-  /* Pre-fill the remembered USERNAME (never the password) so a typo in the
-     e-mail cannot lock the owner out of his own store. */
-  const remembered = (ADMIN_GATE.rememberedUser() || '').replace(/"/g, '&quot;');
-  app.innerHTML = '<div style="max-width:340px;margin:30px auto;text-align:center;padding:0 4px">' +
-    '<div style="font-size:2.6rem">\U0001F510</div>' +
-    '<h1 style="margin-top:8px">Store Admin</h1>' +
-    '<p class="muted small">Username + password போட்டு உள்ளே வாங்க</p>' +
-    '<form id="admForm" autocomplete="on" novalidate style="margin-top:14px;text-align:left">' +
-      '<label for="admUser" class="muted small" style="display:block;margin:0 2px 5px;font-weight:700">Username</label>' +
-      '<input id="admUser" name="username" type="email" inputmode="email" autocapitalize="none" ' +
-        'autocorrect="off" spellcheck="false" autocomplete="username" placeholder="name@example.com" ' +
-        'value="' + remembered + '" style="' + INP + '">' +
-      '<label for="admPw" class="muted small" style="display:block;margin:13px 2px 5px;font-weight:700">Password</label>' +
-      '<input id="admPw" name="password" type="password" autocomplete="current-password" ' +
-        'placeholder="••••••••" style="' + INP + '">' +
-      '<p class="muted small" id="admErr" style="margin-top:9px;color:#b3261e;min-height:18px"></p>' +
-      '<button type="submit" class="btn btn-maroon" id="admGo" style="width:100%">Login</button>' +
+  app.innerHTML = '<div class="adml-wrap"><div class="adml-spin" aria-hidden="true"></div>' +
+    '<p class="adml-note">Restoring your session…</p></div>';
+}
+function adminEnter(u){
+  if (__adminEntered){ try{ renderAdmin(); }catch(e){} return; }   /* never double the watchers */
+  __adminEntered = true;
+  try{ LS.set('sk_admin', '1'); }catch(e){}   /* device hint only — never the gate */
+  try{ window.__adminUser = { email: (u && u.email) || ADMIN_CONNECT.email() || '', login: true }; }catch(e){}
+  renderAdmin();
+  try{ seedFirestoreCollections(); }catch(e){}
+  /* 🚚 auto-delivery watcher (every 30s) */
+  try{ setTimeout(adminAutoDeliver, 4000); setInterval(adminAutoDeliver, 30000); }catch(e){}
+  /* 🔄 24-hr live sync */
+  try{ enableLiveSync(); }catch(e){}
+}
+function renderAdminLogin(msg){
+  const app = document.getElementById('adminApp'); if (!app) return;
+  app.innerHTML = '<div class="adml-wrap">' +
+    '<div class="adml-mark">🔐</div>' +
+    '<h1 class="adml-h">Store Admin</h1>' +
+    '<p class="adml-sub">Sign in once — this device stays signed in.</p>' +
+    '<form id="admlForm" autocomplete="on" novalidate>' +
+      '<label class="adml-l" for="admlEmail">Email</label>' +
+      '<input id="admlEmail" name="username" type="email" inputmode="email" autocapitalize="none" ' +
+        'autocorrect="off" spellcheck="false" autocomplete="username" placeholder="name@example.com">' +
+      '<label class="adml-l" for="admlPw">Password</label>' +
+      '<input id="admlPw" name="password" type="password" autocomplete="current-password" placeholder="••••••••">' +
+      '<p class="adml-err" id="admlErr" role="alert"></p>' +
+      '<button type="submit" class="adml-go" id="admlGo">Sign in</button>' +
     '</form>' +
-    '<p class="muted small" style="margin-top:16px">மறந்துட்டீங்களா? <b>MASTER-STATE.md</b> பாருங்க, ' +
-      'அல்லது browser console-ல <code>SK_ADMIN.newHash("புது password")</code>.</p>' +
+    '<p class="adml-help">Forgot it? Reset in Firebase Console → Authentication → Users.</p>' +
     '</div>';
-
-  const err = m => { const el = document.getElementById('admErr'); if (el) el.textContent = m || ''; };
-  const uIn = document.getElementById('admUser');
-  const pIn = document.getElementById('admPw');
-  const btn = document.getElementById('admGo');
+  const err = m => { const el = document.getElementById('admlErr'); if (el) el.textContent = m || ''; };
+  if (msg) err(msg);
+  const eIn = document.getElementById('admlEmail');
+  const pIn = document.getElementById('admlPw');
+  const btn = document.getElementById('admlGo');
   let tries = 0, lockedUntil = 0;
-
-  /* One message for both boxes on purpose: saying "wrong username" vs "wrong
-     password" would turn the form into an oracle. The username is pre-filled
-     from the last successful login, so the owner does not need that hint. */
-  const fail = () => {
+  /* Firebase rate-limits repeated failures server-side; this small client cooldown
+     only stops the owner hammering his own lockout on a mis-set keyboard. */
+  const fail = m => {
     tries++;
-    if (tries >= LOGIN_MAX_TRIES){
-      lockedUntil = Date.now() + LOGIN_LOCK_MS;
-      tries = 0;
+    if (tries >= 5){
+      lockedUntil = Date.now() + 60000; tries = 0;
       if (btn) btn.disabled = true;
-      err('\U0001F512 ' + (LOGIN_LOCK_MS / 1000) + ' second lock — சிறிது நேரம் கழிச்சு try பண்ணுங்க.');
-      setTimeout(() => { if (btn) btn.disabled = false; err(''); }, LOGIN_LOCK_MS);
+      err('🔒 60 second lock — too many attempts.');
+      setTimeout(() => { if (btn) btn.disabled = false; err(''); }, 60000);
       if (pIn) pIn.value = '';
       return;
     }
-    err('\u274C Username அல்லது password தவறு. (' + tries + '/' + LOGIN_MAX_TRIES + ')');
+    err('❌ ' + (m || 'Sign-in failed.') + '  (' + tries + '/5)');
     if (pIn){ pIn.value = ''; try{ pIn.focus(); }catch(e){} }
   };
-
   const go = ev => {
     if (ev) ev.preventDefault();
     if (Date.now() < lockedUntil) return;
-    const u = String((uIn && uIn.value) || '').trim();
-    const p = String((pIn && pIn.value) || '');
-    if (!u) { err('Username போடுங்க.'); if (uIn) try{ uIn.focus(); }catch(e){} return; }
-    if (!p) { err('Password போடுங்க.'); if (pIn) try{ pIn.focus(); }catch(e){} return; }
-    if (ADMIN_GATE.check(u, p)){
-      ADMIN_GATE.open(u);
-      location.reload();
-      return;
-    }
-    fail();
+    const em = String((eIn && eIn.value) || '').trim();
+    const pw = String((pIn && pIn.value) || '');
+    if (!em){ err('Email needed.'); if (eIn) try{ eIn.focus(); }catch(e){} return; }
+    if (!pw){ err('Password needed.'); if (pIn) try{ pIn.focus(); }catch(e){} return; }
+    if (btn){ btn.disabled = true; btn.textContent = 'Signing in…'; }
+    ADMIN_AUTH.ready().then(fb => {
+      if (!fb || !fb.auth){ fail('Sign-in service could not load. Check the internet connection.'); return; }
+      return fb.auth().signInWithEmailAndPassword(em, pw).then(cred => {
+        /* onAuthStateChanged calls adminEnter too; calling it here as well means a
+           listener hiccup can never leave the owner on the form after a good sign-in.
+           adminEnter() is guarded, so the double call is harmless. */
+        adminEnter(cred && cred.user);
+      }).catch(e2 => {
+        if (btn){ btn.disabled = false; btn.textContent = 'Sign in'; }
+        fail(String((e2 && e2.message) || 'Sign-in failed.'));
+      });
+    }).catch(() => { if (btn){ btn.disabled = false; btn.textContent = 'Sign in'; } fail('Sign-in service could not load.'); });
   };
-
-  const form = document.getElementById('admForm');
+  /* ONE submit listener: the native form path gives Enter-to-submit and lets
+     password managers recognise the flow. Click/keydown listeners would double-fire. */
+  const form = document.getElementById('admlForm');
   if (form) form.addEventListener('submit', go);
-  if (btn) btn.addEventListener('click', go);
-  /* Enter in either box submits; no more auto-submit-on-4-characters, that only
-     ever made sense for a fixed-length PIN. */
-  [uIn, pIn].forEach(el => { if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); }); });
-  setTimeout(() => { try{ (remembered ? pIn : uIn).focus(); }catch(e){} }, 120);
+  setTimeout(() => { try{ eIn.focus(); }catch(e){} }, 120);
 }
 
 let adminTab = 'orders';
@@ -789,45 +746,95 @@ function adminStartCloud(){
     FS._getDb().catch(() => {});
 }
 
+/* ☁️ V75 (owner audit, root cause #3) — "STEP 2 OF 2".
+   The password gate unlocks the interface; it does NOT sign anybody into
+   Firebase. Firestore authorisation comes from a separate Google sign-in
+   (ADMIN_CONNECT.ensure -> isAdmin() in firestore.rules). Without it the
+   Orders tab is empty and the console looks broken even though nothing is.
+   This banner is the missing instruction. It renders once, at the top of the
+   whole console (outside #tabBody, so switching tabs cannot hide it), and
+   adminCloudConnected() removes it the moment the sign-in succeeds.
+   Deliberately NOT dismissible: an empty Orders list with a hidden reason is
+   exactly the failure the owner just reported. */
+/* ☁️ V77 — the "Step 2 of 2 — connect your Google account" banner is GONE. With a
+   single Firebase door, signing in IS connecting; there is no second step to nag
+   about and no device can be "in the panel but not connected" any more. Kept as a
+   function returning '' because older builds referenced it, and an empty string
+   leaves the layout exactly as a connected owner always saw it. */
+function adminConnectBanner(){ return ''; }
+
 function renderAdmin(){
   const app = document.getElementById('adminApp'); if (!app) return;
-  app.innerHTML =
-    '<div class="admin-top"><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1><p class="admin-sub">Orders, products and customer tools — all in one place.</p></div>' +
-    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" id="btnAlerts" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">🔔 Order Alerts</button><span class="sync-pill online" id="cloudPill">💾 Saved on device</span></div></div>' +
-    /* 📱 V64 — icon + short label so the tabs fit a 3-column mobile grid.
-       ids are unchanged, so every switchTab() binding still works. */
-    '<div class="admin-tabs">' +
-      '<button type="button" class="admin-tab on" id="tabOrders"><span class="at-ic">📋</span><span class="at-tx">Orders</span></button>' +
-      '<button type="button" class="admin-tab" id="tabProducts"><span class="at-ic">🛍️</span><span class="at-tx">Products</span></button>' +
-      '<button type="button" class="admin-tab" id="tabDashboard"><span class="at-ic">📊</span><span class="at-tx">Dashboard</span></button>' +
-      '<button type="button" class="admin-tab" id="tabManual"><span class="at-ic">📝</span><span class="at-tx">Manual Order</span></button>' +
-      '<button type="button" class="admin-tab" id="tabBulk"><span class="at-ic">📥</span><span class="at-tx">Bulk Edit</span></button>' +
-      '<button type="button" class="admin-tab" id="tabReviews"><span class="at-ic">⭐</span><span class="at-tx">Reviews</span></button>' +
-      '<button type="button" class="admin-tab" id="tabCoupons"><span class="at-ic">🎟️</span><span class="at-tx">Coupons</span></button>' +
-      '<button type="button" class="admin-tab" id="tabFeed"><span class="at-ic">📦</span><span class="at-tx">Catalog</span></button>' +
-      '<button type="button" class="admin-tab" id="tabResellers"><span class="at-ic">💰</span><span class="at-tx">Resellers</span></button>' +
-    '</div>' +
-    '<div id="tabBody"></div>' +
-    /* 🔑 V64 removed the Change-PIN card on the owner's request, and V74 keeps
-       it removed. The login is now username + password; to change the password
-       run SK_ADMIN.newHash('...') in the console and paste the result into
-       ADMIN_PW_HASH at the top of this file. */
-    '<button type="button" class="btn btn-ghost btn-sm" id="logoutBtn" style="margin-top:14px;width:auto;border:1.5px solid var(--line)">Logout</button>';
-  /* Pull custom Firestore categories once for admin category manager. */
-  try{ if(FS.enabled()) FS._getDb().then(db=>{ if(!db)return; db.collection('categories').get().then(q=>{ q.forEach(d=>{const c=d.data()||{}; if(c.slug && !CATEGORIES.some(x=>x.slug===c.slug)) CATEGORIES.push({slug:c.slug,name:c.name||c.slug,emoji:c.emoji||'🪡',cls:'c-daily',blurb:c.name||c.slug});}); }); }); }catch(e){}
-  document.getElementById('tabOrders').addEventListener('click', () => switchTab('orders'));
-  const tabM = document.getElementById('tabManual');
-  if (tabM) tabM.addEventListener('click', () => switchTab('manual'));
-  document.getElementById('tabProducts').addEventListener('click', () => switchTab('products'));
-  document.getElementById('tabReviews').addEventListener('click', () => switchTab('reviews'));
-  document.getElementById('tabBulk').addEventListener('click', () => switchTab('bulk'));
-  document.getElementById('tabDashboard').addEventListener('click', () => switchTab('dashboard'));
-  document.getElementById('tabCoupons').addEventListener('click', () => switchTab('coupons'));
-  document.getElementById('tabResellers').addEventListener('click', () => switchTab('resellers'));
-  document.getElementById('tabFeed').addEventListener('click', () => switchTab('feed'));
-  document.getElementById('logoutBtn').addEventListener('click', () => { ADMIN_GATE.close(); location.reload(); });
-  /* 🔑 V64 — change-credential wiring removed together with the card above. */
+  /* 🚚 V77 — NEW SHELL. Three groups, THIRTEEN facilities. The previous bar had
+     nine buttons while switchTab() understood thirteen: Leads, Push, Meta Ads and
+     Status Posts were complete features with NO way to reach them — no button and
+     no overflow menu, and leads/push were even re-rendered on data arrival for a
+     screen nobody could open. The rebuild brief ("already iruka ella vasathiyum
+     venum") makes exposing all thirteen the acceptance test.
 
+     ids are unchanged (tabOrders … tabResellers) and the four orphans gain
+     tabLeads / tabPush / tabMetaads / tabStatus, so every existing binding, test
+     and switchTab() call still resolves. Navigation is ONE delegated listener on
+     #admNav, so re-rendering the shell can never leak duplicate handlers.      */
+  const GROUPS = [
+    ['Sales',     [['orders','📋','Orders'], ['dashboard','📊','Dashboard'], ['manual','📝','Manual Order'], ['coupons','🎟️','Coupons'], ['resellers','💰','Resellers']]],
+    ['Catalogue', [['products','🛍️','Products'], ['bulk','📥','Bulk Edit'], ['feed','📦','Catalog'], ['reviews','⭐','Reviews']]],
+    ['Marketing', [['leads','🧲','Leads'], ['push','🔔','Push'], ['metaads','📣','Meta Ads'], ['status','📲','Status Posts']]]
+  ];
+  const TABID = { orders:'tabOrders', dashboard:'tabDashboard', manual:'tabManual', coupons:'tabCoupons',
+                  resellers:'tabResellers', products:'tabProducts', bulk:'tabBulk', feed:'tabFeed',
+                  reviews:'tabReviews', leads:'tabLeads', push:'tabPush', metaads:'tabMetaads', status:'tabStatus' };
+  const nav = GROUPS.map(g =>
+    '<div class="adm-grp"><span class="adm-grp-h">' + g[0] + '</span><div class="adm-grp-b">' +
+    g[1].map(t =>
+      '<button type="button" class="admin-tab' + (adminTab === t[0] ? ' on' : '') + '" id="' + TABID[t[0]] +
+      '" data-admtab="' + t[0] + '"><span class="at-ic">' + t[1] + '</span><span class="at-tx">' + t[2] + '</span></button>'
+    ).join('') + '</div></div>').join('');
+  /* header shows WHO is signed in — with one door there is no second identity
+     to reconcile, so the e-mail IS the Firebase account. Escaped: it is data. */
+  const who = String(ADMIN_CONNECT.email() || 'signed in').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  app.innerHTML =
+    '<div class="admin-top"><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1>' +
+      '<p class="admin-sub">One login, every tool — orders, catalogue and marketing.</p></div>' +
+    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="btnAlerts" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">🔔 Alerts</button>' +
+      /* ☁️ the cloud-sync status pill adminStartCloud() writes into (:689).
+         It shipped in every build since V66; the V77 shell must not drop it. */
+      '<span class="sync-pill online" id="cloudPill">💾 Saved on device</span>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="logoutBtn" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">Logout · ' + who + '</button>' +
+    /* ⚠️ that </div> closes .admin-top itself. The banner is
+       position:relative + overflow:hidden in style.css, so if the nav and the tab
+       body end up INSIDE it, the banner covers them and eats every tap. */
+    '</div></div>' +
+    '<nav class="adm-nav" id="admNav" aria-label="Admin sections">' + nav + '</nav>' +
+    '<div id="tabBody"></div>';
+  /* Pull custom Firestore categories once for the admin category manager. */
+  try{ if(FS.enabled()) FS._getDb().then(db=>{ if(!db)return; db.collection('categories').get().then(q=>{ q.forEach(d=>{const c=d.data()||{}; if(c.slug && !CATEGORIES.some(x=>x.slug===c.slug)) CATEGORIES.push(c); }); }); }).catch(()=>{}); }catch(e){}
+  const navEl = document.getElementById('admNav');
+  if (navEl) navEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-admtab]');
+    if (b){ e.preventDefault(); switchTab(b.getAttribute('data-admtab')); }
+  });
+  /* 🔑 V77 — logout ends the FIREBASE session, which is now the only session.
+     The V74 local cookie had nothing left to clear. */
+  document.getElementById('logoutBtn').addEventListener('click', () => {
+    const lb = document.getElementById('logoutBtn');
+    if (lb){ lb.disabled = true; lb.textContent = 'Signing out\u2026'; }
+    __adminEntered = false;
+    try{ LS.set('sk_admin', '0'); }catch(e){}
+    /* ⚠️ ADMIN_CONNECT.signOut() does NOT return its promise, and reloading
+       straight after it races Firebase's own persistence write — the owner could
+       be signed back in instantly. Await the real thing, capped at 2.5s so an
+       offline/hung SDK can never leave him staring at a dead button. */
+    let done = false;
+    const finish = () => { if (done) return; done = true; try{ location.reload(); }catch(e){} };
+    setTimeout(finish, 2500);
+    try{
+      const fb = window.firebase;
+      const p = (fb && fb.auth) ? fb.auth().signOut() : null;
+      if (p && p.then) p.then(finish, finish); else finish();
+    }catch(e){ finish(); }
+  });
   const ab = document.getElementById('btnAlerts');
   if (ab) ab.addEventListener('click', () => enableAdminAlerts());
   /* Firestore: quiet status + live orders/reviews */
@@ -836,7 +843,8 @@ function renderAdmin(){
   const seedBtn = document.getElementById('seedDb');
   if (seedBtn) seedBtn.addEventListener('click', () => {
     seedFirestoreCollections();
-    document.getElementById('seedMsg').innerHTML = '<b style="color:var(--green)">✅ Database synced — collections created/updated.</b>';
+    const sm = document.getElementById('seedMsg');
+    if (sm) sm.innerHTML = '<b style="color:var(--green)">✅ Database synced — collections created/updated.</b>';
     toast('🗄️ Firestore collections synced');
   });
   switchTab('orders');
@@ -844,7 +852,7 @@ function renderAdmin(){
 
 function switchTab(t){
   adminTab = t;
-  ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabResellers','tabFeed','tabCoupons','tabDashboard'].forEach(id => {
+  ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabResellers','tabFeed','tabCoupons','tabDashboard','tabLeads','tabPush','tabMetaads','tabStatus'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('on', id === 'tab' + t[0].toUpperCase() + t.slice(1));
   });
@@ -1385,7 +1393,19 @@ function renderFilters(){
   });
   /* ☁️ V72 — one shared cloud session for the whole console */
   bind('ooConnect', 'click', () => {
-    try{ ADMIN_CONNECT.ensure(true); }catch(e){ toast('⚠️ Connect failed: ' + String((e && e.message) || e).slice(0, 60)); }
+    /* ☁️ V77 — ONE door: a signed-in owner is by definition connected, so the old
+       ensure(TRUE) here would re-open the Google account chooser for no reason.
+       ensure(false) restores a genuinely-lost session and is a no-op otherwise;
+       the cloud error itself is what restarting the listeners fixes. */
+    try{
+      const p = ADMIN_CONNECT.ensure(false);
+      if (p && p.then) p.then(() => {
+        ordersCloudErr = ''; ordersLoaded = false;
+        try{ if (FS.enabled()){ FS._db = null; FS._loading = null; FS._getDb(); } }catch(e2){}
+        try{ adminStartCloud(); }catch(e2){}
+        renderFilters(); renderOrderList();
+      });
+    }catch(e){ toast('⚠️ Connect failed: ' + String((e && e.message) || e).slice(0, 60)); }
   });
   bind('ooRules', 'click', () => { try{ adminCloudDialog('rules'); }catch(e){} });
   bind('ooRetry', 'click', () => {
@@ -1676,6 +1696,15 @@ function orderCard(o){
     '<option value="' + s[0] + '"' + (st === s[0] ? ' selected' : '') + '>' + s[2] + ' ' + s[1] + '</option>').join('') +
     (ORDER_STATUSES.some(s => s[0] === st) ? '' : '<option value="' + esc(st) + '" selected>' + esc(meta.n) + ' (unknown)</option>');
 
+  /* 🚚 V77 Phase D — the parcel's AWB lives beside the status, because that is
+     where the owner's eyes already are while dispatching. One input, one Track
+     link (the carrier's own page — all four CAPTCHA-gate deep links), one Copy.
+     No AWB yet → no link, no copy: never show a control that cannot work. */
+  const awbNow = String(o.trackingNo || '').trim();
+  const cNow = (typeof courierById === 'function') ? courierById(o.courier || (typeof COURIER_DEFAULT !== 'undefined' ? COURIER_DEFAULT : '')) : null;
+  const cNameNow = (o.courierName || (cNow && cNow.name) || 'Courier');
+  const tUrlNow = (typeof courierTrackUrl === 'function' && awbNow) ? courierTrackUrl(o.courier || (cNow && cNow.id) || '', awbNow) : '';
+
   return '<article class="order-card oo-card oo-s-' + esc(st) + (busy ? ' oo-busy' : '') + '" data-oid="' + esc(o.id) + '">' +
     /* ── header ── */
     '<header class="oo-hd">' +
@@ -1742,6 +1771,15 @@ function orderCard(o){
         '<select data-status="' + esc(o.id) + '" class="oo-sel"' + (busy ? ' disabled' : '') + ' aria-label="Update status for order ' + esc(o.id) + '">' + opts + '</select>' +
         (busy ? '<span class="oo-spin" aria-hidden="true"></span>' : '') +
       '</label>' +
+      '<div class="oo-ship" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 2px">' +
+        '<span style="font-size:12px;opacity:.85">🚚 ' + esc(cNameNow) + '</span>' +
+        '<input data-awb="' + esc(o.id) + '" value="' + esc(o.trackingNo || '') + '"' + (busy ? ' disabled' : '') +
+          ' placeholder="' + esc((cNow && cNow.awbHint) || 'AWB / tracking number') + '"' +
+          ' aria-label="AWB for order ' + esc(o.id) + '"' +
+          ' style="flex:1;min-width:150px;max-width:260px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;background:var(--card)">' +
+        (tUrlNow ? '<a class="oo-b" href="' + esc(tUrlNow) + '" target="_blank" rel="noopener" style="width:auto">↗ Track</a>' : '') +
+        (awbNow ? '<button type="button" class="oo-b" data-copy="' + esc(awbNow) + '" style="width:auto" title="Copy AWB" aria-label="Copy AWB">⧉ Copy</button>' : '') +
+      '</div>' +
       '<div class="oc-btns oo-btns">' +
         '<button type="button" class="oo-b pri" data-ooview="' + esc(o.id) + '">👁 View details</button>' +
         '<button type="button" class="oo-b" data-ooprint="' + esc(o.id) + '">🖨 Print invoice</button>' +
@@ -2145,6 +2183,33 @@ function markPaid(id, paid){
     else if (adminTab === 'manual'){ try{ moPaintRecent(); }catch(e){} }
   }catch(e){ toast('⚠️ Could not update'); }
 }
+/* 🚚 V77 Phase D — saving an AWB. Deliberately small: mirror updateStatus()'s
+   dual-store write (cloud order stays in fsOrders only; device orders live in
+   Store.orders) and re-render the list so the Track / Copy controls appear the
+   moment the number is saved. A format mismatch WARNS but still saves — the
+   owner's real AWB beats a regex. */
+function updateAwb(id, awb){
+  const sid = String(id), v = String(awb || '').trim();
+  const fi = (fsOrders || []).findIndex(x => String(x.id) === sid);
+  const o = fi >= 0 ? fsOrders[fi] : (Store.orders || []).find(x => String(x.id) === sid);
+  if (!o) return;
+  if (String(o.trackingNo || '').trim() === v) return;
+  const c = (typeof courierById === 'function') ? courierById(o.courier || (typeof COURIER_DEFAULT !== 'undefined' ? COURIER_DEFAULT : '')) : null;
+  /* ONE toast, not two stacked: a format warning that a later toast overwrites
+     in the same tick is a warning the owner never reads. */
+  const warn = (v && c && c.awbRe && !c.awbRe.test(v))
+    ? ((c.name || 'Courier') + ' AWB format is ' + (c.awbHint || 'different') + ' — saved anyway')
+    : '';
+  o.trackingNo = v;
+  try{ Store.saveOrders(); }catch(e){}
+  try{ if (typeof FS !== 'undefined' && FS.enabled()) FS.saveOrder(o); }catch(e){}
+  toast(v ? (warn ? '⚠️ ' + warn + ': ' + v : '🚚 AWB saved — ' + v) : '🚚 AWB cleared');
+  if (adminTab === 'orders'){ try{ renderFilters(); }catch(e){} try{ renderOrderList(); }catch(e){} }
+}
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t && t.tagName === 'INPUT' && t.dataset && t.dataset.awb !== undefined) updateAwb(t.dataset.awb, t.value);
+});
 function updateStatus(id, status){
   /* ⏳ V66 duplicate-write guard — one order can never have two status writes
      in flight (a double tap, or a change event that fires twice). The card's
@@ -2468,30 +2533,170 @@ function bulkDownload(kind){
 }
 
 function renderBulkManager(){
-  if (!__adminProductsLoaded){ document.getElementById('tabBody').innerHTML='<div class="form-card" style="text-align:center;padding:28px"><b>⏳ Loading Firestore products…</b></div>'; loadAdminProducts(); return; }
-  /* Dedicated bulk workspace; product list is intentionally not shown here. */
-  document.getElementById('tabBody').innerHTML = '<div class="form-card"><h2 style="font-size:1.15rem">📥 Bulk Product Upload & Edit</h2><p class="small muted">Upload <b>new products CSV</b> only. For existing sarees, go to Products, select checkboxes and use <b>Edit Selected</b>.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn btn-outline" id="bmCsv">📄 Upload Products (CSV or JSON)</button><a class="btn btn-ghost" id="bmTpl" href="#">⬇️ Download CSV Template</a></div><div class="bm-dl"><b>📦 Download ALL products from Firestore</b><p class="small muted">இப்போ இருக்கற எல்லா product-um ஒரே file-ல — real rate-ோட (customer +10% display markup இல்லாம). CSV-ஐ Excel/Sheets-ல திறந்து price/stock மாத்திட்டு அதே file-ஐ திரும்ப upload பண்ணலாம். JSON-ல எல்லா field-um இருக்கும் (colours, colour-wise stock, fabric, wash care) — அது தான் உண்மையான backup.</p><div class="bm-dl-b"><button type="button" class="btn btn-maroon" id="bmDlCsv">⬇️ Download CSV</button><button type="button" class="btn btn-buy" id="bmDlJson">⚡ Download JSON (full backup)</button></div><p class="small muted" id="bmDlCount"></p></div><textarea id="bulkText" placeholder="Name, Price, MRP, Image URL, Category, Badge, SKU, Stock, Colours — one product per line" style="width:100%;min-height:150px;border:1.5px solid var(--line);border-radius:12px;padding:12px;font:inherit"></textarea><button type="button" class="btn btn-maroon" id="btnImport" style="margin-top:10px">📥 Add New Products</button><p id="bulkResult" class="small" style="margin-top:8px"></p></div>';
-  const csvIn=document.createElement('input'); csvIn.type='file';csvIn.accept='.csv,.tsv,.txt,.json,application/json';csvIn.style.display='none';document.body.appendChild(csvIn);csvIn.onchange=()=>{const f=csvIn.files&&csvIn.files[0];if(f){
-      /* 📦 V72 — one button, both formats: JSON keeps every field, CSV is the
-         spreadsheet round-trip. Decide on the name AND on the first character,
-         because phones often report an empty MIME type. */
-      const isJson = /\.json$/i.test(f.name || '') || String(f.type || '') === 'application/json';
-      if (isJson) importCatalogFile(f); else importCsvFile(f);
-    }csvIn.value='';};
-  document.getElementById('bmCsv').onclick=()=>csvIn.click(); document.getElementById('btnImport').onclick=importBulk;
-  /* 📦 V72 — download-all, both formats */
-  const dcsv = document.getElementById('bmDlCsv'); if (dcsv) dcsv.onclick = () => bulkDownload('csv');
-  const djs  = document.getElementById('bmDlJson'); if (djs)  djs.onclick  = () => bulkDownload('json');
+  const body = document.getElementById('tabBody'); if (!body) return;
+  if (!__adminProductsLoaded){
+    body.innerHTML = '<div class="form-card" style="text-align:center;padding:28px"><b>⏳ Loading Firestore products…</b></div>';
+    loadAdminProducts(); return;
+  }
+  /* 📦 V77 Phase C — the rebuilt bulk workspace. Three cards, one discipline:
+     preview (dry run) → apply behind a snapshot → undo. The old page pushed
+     parsed lines straight into PRODUCTS and reported failures as one counter. */
+  const nSel = bulkSelIds().length;
+  const catScope = CATEGORIES.map(c => '<option value="cat:' + c.slug + '">Category: ' + esc(c.name) + '</option>').join('');
+  const catSet = CATEGORIES.map(c => '<option value="' + c.slug + '">' + esc(c.name) + '</option>').join('');
+  body.innerHTML =
+    '<div class="form-card"><h2 style="font-size:1.15rem">✏️ Bulk Edit / Update</h2>' +
+    '<p class="small muted">Pick <b>who</b>, pick <b>what</b>, preview the per-product diff, then apply. ' +
+      'Nothing is written until you press Apply — and every apply can be undone.</p>' +
+    '<div class="field"><label>Apply to</label><select id="bmScope">' +
+      '<option value="all">All ' + bulkAllProducts().length + ' products</option>' +
+      (nSel ? '<option value="selection">The ' + nSel + ' selected in the Products tab</option>' : '') +
+      '<option value="instock">In stock only</option><option value="outstock">Out of stock only</option>' +
+      '<option value="hidden">Hidden only</option>' + catScope + '</select></div>' +
+    /* auto-fit, not a fixed 2-up: the owner edits from a phone, where a hard
+       1fr 1fr squeezes every input to ~170px */
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">' +
+      '<div class="field"><label>Price</label><select id="bmPriceMode"><option value="keep">Keep</option>' +
+        '<option value="pct">Change by %</option><option value="set">Set all to ₹</option></select>' +
+        '<input id="bmPriceVal" inputmode="decimal" placeholder="% (e.g. 5 or -10) or ₹" style="margin-top:6px"></div>' +
+      '<div class="field"><label>MRP</label><select id="bmMrpMode"><option value="keep">Keep</option>' +
+        '<option value="pct">Change by %</option><option value="set">Set all to ₹</option>' +
+        '<option value="auto">Auto = price × 1.6</option></select>' +
+        '<input id="bmMrpVal" inputmode="decimal" placeholder="% or ₹" style="margin-top:6px"></div>' +
+      '<div class="field"><label>Stock</label><select id="bmStockMode"><option value="keep">Keep</option>' +
+        '<option value="set">Set all to</option><option value="add">Add / subtract</option></select>' +
+        '<input id="bmStockVal" inputmode="numeric" placeholder="number" style="margin-top:6px"></div>' +
+      '<div class="field"><label>Category</label><select id="bmCat"><option value="__keep__">Keep</option>' + catSet + '</select></div>' +
+      '<div class="field"><label>Badge</label><select id="bmBadgeMode"><option value="keep">Keep</option>' +
+        '<option value="set">Set all to</option><option value="clear">Clear</option></select>' +
+        '<input id="bmBadgeVal" placeholder="e.g. New Arrival" style="margin-top:6px"></div>' +
+      '<div class="field"><label>Visibility</label><select id="bmVis"><option value="keep">Keep</option>' +
+        '<option value="show">Show all</option><option value="hide">Hide all</option></select></div>' +
+    '</div>' +
+    '<div class="field"><label>Colours</label>' +
+      '<select id="bmColMode" style="max-width:190px"><option value="keep">Keep</option>' +
+      '<option value="add">Add to each product</option><option value="replace">Replace with</option></select>' +
+      '<input id="bmColVal" placeholder="Red, Gold …" style="margin-top:6px"></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmPreview" style="width:auto">🔍 Preview changes (dry run)</button>' +
+      '<button type="button" class="btn btn-maroon btn-sm" id="bmApply" style="width:auto">✅ Apply</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="bmUndo" style="width:auto">↩️ Undo last apply</button>' +
+    '</div><div id="bmEditBox" style="margin-top:12px"></div></div>' +
+
+    '<div class="form-card"><h2 style="font-size:1.15rem">📥 Bulk Upload (new + update)</h2>' +
+    '<p class="small muted">Paste lines or choose a CSV / TSV / JSON file. Every row is validated FIRST, with its ' +
+      'own reason. A row whose SKU or id already exists becomes an <b>UPDATE</b> — never a duplicate.</p>' +
+    '<textarea id="bmText" rows="5" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px" placeholder="Name, Price, MRP, Image URL, Category, Badge, SKU, Stock, Colours"></textarea>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmValidate" style="width:auto">🔍 Validate &amp; preview</button>' +
+      '<button type="button" class="btn btn-maroon btn-sm" id="bmImport" style="width:auto">✅ Import pasted lines</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmFile" style="width:auto">📄 Choose CSV / JSON file</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="bmTpl" style="width:auto">⬇️ CSV template</button>' +
+    '</div><div id="bmUploadBox" style="margin-top:10px"></div></div>' +
+
+    '<div class="form-card"><h2 style="font-size:1.15rem">⬇️ Download everything</h2>' +
+    '<p class="small muted" id="bmDlCount"></p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmDlCsv" style="width:auto">📄 CSV (spreadsheet round-trip)</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmDlJson" style="width:auto">⚡ JSON (full backup)</button>' +
+    '</div></div>';
+
+  const g = id => document.getElementById(id);
+  const readOps = () => {
+    const v = id => String((g(id) || {}).value || '');
+    const pm = v('bmPriceMode'), mm = v('bmMrpMode'), pv = v('bmPriceVal'), mv = v('bmMrpVal');
+    return {
+      priceMode: pm, price: (pm === 'set' ? (+pv.replace(/[^0-9.]/g, '') || 0) : 0), pricePct: (pm === 'pct' ? (+pv.replace(/[^0-9.-]/g, '') || 0) : 0),
+      mrpMode: mm, mrp: (mm === 'set' ? (+mv.replace(/[^0-9.]/g, '') || 0) : 0), mrpPct: (mm === 'pct' ? (+mv.replace(/[^0-9.-]/g, '') || 0) : 0),
+      stockMode: v('bmStockMode'), stock: +v('bmStockVal').replace(/[^0-9.-]/g, '') || 0,
+      cat: v('bmCat'), badgeMode: v('bmBadgeMode'), badge: v('bmBadgeVal'),
+      vis: v('bmVis'), colMode: v('bmColMode'), colors: v('bmColVal')
+    };
+  };
+  const scope = () => String((g('bmScope') || {}).value || 'all');
+  if (nSel && g('bmScope')) g('bmScope').value = 'selection';
+  /* 📦 V77 — while a mode is "Keep", its value box is dead weight: disable it so
+     the owner's eye lands only on the boxes that will actually do something. */
+  const PAIRS = [['bmPriceMode','bmPriceVal'],['bmMrpMode','bmMrpVal'],['bmStockMode','bmStockVal'],
+                 ['bmBadgeMode','bmBadgeVal'],['bmColMode','bmColVal']];
+  const syncPairs = () => PAIRS.forEach(pr => {
+    const ms = g(pr[0]), vs = g(pr[1]); if (!ms || !vs) return;
+    if (!vs.dataset.ph) vs.dataset.ph = vs.placeholder;
+    const off = ms.value === 'keep';
+    vs.disabled = off;
+    vs.placeholder = off ? '— not changing —' : vs.dataset.ph;
+  });
+  PAIRS.forEach(pr => { const ms = g(pr[0]); if (ms) ms.addEventListener('change', syncPairs); });
+  syncPairs();
+
+  g('bmPreview').addEventListener('click', () => {
+    const plan = bulkPlanEdits(scope(), readOps());
+    g('bmEditBox').innerHTML = bulkDiffHTML(plan);
+    window.__bulkPlan = plan;
+  });
+  g('bmApply').addEventListener('click', () => {
+    const plan = bulkPlanEdits(scope(), readOps());   /* recomputed: never apply a stale preview */
+    if (!plan.length){ toast('⚠️ Nothing to apply — set at least one change'); return; }
+    bulkSnapshot(bulkScopeIds(scope()));
+    const ids = bulkApplyPlan(plan);
+    g('bmEditBox').innerHTML = '✅ Applied to <b>' + ids.length + '</b> product(s):' +
+      '<div style="margin-top:8px">' + bulkDiffHTML(plan) + '</div>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bulkUndoBtn" style="margin-top:10px;width:auto">↩️ Undo this change</button>';
+    const ub = g('bulkUndoBtn'); if (ub) ub.onclick = () => { const n = bulkUndo(); toast('↩️ Undid ' + n + ' product(s)'); renderBulkManager(); };
+    toast('✅ ' + ids.length + ' product(s) updated');
+  });
+  g('bmUndo').addEventListener('click', () => { const n = bulkUndo(); toast(n ? '↩️ Undid ' + n + ' product(s)' : '⚠️ Nothing to undo'); if (n) renderBulkManager(); });
+
+  const parsePasted = () => String((g('bmText') || {}).value || '').trim().split(/\r?\n/).filter(l => l.trim())
+    .map((l, i) => bulkValidateRow(l.includes('\t') ? l.split('\t').map(x => x.trim()) : parseCsvLine(l), i + 1));
+  g('bmValidate').addEventListener('click', () => {
+    const rows = parsePasted();
+    if (!rows.length){ g('bmUploadBox').innerHTML = '⚠️ Paste at least one product line first.'; return; }
+    window.__bulkRows = rows;
+    g('bmUploadBox').innerHTML = bulkRowsHTML(rows);
+  });
+  /* 📦 V77 — Import ALWAYS re-reads the textarea. An earlier draft reused the
+     cached validation, so editing the text after pressing Validate silently
+     imported the OLD lines: exactly the "why did that product come back" class
+     of bug this rebuild exists to remove. */
+  g('bmImport').addEventListener('click', () => {
+    const rows = parsePasted();
+    if (!rows.length){ g('bmUploadBox').innerHTML = '⚠️ Paste at least one product line first.'; return; }
+    window.__bulkRows = rows;
+    bulkRunImport(rows, g('bmUploadBox'), 'pasted lines');
+  });
+  /* and typing invalidates the preview table so a stale verdict can't mislead */
+  g('bmText').addEventListener('input', () => { window.__bulkRows = null; });
+  const csvIn = document.createElement('input');
+  csvIn.type = 'file'; csvIn.accept = '.csv,.tsv,.txt,.json,application/json'; csvIn.style.display = 'none';
+  document.body.appendChild(csvIn);
+  csvIn.addEventListener('change', () => {
+    const f = csvIn.files && csvIn.files[0]; csvIn.value = '';
+    if (!f) return;
+    const isJson = /\.json$/i.test(f.name || '') || String(f.type || '') === 'application/json';
+    if (isJson) importCatalogFile(f); else importCsvFile(f);
+  });
+  g('bmFile').addEventListener('click', () => csvIn.click());
+  g('bmTpl').addEventListener('click', e => {
+    e.preventDefault();
+    const csv = 'Name,Price,MRP,Image URL,Category,Badge,SKU,Stock,Colours\nSoft Silk Saree,1499,2299,https://www.sksaree.shop/images/products/soft-silk.jpg,soft-silk,New,,5,"Red, Gold"\n';
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'sk-sarees-products-template.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { try{ URL.revokeObjectURL(a.href); }catch(e2){} }, 5000);
+  });
+
+  const dcsv = g('bmDlCsv'); if (dcsv) dcsv.onclick = () => bulkDownload('csv');
+  const djs = g('bmDlJson'); if (djs) djs.onclick = () => bulkDownload('json');
   try{
-    const cnt = document.getElementById('bmDlCount');
+    const cnt = g('bmDlCount');
     if (cnt){
       const n = bulkAllProducts().length;
-      cnt.innerHTML = n
-        ? '✅ <b>' + n + '</b> products ready to download.'
-        : '⏳ Products இன்னும் load ஆகல — Firestore connect ஆகணும்.';
+      cnt.innerHTML = n ? '✅ <b>' + n + '</b> products ready to download (real rates, no markup; Colours round-trip).'
+                        : '⏳ Products இன்னும் load ஆகல — Firestore connect ஆகணும்.';
     }
   }catch(e){}
-  document.getElementById('bmTpl').onclick=e=>{e.preventDefault();const csv='Name,Price,MRP,Image URL,Category,Badge,SKU,Stock,Colours\nSoft Silk Saree,1499,2299,https://example.com/photo.jpg,soft-silk,New,SKS-001,10,Red Gold\n';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='sk-sarees-products-template.csv';a.click();};
 }
 function renderProducts(){
   /* 🛍️ V61 — the Advanced Product Management System lives in admin-products.js.
@@ -2625,24 +2830,35 @@ function openCategoryManager(){
   document.getElementById('addCategory').onclick=()=>{ const name=document.getElementById('newCatName').value.trim(), emoji=document.getElementById('newCatEmoji').value.trim()||'🪡', slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); if(!name||!slug){toast('⚠️ Category name required');return;} if(CATEGORIES.some(c=>c.slug===slug)){toast('⚠️ Category already exists');return;} CATEGORIES.push({slug,name,emoji,cls:'c-daily',blurb:name}); if(FS.enabled()) FS._getDb().then(db=>{if(db) db.collection('categories').doc(slug).set({slug,name,emoji,createdAt:Date.now()},{merge:true}).catch(()=>toast('⚠️ Category Firestore save failed'));}); closeModal(); renderProducts(); toast('✅ Category added'); };
   document.querySelectorAll('[data-delcat]').forEach(b=>b.onclick=()=>{ const slug=b.dataset.delcat; if(PRODUCTS.some(p=>p.cat===slug)){toast('⚠️ Move products from this category first');return;} if(!confirm('Delete this category?'))return; const i=CATEGORIES.findIndex(c=>c.slug===slug); if(i>=0) CATEGORIES.splice(i,1); if(FS.enabled()) FS._getDb().then(db=>{if(db)db.collection('categories').doc(slug).delete().then(()=>toast('✅ Category deleted from Firestore')).catch(()=>toast('⚠️ Category delete failed in Firestore'));}); closeModal(); renderProducts(); toast('🗑️ Category deleted'); });
 }
+/* 📦 V77 Phase C — the Products tab IS the Advanced Product Management System
+   (admin-products.js), which keeps its own selection in `.pms-sel` checkboxes.
+   Editing that file would add a 6th file to the deploy set, so the workspace
+   OBSERVES it instead: a capture-phase change listener mirrors the ticks into
+   sessionStorage, and a bubble-phase click listener re-reads after SKPM's own
+   handlers repaint (its ✕ Clear button fires no change event at all).
+   The legacy fallback table's `.prod-sel` boxes are mirrored too. */
+function bulkMirrorSelection(){
+  const ids = Array.from(document.querySelectorAll('.pms-sel:checked, .prod-sel:checked')).map(x => String(x.value));
+  try{ sessionStorage.setItem('sk_bulk_sel', JSON.stringify(ids)); }catch(e){}
+  return ids;
+}
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t || !t.classList) return;
+  if (t.classList.contains('pms-sel') || t.classList.contains('prod-sel') || t.id === 'pmsSelAll') bulkMirrorSelection();
+}, true);
+document.addEventListener('click', e => {
+  const b = (e.target && e.target.closest) ? e.target.closest('[data-pmsbulk]') : null;
+  if (b) setTimeout(bulkMirrorSelection, 0);   /* after SKPM repaints the list */
+}, false);
+/* 🛍️ V77 — the Products tab's "Edit Selected" no longer opens a blind modal that
+   wrote one value onto every selected product. The selection rides into this
+   workspace, where the owner sees a per-product diff before anything moves. */
 function openBulkEditSelected(){
-  const selected = Array.from(document.querySelectorAll('.prod-sel:checked')).map(x => x.value);
+  const selected = bulkMirrorSelection();
   if (!selected.length){ toast('⚠️ முதலில் products select செய்யுங்கள்'); return; }
-  openModal('<h2 style="font-size:1.12rem;margin-bottom:6px">✏️ Bulk Edit Selected Products</h2>' +
-    '<p class="small muted" style="margin-bottom:12px"><b>' + selected.length + ' products</b> selected. காலியாக விடும் field மாற்றப்படாது.</p>' +
-    '<div class="field"><label>New Name <small class="muted">(all selected products same name ஆகும்)</small></label><input id="beName" placeholder="Leave empty to keep current name"></div>' +
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="field"><label>New Price ₹</label><input id="bePrice" type="number" min="1" placeholder="Keep current"></div><div class="field"><label>New MRP ₹</label><input id="beMrp" type="number" min="1" placeholder="Keep current"></div></div>' +
-    '<div class="field"><label>Category</label><select id="beCategory"><option value="__keep__">Keep current category</option>' + CATEGORIES.map(c => '<option value="' + esc(c.slug) + '">' + esc(c.name) + '</option>').join('') + '</select></div>' +
-    '<div class="field"><label>New Description</label><textarea id="beDesc" placeholder="Leave empty to keep current description" style="min-height:95px"></textarea></div>' +
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="field"><label>Stock</label><input id="beStock" type="number" min="0" placeholder="Keep current"></div><div class="field"><label>⚖️ Weight (g)</label><input id="beWeight" type="number" min="50" placeholder="Keep current"></div></div><div class="field"><label>Badge</label><select id="beBadge"><option value="__keep__">Keep current</option><option value="">No badge</option><option value="New">New</option><option value="Bestseller">Bestseller</option><option value="Sale">Sale</option><option value="Limited Stock">Limited Stock</option></select></div></div>' +
-    '<button type="button" class="btn btn-maroon" id="beSave">✅ Save Changes to ' + selected.length + ' Products</button>');
-  document.getElementById('beSave').addEventListener('click', () => {
-    const name=document.getElementById('beName').value.trim(), desc=document.getElementById('beDesc').value.trim();
-    const price=+document.getElementById('bePrice').value, mrp=+document.getElementById('beMrp').value, stockText=document.getElementById('beStock').value, weightText=document.getElementById('beWeight').value, badge=document.getElementById('beBadge').value, category=document.getElementById('beCategory').value;
-    let changed=0;
-    PRODUCTS.forEach(p => { if (!selected.includes(p.id)) return; if (name) p.name=name; if (price>0) p.price=Math.round(price); if (mrp>0) p.mrp=Math.round(mrp); if (desc) p.desc=desc; if (stockText !== '' && Number.isFinite(+stockText)) p.stock=Math.max(0,Math.round(+stockText)); if (weightText !== '' && Number.isFinite(+weightText)) p.weight=Math.max(50,Math.round(+weightText)); if (badge !== '__keep__') p.badge=badge; if (category !== '__keep__') p.cat=category; changed++; });
-    saveProducts(PRODUCTS); syncSelectedProductsToFirestore(selected); refreshFeedCache(); closeModal(); prodPage=1; renderProdBody(); toast('✅ ' + changed + ' products updated + Firestore sync started');
-  });
+  switchTab('bulk');
+  toast('✏️ ' + selected.length + ' products ready in Bulk Edit — preview first, then apply');
 }
 function updateDelSelCount(){
   const c = document.getElementById('delSelCount');
@@ -2791,7 +3007,7 @@ function bulkPartsToProduct(parts){
     badge = parts[5] || '';
     sku = parts[6] || '';
     stock = +parts[7];
-    colors = parts[8] || '';
+    colors = bulkParseColours(parts[8]);   /* 🎨 V77: normalizeProduct only accepts an ARRAY */
   } else {
     /* short line: image URL (+ optional name / price) */
     const nonUrl = parts.filter(x => !/^https?:\/\//i.test(x));
@@ -2807,65 +3023,315 @@ function bulkPartsToProduct(parts){
   if (!name){ sku = sku || nextSku(); name = 'Saree ' + sku; }
   if (!(price > 0)) price = 999;
   if (!(mrp > price)) mrp = Math.round(price * 1.6);
-  const np = normalizeProduct({ name, price, mrp, cat, img: url, badge, sku, stock: stock || undefined, colors: colors || undefined });
+  const np = normalizeProduct({ name, price, mrp, cat, img: url, badge, sku, stock: stock || undefined, colors: (colors && colors.length) ? colors : undefined });
   if (!np.id) throw new Error('no id');
   return np;
 }
+/* ══════════════════════════════════════════════════════════════════════════
+   📦 V77 Phase C — THE BULK ENGINE, REBUILT ("bulk edit bulk update bulk
+   upload ellame fully redesign and re create")
+
+   The V72 flow parsed each line and pushed it STRAIGHT into PRODUCTS: no
+   preview, no dry-run, no undo, and every failure collapsed into one counter
+   ("Line 3"). A wrong file therefore changed the live catalogue before the
+   owner saw anything, and there was no way back. Duplicate SKUs were refused
+   on one path and silently doubled on the other.
+
+   This engine gives all three jobs the owner named — bulk EDIT, bulk UPDATE,
+   bulk UPLOAD — the same discipline:
+     1. PARSE + VALIDATE  every row gets its own verdict AND its own reason
+     2. PREVIEW (dry run) a diff table; NOTHING is written
+     3. APPLY             behind a snapshot, so UNDO restores exactly
+
+   Colours round-trip is fixed here too: normalizeProduct() only accepts an
+   ARRAY in raw.colors (data.js:660), so the CSV string used to fall through to
+   raw.col/raw.color and silently become ['Multi'] on every import.
+   ══════════════════════════════════════════════════════════════════════════ */
+function bulkParseColours(v){
+  if (Array.isArray(v)) return v.map(x => String(x).trim()).filter(Boolean);
+  return String(v == null ? '' : v).split(/[,/]/).map(x => x.trim()).filter(Boolean);
+}
+/* one CSV/TSV row → a verdict. Never throws: a bad row is DATA, not an
+   exception, so one broken line can never abort the other 400. */
+function bulkValidateRow(parts, rowNo){
+  const v = { row: rowNo, ok: false, action: 'SKIP', errors: [], notes: [], product: null, name: '', price: 0, matchId: '' };
+  try{
+    if (!parts || !parts.length || parts.every(x => !String(x).trim())){ v.errors.push('empty row'); return v; }
+    const url = (parts.find(x => /^https?:\/\//i.test(x)) || '').trim();
+    let name, price, mrp, cat, badge, sku, stock, colors;
+    if (parts.length >= 3 && !/^https?:\/\//i.test(parts[0])){
+      /* standard: Name, Price, MRP, Image URL, Category, Badge, SKU, Stock, Colours */
+      name = parts[0];
+      price = +String(parts[1]).replace(/[^0-9.]/g, '');
+      mrp   = +String(parts[2]).replace(/[^0-9.]/g, '');
+      cat   = (/^https?:\/\//i.test(String(parts[3] || '')) ? parts[4] : parts[3]) || 'daily';
+      badge = parts[5] || ''; sku = String(parts[6] || '').trim();
+      stock = (parts[7] === '' || parts[7] == null) ? 0 : +parts[7];
+      colors = bulkParseColours(parts[8]);          /* ← the round-trip fix */
+    } else {
+      const nonUrl = parts.filter(x => !/^https?:\/\//i.test(x));
+      const nums = nonUrl.map(x => +x).filter(Number.isFinite);
+      name = nonUrl.find(x => !Number.isFinite(+x)) || '';
+      price = nums[0] || 0; mrp = nums[1] || 0;
+      cat = 'daily'; badge = ''; sku = ''; stock = 0; colors = [];
+    }
+    if (!url) v.errors.push('no image URL');
+    if (!(price > 0)) v.errors.push('price missing or not a number');
+    if (mrp && mrp < price) v.errors.push('MRP is lower than price');
+    if (!Number.isFinite(+stock) || +stock < 0) v.errors.push('stock is not a whole number ≥ 0');
+    const catOk = !cat || CATEGORIES.some(c => c.slug === cat);
+    /* 📦 V77 — an unknown category is a NOTE, not a verdict: the row still
+       imports (filed under daily, exactly as the old importer did) and the
+       preview's Why column says so. Making it fatal would reject whole
+       spreadsheets over one renamed category slug. */
+    if (!catOk) v.notes.push('unknown category "' + cat + '" → filed under daily');
+    const match = sku ? PRODUCTS.find(p => String(p.sku) === sku || String(p.id) === sku)
+      : (name ? PRODUCTS.find(p => p.name === String(name).trim() && (!price || p.price === +price)) : null);
+    if (match && typeof isSampleId === 'function' && isSampleId(match.id)){ v.errors.push('demo product id — never imported'); return v; }
+    v.action = match ? 'UPDATE' : 'NEW';
+    if (v.errors.length) return v;
+    const np = normalizeProduct({
+      name: name || ('Saree ' + (sku || nextSku())),
+      price: +price,
+      mrp: (mrp > price ? +mrp : Math.round(price * 1.6)),
+      cat: catOk ? cat : 'daily', img: url, badge: badge || '',
+      sku: sku || undefined, stock: (+stock || undefined),
+      colors: colors.length ? colors : undefined
+    });
+    if (!np || !np.id){ v.errors.push('could not build a product'); return v; }
+    if (match) np.id = match.id;      /* an UPDATE keeps the live id, never doubles it */
+    v.product = np; v.ok = true; v.name = np.name; v.price = np.price; v.matchId = match ? String(match.id) : '';
+  }catch(e){ v.errors.push(String((e && e.message) || e).slice(0, 60)); }
+  return v;
+}
+/* one catalog/JSON record → the same verdict shape */
+function bulkValidateJson(raw, rowNo){
+  const v = { row: rowNo, ok: false, action: 'SKIP', errors: [], product: null, name: '', price: 0, matchId: '' };
+  try{
+    if (!raw || typeof raw !== 'object'){ v.errors.push('not an object'); return v; }
+    if (typeof isSampleId === 'function' && raw.id && isSampleId(raw.id)){ v.errors.push('demo product id — never imported'); return v; }
+    const np = normalizeProduct(raw);
+    if (!np || !np.id){ v.errors.push('no id'); return v; }
+    if (!(np.price > 0)) v.errors.push('price missing');
+    if (!np.img) v.errors.push('no image');
+    const match = PRODUCTS.find(p => String(p.id) === String(np.id));
+    v.action = match ? 'UPDATE' : 'NEW';
+    if (v.errors.length) return v;
+    v.product = np; v.ok = true; v.name = np.name; v.price = np.price; v.matchId = match ? String(match.id) : '';
+  }catch(e){ v.errors.push(String((e && e.message) || e).slice(0, 60)); }
+  return v;
+}
+/* ── bulk EDIT / UPDATE: which products, and what would change ───────────── */
+/* 📦 V77 — the selection mirror, filtered against the live catalogue so a
+   stale id (deleted, or left over from an earlier session) can never widen
+   the scope of a bulk write. */
+function bulkSelIds(){
+  let ids = [];
+  try{ ids = JSON.parse(sessionStorage.getItem('sk_bulk_sel') || '[]') || []; }catch(e){ ids = []; }
+  const live = {}; bulkAllProducts().forEach(p => { live[String(p.id)] = 1; });
+  return ids.filter(id => live[String(id)]).map(String);
+}
+function bulkScopeIds(scope){
+  const all = bulkAllProducts();
+  if (scope === 'all') return all.map(p => p.id);
+  if (scope === 'selection') return bulkSelIds();
+  if (scope === 'instock')  return all.filter(p => (p.stock | 0) > 0).map(p => p.id);
+  if (scope === 'outstock') return all.filter(p => !((p.stock | 0) > 0)).map(p => p.id);
+  if (scope === 'hidden')   return all.filter(p => p.hidden).map(p => p.id);
+  if (String(scope).indexOf('cat:') === 0){ const c = String(scope).slice(4); return all.filter(p => p.cat === c).map(p => p.id); }
+  return [];
+}
+/* PURE: computes the per-product diff. Writes nothing — this IS the dry run. */
+function bulkPlanEdits(scope, ops){
+  const plan = [];
+  bulkScopeIds(scope).forEach(id => {
+    const p = PRODUCTS.find(x => String(x.id) === String(id));
+    if (!p) return;
+    const hidden0 = !!p.hidden;
+    let price = p.price, mrp = p.mrp, stock = p.stock, cat = p.cat;
+    let badge = (p.badge == null ? '' : p.badge), hidden = hidden0, colors = (p.colors || []).slice();
+    if (ops.priceMode === 'set' && +ops.price > 0) price = Math.round(+ops.price);
+    if (ops.priceMode === 'pct' && +ops.pricePct) price = Math.max(1, Math.round(p.price * (1 + (+ops.pricePct) / 100)));
+    if (ops.mrpMode === 'set' && +ops.mrp > 0) mrp = Math.round(+ops.mrp);
+    if (ops.mrpMode === 'pct' && +ops.mrpPct) mrp = Math.max(1, Math.round(p.mrp * (1 + (+ops.mrpPct) / 100)));
+    if (ops.mrpMode === 'auto') mrp = Math.round(price * 1.6);
+    if (mrp < price) mrp = price;
+    if (ops.stockMode === 'set') stock = Math.max(0, Math.round(+ops.stock || 0));
+    if (ops.stockMode === 'add') stock = Math.max(0, (p.stock | 0) + Math.round(+ops.stock || 0));
+    if (ops.cat && ops.cat !== '__keep__') cat = ops.cat;
+    if (ops.badgeMode === 'set') badge = String(ops.badge || '');
+    if (ops.badgeMode === 'clear') badge = '';
+    if (ops.vis === 'show') hidden = false;
+    if (ops.vis === 'hide') hidden = true;
+    if (ops.colMode === 'replace') colors = bulkParseColours(ops.colors);
+    if (ops.colMode === 'add') colors = colors.concat(bulkParseColours(ops.colors).filter(c => colors.indexOf(c) < 0));
+    const ch = [];
+    const put = (f, a, b) => { if (String(a) !== String(b)) ch.push({ field: f, from: a, to: b }); };
+    put('price', p.price, price); put('mrp', p.mrp, mrp);
+    put('stock', (p.stock == null ? '' : p.stock), (stock == null ? '' : stock));
+    put('category', p.cat, cat); put('badge', (p.badge == null ? '' : p.badge), badge);
+    put('visibility', hidden0 ? 'hidden' : 'visible', hidden ? 'hidden' : 'visible');
+    put('colours', (p.colors || []).join(' / '), colors.join(' / '));
+    if (ch.length) plan.push({ id: p.id, name: p.name, changes: ch, next: { price, mrp, stock, cat, badge, hidden, colors } });
+  });
+  return plan;
+}
+/* ── snapshot / apply / undo ──────────────────────────────────────────────── */
+function bulkSnapshot(ids){
+  const rec = {};
+  (ids || []).forEach(id => {
+    const p = PRODUCTS.find(x => String(x.id) === String(id));
+    if (p){ try{ rec[id] = toStoredProduct(p); }catch(e){ rec[id] = p; } }
+  });
+  window.__bulkUndo = { at: Date.now(), rec: rec, order: PRODUCTS.map(p => p.id) };
+  try{ sessionStorage.setItem('sk_bulk_undo', JSON.stringify(window.__bulkUndo)); }catch(e){ /* huge catalogues stay memory-only */ }
+  return Object.keys(rec).length;
+}
+/* 📦 V77 — ONE persistence path for every bulk operation. The old code called
+   saveProducts(PRODUCTS) (which pushes the WHOLE catalogue, capped at 1000
+   docs) AND syncSelectedProductsToFirestore(ids) — so touching 3 products
+   wrote the catalogue twice. Sync.pushProducts(ids) writes only those ids,
+   but caps at 60, so above that we fall back to the full push. Either way:
+   exactly one write per changed document. */
+function bulkPersist(ids){
+  try{ LS.set('sk_products', PRODUCTS); }catch(e){}
+  try{ if (window.REC) REC.invalidate(); }catch(e){}   /* recompute similarity on change */
+  if (!FS.enabled()) return;
+  const list = (ids || []).filter(Boolean);
+  if (list.length && list.length <= 60){
+    try{ Sync.pushProducts(list); }catch(e){ try{ syncSelectedProductsToFirestore(list); }catch(e2){} }
+  } else {
+    try{ Sync.pushProducts(); }catch(e){}
+  }
+}
+function bulkApplyPlan(plan){
+  plan.forEach(it => {
+    const p = PRODUCTS.find(x => String(x.id) === String(it.id));
+    if (!p) return;
+    p.price = it.next.price; p.mrp = it.next.mrp; p.stock = it.next.stock; p.cat = it.next.cat;
+    p.badge = it.next.badge; p.hidden = it.next.hidden;
+    p.colors = it.next.colors.slice(); p.color = it.next.colors.join(' / ');
+  });
+  const ids = plan.map(it => it.id);
+  if (ids.length){
+    bulkPersist(ids);
+    try{ refreshFeedCache(); }catch(e){}
+    try{ prodPage = 1; renderProdBody(); }catch(e){}
+  }
+  return ids;
+}
+function bulkApplyRows(rows){
+  const ids = [];
+  rows.forEach(v => {
+    if (!v.ok || !v.product) return;
+    const i = PRODUCTS.findIndex(x => String(x.id) === String(v.product.id));
+    if (i >= 0) PRODUCTS[i] = v.product; else PRODUCTS.unshift(v.product);
+    ids.push(v.product.id);
+  });
+  if (ids.length){
+    bulkPersist(ids);
+    try{ refreshFeedCache(); }catch(e){}
+    try{ prodPage = 1; renderProdBody(); }catch(e){}
+  }
+  return ids;
+}
+/* restores the snapshot EXACTLY: updated rows go back, created rows are removed,
+   original order is restored. One level, which is what a human undo needs. */
+function bulkUndo(){
+  let u = window.__bulkUndo;
+  if (!u || !u.rec){
+    try{ u = JSON.parse(sessionStorage.getItem('sk_bulk_undo') || 'null'); }catch(e){ u = null; }
+    if (u) window.__bulkUndo = u;
+  }
+  if (!u || !u.rec) { toast('⚠️ Nothing to undo in this session'); return 0; }
+  const orderSet = {}; (u.order || []).forEach(id => { orderSet[String(id)] = 1; });
+  const ids = Object.keys(u.rec);
+  /* 📦 V77 — rows an import CREATED are recorded explicitly: at snapshot time
+     they were not in the catalogue yet, so `rec` has no entry for them and
+     they would otherwise survive the undo forever. */
+  const createdSet = {};
+  (u.created || []).forEach(id => { createdSet[String(id)] = 1; });
+  ids.filter(id => !orderSet[String(id)]).forEach(id => { createdSet[String(id)] = 1; });
+  PRODUCTS = PRODUCTS.filter(p => !createdSet[String(p.id)]);
+  ids.forEach(id => {
+    if (createdSet[String(id)]) return;
+    const i = PRODUCTS.findIndex(x => String(x.id) === String(id));
+    const np = normalizeProduct(u.rec[id]);
+    if (i >= 0) PRODUCTS[i] = np; else PRODUCTS.unshift(np);
+  });
+  const byId = {}; PRODUCTS.forEach(p => { byId[String(p.id)] = p; });
+  const rest = PRODUCTS.filter(p => !orderSet[String(p.id)]);
+  PRODUCTS = (u.order || []).map(id => byId[String(id)]).filter(Boolean).concat(rest);
+  bulkPersist(ids.concat(Object.keys(createdSet)));
+  try{ refreshFeedCache(); }catch(e){}
+  try{ prodPage = 1; renderProdBody(); }catch(e){}
+  window.__bulkUndo = null;
+  try{ sessionStorage.removeItem('sk_bulk_undo'); }catch(e){}
+  return ids.length + Object.keys(createdSet).length;
+}
+/* ── the two preview tables ──────────────────────────────────────────────── */
+function bulkDiffHTML(plan, cap){
+  cap = cap || 60;
+  if (!plan.length) return '<p class="small muted">No changes — those operations leave every product exactly as it is.</p>';
+  const rows = plan.slice(0, cap).map(it =>
+    '<tr><td><b>' + esc(it.name) + '</b><br><small class="muted">' + esc(String(it.id)) + '</small></td><td>' +
+    it.changes.map(c => '<small>' + esc(c.field) + ': <s>' + esc(String(c.from)) + '</s> → <b>' + esc(String(c.to)) + '</b></small>').join('<br>') +
+    '</td></tr>').join('');
+  return '<p class="small muted"><b>' + plan.length + '</b> product(s) would change' +
+    (plan.length > cap ? ' — showing the first ' + cap : '') + '. Nothing is written until you press Apply.</p>' +
+    '<div class="prod-table-wrap"><table class="prod-table"><thead><tr><th>Product</th><th>Changes</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div>';
+}
+function bulkRowsHTML(rows, cap){
+  cap = cap || 80;
+  const bad = rows.filter(r => !r.ok), news = rows.filter(r => r.ok && r.action === 'NEW'), ups = rows.filter(r => r.ok && r.action === 'UPDATE');
+  let h = '<div class="stat-row"><div class="stat-chip"><b>' + news.length + '</b><small>New</small></div>' +
+    '<div class="stat-chip"><b>' + ups.length + '</b><small>Update</small></div>' +
+    '<div class="stat-chip"><b>' + bad.length + '</b><small>Need fixing</small></div></div>';
+  h += '<div class="prod-table-wrap"><table class="prod-table"><thead><tr><th>Row</th><th>Verdict</th><th>Product</th><th>Why</th></tr></thead><tbody>' +
+    rows.slice(0, cap).map(r =>
+      '<tr><td>' + r.row + '</td><td><b>' + (r.ok ? r.action : 'SKIP') + '</b></td><td>' + esc(r.name || '—') +
+      (r.price ? '<br><small>₹' + r.price + '</small>' : '') + '</td><td>' +
+      ((r.errors.length || (r.notes || []).length) ? esc(r.errors.concat(r.notes || []).join('; ')) : '—') + '</td></tr>').join('') +
+    '</tbody></table></div>' +
+    (rows.length > cap ? '<p class="small muted">… ' + (rows.length - cap) + ' more rows were validated the same way.</p>' : '');
+  return h;
+}
+/* ── the three entry points, all through validate → snapshot → apply ─────── */
+function bulkRunImport(rows, res, label){
+  const good = rows.filter(r => r.ok), bad = rows.filter(r => !r.ok);
+  if (!good.length){
+    res.innerHTML = '⚠️ Nothing importable from ' + esc(label) + ' — every row has a problem, and nothing was touched:' +
+      '<div style="margin-top:8px">' + bulkRowsHTML(rows) + '</div>';
+    return 0;
+  }
+  const beforeIds = {}; PRODUCTS.forEach(p => { beforeIds[String(p.id)] = 1; });
+  bulkSnapshot(PRODUCTS.map(p => p.id));
+  const applied = bulkApplyRows(good);
+  const created = applied.filter(id => !beforeIds[String(id)]);
+  if (window.__bulkUndo && created.length){
+    window.__bulkUndo.created = created;
+    try{ sessionStorage.setItem('sk_bulk_undo', JSON.stringify(window.__bulkUndo)); }catch(e){}
+  }
+  res.innerHTML = '✅ ' + esc(label) + ': <b>' + applied.length + '</b> applied' +
+    (bad.length ? ' • ⚠️ <b>' + bad.length + '</b> row(s) left untouched, each with its reason:' : ' — every row was clean.') +
+    '<div style="margin-top:8px">' + bulkRowsHTML(rows) + '</div>' +
+    '<button type="button" class="btn btn-outline btn-sm" id="bulkUndoBtn" style="margin-top:10px;width:auto">↩️ Undo this import</button>';
+  const ub = document.getElementById('bulkUndoBtn');
+  if (ub) ub.onclick = () => { const n = bulkUndo(); toast('↩️ Undid ' + n + ' product(s)'); try{ ub.remove(); }catch(e){} };
+  toast('📥 ' + applied.length + ' applied from ' + label);
+  return applied.length;
+}
 function importBulk(){
   const res = document.getElementById('bulkResult'); if (!res) return;
-  const lines = document.getElementById('bulkText').value.trim().split(/\r?\n/).filter(l => l.trim());
-  let added = 0, errors = [], imported = [];
-  lines.forEach((line, i) => {
-    try{
-      const parts = line.includes('\t') ? line.split('\t').map(x => x.trim()).filter(Boolean) : parseCsvLine(line);
-      const np = bulkPartsToProduct(parts);
-      PRODUCTS.unshift(np);
-      imported.push(np);
-      added++;
-    }catch(e){ errors.push('Line ' + (i + 1)); }
-  });
-  finishBulkImport(imported, errors, added, res);
-}
-/* shared finish: save + refresh + 🎨 auto-detect colours from each photo */
-function finishBulkImport(imported, errors, added, res){
-  if (!res) res = document.getElementById('bulkResult');
-  if (added){ saveProducts(PRODUCTS); refreshFeedCache(); prodPage = 1; renderProdBody(); }
-  if (!added){ res.innerHTML = '⚠️ Nothing imported' + (errors.length ? ': ' + errors.join('; ') : '') + ' — check the format (Name, Price, MRP, Image URL…)'; return; }
-  res.innerHTML = '✅ Imported <b>' + added + '</b> products' +
-    '<br><small class="muted">SKUs auto-generated • 🎨 detecting colours from photos…</small>';
-  toast('📥 ' + added + ' imported — detecting colours…');
-  let done = 0, okCol = 0;
-  const next = (idx) => {
-    if (idx >= imported.length){
-      res.innerHTML = '✅ Imported <b>' + added + '</b> products • 🎨 colours detected on <b>' + okCol + '/' + added + '</b>' + (errors.length ? ' • ⚠️ ' + errors.join('; ') : '');
-      toast('📥 ' + added + ' imported • 🎨 colours: ' + okCol + '/' + added);
-      const panel = document.getElementById('bulkPanel'); if (panel) panel.style.display = 'none';
-      return;
-    }
-    const p = imported[idx];
-    const nextOne = () => { done++; next(idx + 1); };
-    if (!p.img || (p.colors && p.colors.length > 1)){
-      nextOne(); return;
-    }
-    detectColoursFromImage(p.img, names => {
-      if (names && names.length){
-        p.colors = names;
-        p.color = names.join(' / ');
-        okCol++;
-      }
-      done++;
-      if (done % 5 === 0 || idx === imported.length - 1){
-        try{ saveProducts(PRODUCTS); refreshFeedCache(); renderProdBody(); }catch(e){}
-        res.innerHTML = '✅ Imported <b>' + added + '</b> products • 🎨 detecting colours… <b>' + done + '/' + added + '</b>';
-      }
-      next(idx + 1);
-    });
-  };
-  next(0);
+  const el = document.getElementById('bulkText') || document.getElementById('bmText');
+  const lines = String((el && el.value) || '').trim().split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length){ res.innerHTML = '⚠️ Paste at least one product line first.'; return; }
+  bulkRunImport(lines.map((l, i) => bulkValidateRow(l.includes('\t') ? l.split('\t').map(x => x.trim()) : parseCsvLine(l), i + 1)), res, 'pasted lines');
 }
 /* 📄 CSV/TSV file upload — works with Excel-exported files */
 function importCsvFile(file){
-  const res = document.getElementById('bulkResult'); if (!res) return;
+  const res = document.getElementById('bulkResult') || document.getElementById('bmUploadBox'); if (!res) return;
   const rd = new FileReader();
   rd.onload = () => {
     try{
@@ -2875,27 +3341,16 @@ function importCsvFile(file){
         try{
           const data = JSON.parse(text);
           const list = Array.isArray(data) ? data : (data && Array.isArray(data.products) ? data.products : null);
-          if (list){ rd2Json(list, res); return; }
+          if (list){ bulkRunImport(list.map((raw, i) => bulkValidateJson(raw, i + 1)), res, 'JSON file'); return; }
         }catch(e){}
       }
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^\s*[,;\t]*\s*$/.test(l));
       if (!lines.length){ res.innerHTML = '⚠️ CSV file is empty'; return; }
-      let imported = [], errors = [], added = 0, start = 0;
-      /* header row detection: name/product … price … image */
+      let start = 0;
       const first = parseCsvLine(lines[0]);
       const isHeader = first.some(h => /^(name|product|title)$/i.test(h)) && first.some(h => /^price$/i.test(h));
       if (isHeader) start = 1;
-      for (let i = start; i < lines.length; i++){
-        try{
-          const np = bulkPartsToProduct(parseCsvLine(lines[i]));
-          if (PRODUCTS.some(p => String(p.id) === String(np.id) || (np.sku && String(p.sku) === String(np.sku)))){ errors.push('Duplicate SKU row ' + (i + 1)); continue; }
-          PRODUCTS.unshift(np);
-          imported.push(np);
-          added++;
-        }catch(e){ errors.push('Row ' + (i + 1)); }
-      }
-      if (isHeader) res.innerHTML = '📄 CSV imported';
-      finishBulkImport(imported, errors, added, res);
+      bulkRunImport(lines.slice(start).map((l, i) => bulkValidateRow(parseCsvLine(l), i + 1 + start)), res, 'CSV file');
     }catch(e){ res.innerHTML = '⚠️ Could not read CSV file'; }
   };
   rd.onerror = () => res.innerHTML = '⚠️ Could not read file';
@@ -2903,52 +3358,18 @@ function importCsvFile(file){
 }
 /* 📦 catalog.json upload — import the whole catalog from another device */
 function importCatalogFile(file){
-  const res = document.getElementById('bulkResult'); if (!res) return;
+  const res = document.getElementById('bulkResult') || document.getElementById('bmUploadBox'); if (!res) return;
   const rd = new FileReader();
   rd.onload = () => {
     try{
       const data = JSON.parse(String(rd.result || ''));
-      const list = Array.isArray(data) ? data : (data && Array.isArray(data.products) ? data.products : []);
-      if (!list.length){ res.innerHTML = '⚠️ No products found in catalog.json'; return; }
-      let added = 0, skipped = 0;
-      list.forEach(raw => {
-        try{
-          if (!raw || !raw.id) return;
-          if (isSampleId(raw.id)){ skipped++; return; }   /* never import demo products */
-          const np = normalizeProduct(raw);
-          const i = PRODUCTS.findIndex(x => x.id === np.id);
-          if (i >= 0) PRODUCTS[i] = np; else PRODUCTS.unshift(np);
-          added++;
-        }catch(e){ skipped++; }
-      });
-      if (added){ saveProducts(PRODUCTS); refreshFeedCache(); prodPage = 1; renderProdBody(); }
-      res.innerHTML = added ? '✅ catalog.json imported — <b>' + added + '</b> products loaded' + (skipped ? ' (' + skipped + ' demo/skipped)' : '') : '⚠️ Nothing to import';
-      toast('📦 catalog.json — ' + added + ' products');
+      const arr = Array.isArray(data) ? data : (data && Array.isArray(data.products) ? data.products : []);
+      if (!arr.length){ res.innerHTML = '⚠️ No products found in that JSON file'; return; }
+      bulkRunImport(arr.map((raw, i) => bulkValidateJson(raw, i + 1)), res, 'catalog JSON');
     }catch(e){ res.innerHTML = '⚠️ Invalid catalog.json — not a valid JSON file'; }
   };
   rd.onerror = () => res.innerHTML = '⚠️ Could not read file';
   rd.readAsText(file);
-}
-/* 📦 V72 — apply a parsed JSON product list (shared by both upload paths) */
-function rd2Json(list, res){
-  try{
-    let added = 0, skipped = 0;
-    (list || []).forEach(raw => {
-      try{
-        if (!raw || !raw.id) { skipped++; return; }
-        if (typeof isSampleId === 'function' && isSampleId(raw.id)){ skipped++; return; }
-        const np = normalizeProduct(raw);
-        const i = PRODUCTS.findIndex(x => String(x.id) === String(np.id));
-        if (i >= 0) PRODUCTS[i] = np; else PRODUCTS.unshift(np);
-        added++;
-      }catch(e){ skipped++; }
-    });
-    if (added){ try{ saveProducts(PRODUCTS); refreshFeedCache(); }catch(e){} try{ prodPage = 1; renderProdBody(); }catch(e){} }
-    if (res) res.innerHTML = added
-      ? '✅ JSON imported — <b>' + added + '</b> products' + (skipped ? ' (' + skipped + ' skipped)' : '')
-      : '⚠️ Nothing to import';
-    toast('📦 JSON — ' + added + ' products');
-  }catch(e){ if (res) res.innerHTML = '⚠️ Could not import that file'; }
 }
 /* tiny CSV line parser (handles quoted commas) */
 function parseCsvLine(line){
