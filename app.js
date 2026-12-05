@@ -1381,6 +1381,7 @@ function cardHTML(p){
       '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async" width="800" height="600" onerror="imgSafe(this)" onload="imgLoaded(this)">' +
       (out ? '<span class="badge red">Out of Stock</span>' : (p.badge ? '<span class="badge ' + badgeCls + '">' + esc(p.badge) + '</span>' : '')) +
       (off && !out ? '<span class="offchip">-' + off + '%</span>' : '') +
+      (out ? '' : '<button type="button" class="pc-qv" data-yqv="' + esc(p.id) + '" aria-label="Quick view" title="Quick view">👁</button>') +
       '<span class="card-heart' + (Store.wish.includes(p.id) ? ' on' : '') + '" data-wish="' + p.id + '" role="button" aria-label="Save to wishlist" title="Save to wishlist">' + (Store.wish.includes(p.id) ? '❤️' : '🤍') + '</span>' +
     '</a>' +
     '<div class="pcard-body">' +
@@ -1389,6 +1390,7 @@ function cardHTML(p){
       '<div class="price-row"><b>' + money(p.price) + '</b>' + (p.mrp && p.mrp > p.price ? '<s class="old-price">' + money(p.mrp) + '</s>' : '') + '</div>' +
       '<span class="hc-meta">🔒 Secure UPI • 🚚 Fast Delivery</span>' +
       '<div class="hc-btns">' +
+        (out ? '' : '<button type="button" class="hc-add" data-add="' + esc(p.id) + '" aria-label="Add to cart">🛍 ' + loc('கார்ட்', 'కార్ట్', 'ಕಾರ್ಟ್', 'Add', 'കാർട്ട്') + '</button>') +
         (out ? '' : '<button type="button" class="hc-buy" data-buynow="' + esc(p.id) + '" data-qty="1">🛒 BUY NOW</button>') +
         '<a class="hc-wa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + 'WhatsApp Order</a>' +
       '</div>' +
@@ -2608,8 +2610,12 @@ function renderShop(){
   /* 📁 category-folder page = CLEAN LANDING: hero image + grid only
      (search, chips, filters removed — the sarees are the hero) */
   const presetCat = (window.__CAT_PRESET && CATEGORIES.find(c => c.slug === window.__CAT_PRESET)) || null;
+  const crumbCat = presetCat || CATEGORIES.find(c => c.slug === shopState.cat) || null;
   app.innerHTML =
     '<div class="wrap page">' +
+      /* 🧭 V81 (CRO spec) — a visible breadcrumb, matching the JSON-LD one */
+      '<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">🏠 ' + loc('ஹோம்', 'హోమ్', 'ಹೋಮ್', 'Home', 'ഹോം') + '</a><span>›</span><a href="shop.html">' + loc('கடை', 'షాప్', 'ಶಾಪ್', 'Shop', 'കട') + '</a>' +
+      (crumbCat ? '<span>›</span><b id="crumbCat">' + esc(crumbCat.name) + '</b>' : '<b id="crumbCat" hidden></b>') + '</nav>' +
       /* 🛍️ V68 — Phase 4 banner. Compact on mobile, and only on the main shop
          view: a category folder keeps its own photo hero. */
       (presetCat ? '' :
@@ -2665,6 +2671,7 @@ function renderShop(){
       '<div style="text-align:center;margin-top:10px"><button type="button" class="btn btn-outline" id="loadMore" style="width:auto;min-width:200px">Load More ↓</button></div>' +
       '<div id="shopSentinel" style="height:1px"></div>' +
       '<div id="empty" style="display:none"></div>' +
+      trustSecHTML() +
       keepBrowsingHTML() +
       likedSareesHTML() +      /* ❤️ "{Name}'s Liked Sarees" */
       tastePicksHTML(6) +      /* ✨ taste engine — more of what she loves */
@@ -2680,6 +2687,11 @@ function drawChips(){
   const live = liveCategories();   /* 🛍️ V68 — + the catalogue categories that were missing from CATEGORIES (gayathri-silk, combo) */
   chips.innerHTML = '<button type="button" class="chip' + (!shopState.cat ? ' on' : '') + '" data-cat="">All</button>' +
     live.map(c => '<button type="button" class="chip' + (shopState.cat === c.slug ? ' on' : '') + '" data-cat="' + c.slug + '">' + c.emoji + ' ' + catName(c) + '</button>').join('');
+  /* 🧭 V81 — the breadcrumb follows the chosen category */
+  try{
+    const cc = document.getElementById('crumbCat');
+    if (cc){ const c = CATEGORIES.find(x => x.slug === shopState.cat); cc.textContent = c ? catName(c) : ''; cc.hidden = !c; }
+  }catch(e){}
 }
 /* 🛍️ V68 — one document-level click binder shared by every V68 surface:
    the shop page, the PDP "You May Also Like" rail and any future card grid.
@@ -2723,7 +2735,20 @@ function shopRailsHTML(){
           '<div class="sv-rc">' + mscCardHTML(p) + '</div>').join('') + '</div>' +
       '</section>';
     };
-    return rail('👀', viewedSareesTitle(), viewed, 'viewed') +
+    /* 📈 V81 (CRO spec) — discovery rails, each gated on REAL data:
+       Trending = the shop's own view/like counters, New = admin's New badge,
+       Best Sellers = products that actually carry customer reviews. */
+    let stats0 = null;
+    try{ stats0 = LS.get('sk_reel_counts_cache', null) || {}; }catch(e){ stats0 = {}; }
+    const vc0 = (stats0 && stats0.c) || {}; const vv0 = (stats0 && stats0.v) || {};
+    const trend = uniq(PRODUCTS.filter(p => p && !p.hidden && ((+vv0[p.id] || 0) * 2 + (+vc0[p.id] || 0) * 3) > 0)
+      .sort((a, b) => ((+vv0[b.id] || 0) * 2 + (+vc0[b.id] || 0) * 3) - ((+vv0[a.id] || 0) * 2 + (+vc0[a.id] || 0) * 3)));
+    const fresh = uniq(PRODUCTS.filter(p => p && !p.hidden && p.badge === 'New'));
+    const bests = uniq(PRODUCTS.filter(p => p && !p.hidden && (+p.reviews || 0) > 0).sort((a, b) => (b.reviews || 0) - (a.reviews || 0)));
+    return rail('🔥', loc('இப்போது ட்ரெண்டிங்', 'ఇప్పుడు ట్రెండింగ్', 'ಈಗ ಟ್ರೆಂಡಿಂಗ್', 'Trending Now', 'ഇപ്പോൾ ട്രെൻഡിംഗ്'), trend, 'trending') +
+           rail('🆕', loc('புதிய வரவுகள்', 'కొత్త రాకలు', 'ಹೊಸ ಆಗಮನಗಳು', 'New Arrivals', 'ಹೊಸ ಆಗಮನಗಳು', 'പുതിയ വരവുകൾ'), fresh, 'new') +
+           rail('🏆', loc('பெஸ்ட் செல்லர்கள்', 'బెస్ట్ సెల్లర్లు', 'ಬೆಸ್ಟ್ ಸೆಲ್ಲರ್‌ಗಳು', 'Best Sellers', 'ബെസ്റ്റ് സെല്ലറുകൾ'), bests, 'best') +
+           rail('👀', viewedSareesTitle(), viewed, 'viewed') +
            rail('❤️', likedSareesTitle(), wish, 'wish') +
            rail('✨', loc('உனக்காக தேர்ந்தெடுத்தவை', 'మీ కోసం ఎంపిక చేసినవి', 'ನಿಮಗಾಗಿ ಆಯ್ಕೆ ಮಾಡಿದವು', 'Picked For You', 'നിനക്കായി തിരഞ്ഞെടുത്തവ'), picks, 'picks');
   }catch(e){ return ''; }
@@ -6452,6 +6477,10 @@ function msOStatus(o){
   /* 📦 V79 (owner: packed status too) */
   if (st === 'packed') return { key: 'packed', title: loc('பேக் செய்யப்பட்டது — அனுப்ப தயார்', 'ప్యాక్ అయింది — పంపడానికి సిద్ధం', 'ಪ್ಯಾಕ್ ಆಗಿದೆ — ಕಳುಹಿಸಲು ಸಿದ್ಧ', 'Packed — ready to dispatch', 'പാക്ക് ചെയ്തു — അയയ്ക്കാൻ തയ്യാർ'), sub: '', tone: 'go' };
   if (st === 'shipped') return { key: 'shipped', title: loc('வழியில இருக்கு', 'దారిలో ఉంది', 'ದಾರಿಯಲ್ಲಿದೆ', 'On the way', 'വഴിയിലുണ്ട്'), sub: '', tone: 'go' };
+  /* 🛵 V81 (owner: every status the admin can set must show on her page) */
+  if (st === 'out_for_delivery') return { key: 'out_for_delivery', title: loc('டெலிவரிக்கு வந்துட்டது — இன்றே கிடைக்கும்', 'డెలివరీకి బయలుదేరింది — ఈరోజే వస్తుంది', 'ಡೆಲಿವರಿಗೆ ಹೊರಟಿದೆ — ಇಂದೇ ಬರುತ್ತದೆ', 'Out for delivery — arriving today', 'ഡെലിവറിക്ക് ഇറങ്ങി — ഇന്ന് ലഭിക്കും'), sub: '', tone: 'go' };
+  if (st === 'processing') return { key: 'processing', title: loc('ஆர்டர் தயாராகிறது', 'ఆర్డర్ సిద్ధమవుతోంది', 'ಆರ್ಡರ್ ಸಿದ್ಧವಾಗುತ್ತಿದೆ', 'Processing — being prepared', 'ഓർഡർ തയ്യാറാകുന്നു'), sub: loc('சேலையை பேக் செய்ய தயார் செய்கிறோம்', 'చీరను ప్యాక్ చేయడానికి సిద్ధం చేస్తున్నాము', 'ಸೀರೆಯನ್ನು ಪ್ಯಾಕ್ ಮಾಡಲು ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದೇವೆ', 'we are preparing your saree', 'സാരി പായ്ക്ക് ചെയ്യാൻ തയ്യാറാക്കുന്നു'), tone: 'go' };
+  if (st === 'returned') return { key: 'returned', title: loc('திருப்பி அனுப்பப்பட்டது', 'తిరిగి పంపబడింది', 'ಹಿಂದಿರುಗಿಸಲಾಗಿದೆ', 'Returned', 'തിരികെ അയച്ചു'), sub: loc('மாற்று விதிமுறை படி return பதிவாகியுள்ளது', 'రీప్లేస్ పాలసీ ప్రకారం రిటర్న్ నమోదైంది', 'ಬದಲಿ ನೀತಿಯಂತೆ ರಿಟರ್ನ್ ದಾಖಲಾಗಿದೆ', 'return recorded under the replacement policy', 'ബദൽ പോളിസി പ്രകാരം റിറ്റൺ രേഖപ്പെടുത്തി'), tone: 'bad' };
   if (st === 'confirmed') return { key: 'confirmed', title: loc('ஆர்டர் உறுதி', 'ఆర్డర్ నిర్ధారణ', 'ಆರ್ಡರ್ ದೃಢೀಕರಣ', 'Order Confirmed', 'ഓർഡർ സ്ഥിരീകരിച്ചു'), sub: '', tone: 'go' };
   /* pending */
   if (isCod) return { key: 'pending', title: loc('கடை உறுதி செய்யணும்', 'షాప్ నిర్ధారించాలి', 'ಅಂಗಡಿ ದೃಢೀಕರಿಸಬೇಕು', 'Waiting for shop confirmation', 'കട സ്ഥിരീകരിക്കണം'), sub: loc('கூரியர் சார்ஜ் செலுத்தி ஆர்டர் பதிவாகியுள்ளது', 'కొరియర్ ఛార్జ్ చెల్లించి ఆర్డర్ నమోదైంది', 'ಕೊರಿಯರ್ ಶುಲ್ಕ ಪಾವತಿಸಿ ಆರ್ಡರ್ ದಾಖಲಾಗಿದೆ', 'courier charge paid — we will confirm shortly', 'കൊറിയർ ചാർജ് അടച്ചു — ഉടൻ സ്ഥിരീകരിക്കും'), tone: 'wait' };
@@ -6515,11 +6544,11 @@ function msTrack(o){
   const orderD = msODate(o.date);
   const shipD = msODate(o.dispatchedAt);
   const delD = msODate(o.deliveredAt || o.deliverBy);
-  const idx = st === 'delivered' ? 3 : st === 'shipped' ? 2 : ((st === 'confirmed' || st === 'packed') ? 1 : 0);
+  const idx = st === 'delivered' ? 3 : (st === 'shipped' || st === 'out_for_delivery') ? 2 : ((st === 'confirmed' || st === 'packed' || st === 'processing') ? 1 : 0);
   const steps = [
     { ic: '✓', lb: loc('ஆர்டர்', 'ఆర్డర్', 'ಆರ್ಡರ್', 'Ordered', 'ഓർഡർ'), dt: orderD },
     { ic: '✓', lb: loc('அனுப்பியது', 'పంపినది', 'ಕಳುಹಿಸಿದ್ದು', 'Shipped', 'അയച്ചു'), dt: shipD },
-    { ic: '🚚', lb: loc('வழியில்', 'దారిలో', 'ದಾರಿಯಲ್ಲಿ', 'Out for Delivery', 'വഴിയിൽ'), dt: (st === 'delivered' ? delD : '') },
+    { ic: '🚚', lb: loc('வழியில்', 'దారిలో', 'ದಾರಿಯಲ್ಲಿ', 'Out for Delivery', 'വഴിയിൽ'), dt: ((st === 'delivered' || st === 'out_for_delivery') ? (msODate(o.outForDeliveryAt || o.ofdAt) || delD) : '') },
     { ic: '✓', lb: loc('டெலிவரி', 'డెలివరీ', 'ಡೆಲಿವರಿ', 'Delivery', 'ഡെലിവറി'), dt: delD }
   ];
   return '<div class="mstrack">' + steps.map((s, i) => {
@@ -6653,8 +6682,11 @@ function renderOrdersPage(){
       '<button type="button" class="chip" data-of="confirmed">✅ Confirmed</button>' +
       '<button type="button" class="chip" data-of="packed">📦 Packed</button>' +
       '<button type="button" class="chip" data-of="cancelled">🚫 Cancelled</button>' +
+      '<button type="button" class="chip" data-of="processing">🧵 Processing</button>' +
       '<button type="button" class="chip" data-of="shipped">🚚 Dispatched</button>' +
+      '<button type="button" class="chip" data-of="out_for_delivery">🛵 Out for Delivery</button>' +
       '<button type="button" class="chip" data-of="delivered">✔ Delivered</button>' +
+      '<button type="button" class="chip" data-of="returned">↩️ Returned</button>' +
     '</div>' +
     '<div id="orderList"></div>' +
     '<div style="text-align:center;margin-top:10px"><button type="button" class="btn btn-outline" id="moreOrders" style="width:auto;min-width:200px;display:none">Load More Orders ↓</button></div>' +
@@ -6854,6 +6886,9 @@ function ordWatchVerdicts(list){
             if (st.st === 'shipped') mine.dispatchedAt = mine.dispatchedAt || atIso;
             if (st.st === 'delivered') mine.deliveredAt = mine.deliveredAt || atIso;
             if (st.st === 'cancelled') mine.cancelledAt = mine.cancelledAt || atIso;
+            if (st.st === 'processing') mine.processingAt = mine.processingAt || atIso;
+            if (st.st === 'out_for_delivery') mine.outForDeliveryAt = mine.outForDeliveryAt || atIso;
+            if (st.st === 'returned') mine.returnedAt = mine.returnedAt || atIso;
           }
           if (st.awb) mine.trackingNo = st.awb;
           if (st.cn) mine.courierName = st.cn;
@@ -7089,7 +7124,11 @@ function toggleDetail(id){
     showDetail(o);
   }
   try{
-    document.querySelectorAll('[data-odetail]').forEach(b => {
+    /* 🐞 V81 (owner: "order mela click panna 👁️ View Order Details varuthu,
+       orders sariya kamikala") — this loop used to select EVERY [data-odetail]
+       node, and the row <article> itself carries that attribute, so one click
+       replaced every order row with the literal button text. Buttons only. */
+    document.querySelectorAll('button[data-odetail]').forEach(b => {
       b.textContent = (openDetailId && b.dataset.odetail === openDetailId) ? '✕ Close Details' : '👁️ View Order Details';
     });
     const el = openDetailId ? document.getElementById('trackDetail') : null;
