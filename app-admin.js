@@ -2643,6 +2643,7 @@ function renderBulkManager(){
       'Nothing is written until you press Apply — and every apply can be undone.</p>' +
     '<div class="field"><label>Apply to</label><select id="bmScope">' +
       '<option value="all">All ' + bulkAllProducts().length + ' products</option>' +
+      '<option value="search">🔍 Search results (type in the search box below)</option>' +
       (nSel ? '<option value="selection">The ' + nSel + ' selected in the Products tab</option>' : '') +
       '<option value="instock">In stock only</option><option value="outstock">Out of stock only</option>' +
       '<option value="hidden">Hidden only</option>' + catScope + '</select></div>' +
@@ -2675,6 +2676,20 @@ function renderBulkManager(){
       '<button type="button" class="btn btn-maroon btn-sm" id="bmApply" style="width:auto">✅ Apply</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" id="bmUndo" style="width:auto">↩️ Undo last apply</button>' +
     '</div><div id="bmEditBox" style="margin-top:12px"></div></div>' +
+
+    '<div class="form-card"><h2 style="font-size:1.15rem">📝 One line = one product</h2>' +
+    '<p class="small muted">🔍 Search first, load the matching lines, edit any column, preview, apply. ' +
+      'Format per line: <b>ID | price | MRP | stock | badge | show/hide</b> — leave a column empty to keep what it has. Lines starting with # are ignored. ' +
+      '🚫 V85: the price you type here IS the price the customer sees — no markup is added anywhere.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<input id="bmLineQ" type="search" placeholder="🔍 Search name / SKU / id / category / fabric…" autocomplete="off" style="flex:1;min-width:180px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmLineLoad" style="width:auto">⬇️ Load lines</button>' +
+    '</div>' +
+    '<textarea id="bmLines" rows="8" style="width:100%;margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px" placeholder="SK75280 | 830 | 1500 | 5 | New | show"></textarea>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="bmLinePreview" style="width:auto">🔍 Preview line edits</button>' +
+      '<button type="button" class="btn btn-maroon btn-sm" id="bmLineApply" style="width:auto">✅ Apply line edits</button>' +
+    '</div><div id="bmLineBox" style="margin-top:10px"></div></div>' +
 
     '<div class="form-card"><h2 style="font-size:1.15rem">📥 Bulk Upload (new + update)</h2>' +
     '<p class="small muted">Paste lines or choose a CSV / TSV / JSON file. Every row is validated FIRST, with its ' +
@@ -2721,6 +2736,33 @@ function renderBulkManager(){
   });
   PAIRS.forEach(pr => { const ms = g(pr[0]); if (ms) ms.addEventListener('change', syncPairs); });
   syncPairs();
+
+  /* 📝 V84/V85 — one line = one product, with search-first loading */
+  const lq = g('bmLineQ'), lt = g('bmLines');
+  if (g('bmLineLoad')) g('bmLineLoad').addEventListener('click', () => {
+    if (!lt) return;
+    const list = bulkLinesFor((lq || {}).value);
+    lt.value = list.map(bulkLineOf).join('\n');
+    toast('⬇️ ' + list.length + ' product line(s) loaded' + (((lq || {}).value || '') ? ' for “' + String(lq.value).trim() + '”' : ' (all products)'));
+  });
+  if (g('bmLinePreview')) g('bmLinePreview').addEventListener('click', () => {
+    const r = bulkPlanLines((lt || {}).value);
+    g('bmLineBox').innerHTML = (r.bad.length
+      ? '<p class="small" style="color:var(--red);font-weight:800">⚠️ Skipped lines: ' + r.bad.map(b => 'line ' + b.line + ' (' + esc(b.why) + ')').join(', ') + '</p>' : '') +
+      (r.plan.length ? bulkDiffHTML(r.plan) : '<p class="small muted">No changes found — edit a column first.</p>');
+  });
+  if (g('bmLineApply')) g('bmLineApply').addEventListener('click', () => {
+    const r = bulkPlanLines((lt || {}).value);   /* re-read: never apply a stale preview */
+    if (!r.plan.length){ toast('⚠️ Nothing to apply — edit at least one column'); return; }
+    bulkSnapshot(r.plan.map(x => x.id));
+    const ids = bulkApplyPlan(r.plan);
+    g('bmLineBox').innerHTML = '✅ Applied to <b>' + ids.length + '</b> product(s):' +
+      '<div style="margin-top:8px">' + bulkDiffHTML(r.plan) + '</div>' +
+      (r.bad.length ? '<p class="small" style="color:var(--red);font-weight:800;margin-top:6px">⚠️ Skipped: ' + r.bad.map(b => 'line ' + b.line).join(', ') + '</p>' : '') +
+      '<button type="button" class="btn btn-outline btn-sm" id="bulkLineUndoBtn" style="margin-top:10px;width:auto">↩️ Undo this change</button>';
+    const ub = g('bulkLineUndoBtn'); if (ub) ub.onclick = () => { const n = bulkUndo(); toast('↩️ Undid ' + n + ' product(s)'); renderBulkManager(); };
+    toast('✅ ' + ids.length + ' product(s) updated from lines');
+  });
 
   g('bmPreview').addEventListener('click', () => {
     const plan = bulkPlanEdits(scope(), readOps());
@@ -3228,6 +3270,10 @@ function bulkScopeIds(scope){
   const all = bulkAllProducts();
   if (scope === 'all') return all.map(p => p.id);
   if (scope === 'selection') return bulkSelIds();
+  /* 🔍 V85 — "search panni bulk edit": the Apply-to scope can follow the search
+     box of the one-line editor, so a % price change / stock set / badge can be
+     aimed at exactly the products the owner searched for. */
+  if (scope === 'search') return bulkLinesFor((document.getElementById('bmLineQ') || {}).value).map(p => p.id);
   if (scope === 'instock')  return all.filter(p => (p.stock | 0) > 0).map(p => p.id);
   if (scope === 'outstock') return all.filter(p => !((p.stock | 0) > 0)).map(p => p.id);
   if (scope === 'hidden')   return all.filter(p => p.hidden).map(p => p.id);
@@ -3268,6 +3314,39 @@ function bulkPlanEdits(scope, ops){
     if (ch.length) plan.push({ id: p.id, name: p.name, changes: ch, next: { price, mrp, stock, cat, badge, hidden, colors } });
   });
   return plan;
+}
+/* 📝 V85 (owner: "oru line ku oru product bulk edit + search panni bulk edit") */
+function bulkLineOf(p){
+  return [p.id, p.price, (p.mrp == null ? '' : p.mrp), (p.stock == null ? '' : p.stock), (p.badge == null ? '' : p.badge), (p.hidden ? 'hide' : 'show')].join(' | ');
+}
+function bulkLinesFor(q){
+  const s = String(q || '').trim().toLowerCase();
+  return bulkAllProducts().filter(p => !s ||
+    [p.name, p.sku, p.id, p.cat, (p.fabric || ''), (p.colors || []).join(' ')].join(' ').toLowerCase().includes(s));
+}
+function bulkPlanLines(text){
+  const plan = [], bad = [];
+  String(text || '').split(/\r?\n/).forEach((ln, i) => {
+    const t0 = ln.trim(); if (!t0 || t0.charAt(0) === '#') return;
+    const parts = t0.split('|').map(x => x.trim());
+    const id = parts[0] || '';
+    const p = PRODUCTS.find(x => String(x.id) === String(id) || String(x.sku || '') === String(id));
+    if (!p){ bad.push({ line: i + 1, why: 'unknown id/SKU “' + id + '”' }); return; }
+    const price = parts[1] ? Math.max(1, Math.round(+String(parts[1]).replace(/[^0-9.]/g, '') || 0)) : p.price;
+    let mrp = parts[2] ? Math.round(+String(parts[2]).replace(/[^0-9.]/g, '') || 0) : (p.mrp == null ? 0 : p.mrp);
+    if (mrp < price) mrp = price;
+    const stock = (parts[3] === undefined || parts[3] === '') ? (p.stock == null ? '' : p.stock) : Math.max(0, Math.round(+String(parts[3]).replace(/[^0-9.-]/g, '') || 0));
+    const badge = (parts[4] === undefined) ? (p.badge == null ? '' : p.badge) : parts[4];
+    const hidden = parts[5] ? String(parts[5]).toLowerCase().charAt(0) === 'h' : !!p.hidden;
+    const ch = [];
+    const put = (f, a, b) => { if (String(a) !== String(b)) ch.push({ field: f, from: a, to: b }); };
+    put('price', p.price, price); put('mrp', (p.mrp == null ? '' : p.mrp), mrp);
+    put('stock', (p.stock == null ? '' : p.stock), stock);
+    put('badge', (p.badge == null ? '' : p.badge), badge);
+    put('visibility', p.hidden ? 'hidden' : 'visible', hidden ? 'hidden' : 'visible');
+    if (ch.length) plan.push({ id: p.id, name: p.name, changes: ch, next: { price: price, mrp: mrp, stock: stock, cat: p.cat, badge: badge, hidden: hidden, colors: (p.colors || []).slice() } });
+  });
+  return { plan: plan, bad: bad };
 }
 /* ── snapshot / apply / undo ──────────────────────────────────────────────── */
 function bulkSnapshot(ids){
@@ -3859,6 +3938,26 @@ function renderFeed(){
       '</div>' +
       '<p class="small" style="margin-top:8px;color:var(--green);font-weight:800">🔄 Feeds auto-refresh whenever you save / delete / hide / import a product.</p>' +
       '<p class="small muted" id="feedNote" style="margin-top:4px">1. Pick the feed domain above. 2. Tap <b>💾 Save feeds to this browser</b> (or just save a product — automatic). 3. Download the 3 files → upload to your host root (same folder as index.html). 4. <b>Google Merchant Center:</b> Products → Feeds → scheduled fetch → <b>' + esc(feedBase() + 'google-merchant-feed.txt') + '</b> → refresh daily = automatic updates. <b>Meta:</b> Commerce Manager → add feed URL <b>' + esc(feedBase() + 'products-feed.xml') + '</b>. Public feed page: <a href="feed.html" target="_blank" style="color:var(--maroon);font-weight:800">' + esc(feedBase() + 'feed.html') + '</a></p></div>' +
+    '<div class="form-card"><h3>🌐 Live feed files — the same three options as <a href="feed.html" target="_blank" style="color:var(--maroon);font-weight:800">feed.html</a></h3>' +
+      '<p class="small muted">Last regenerated: <b>' + (() => { try{ const u = localStorage.getItem('sk_feed_updated'); return u ? esc(new Date(+u).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : '—'; }catch(e){ return '—'; } })() +
+      '</b> • Products in feed: <b>' + PRODUCTS.filter(p => !p.hidden).length + '</b></p>' +
+      /* minmax(0,1fr) + flex-wrap: on a 390px phone the long file names would
+         otherwise size the grid track to their min-content and push the
+         Download button off-screen. */
+      '<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:8px">' +
+      [{ n: 'catalog.json', ic: '⚡', d: 'Instant product load — powers every product page. Upload to your site root.', m: 'JSON · one line per product · Firestore-active only' },
+       { n: 'products-feed.xml', ic: '📦', d: 'Facebook / Instagram Shopping catalogue (Meta Commerce Manager → Data source → Product feed).', m: 'XML · RSS 2.0 + Google namespace' },
+       { n: 'google-merchant-feed.txt', ic: '🛒', d: 'Google Merchant Center product feed — submit this URL in GMC → Products → Feeds.', m: 'TXT · TSV, exact Google columns' }].map(f =>
+        '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px">' +
+          '<span style="font-size:1.4rem;flex:0 0 auto">' + f.ic + '</span>' +
+          '<div style="flex:1 1 220px;min-width:0"><b style="font-size:.85rem">' + f.n + '</b><br><small class="muted">' + f.d + '</small><br><small style="color:var(--green);font-weight:700">' + f.m + '</small></div>' +
+          /* below ~430px the action pair wraps UNDER the description instead of
+             squeezing it to a 60px column */
+          '<div style="display:flex;gap:8px;flex:0 0 auto;margin-left:auto">' +
+            '<a class="btn btn-outline btn-sm" style="width:auto;min-width:100px" href="' + esc(feedBase() + f.n) + '" target="_blank" rel="noopener">👁 View</a>' +
+            '<a class="btn btn-maroon btn-sm" style="width:auto;min-width:100px" href="' + esc(feedBase() + f.n) + '" download>⬇️ Download</a>' +
+          '</div>' +
+        '</div>').join('') + '</div></div>' +
     '<div class="form-card"><h3>🔍 Feed preview (first 3)</h3><div style="overflow:auto;max-height:260px;font-size:.68rem;background:var(--bg);border-radius:10px;padding:10px"><pre style="white-space:pre-wrap">' + esc(feedXml().slice(0, 2000)) + '</pre></div></div>' +
     '<div class="form-card"><h3>🩺 Feed link check (first 15) — <span style="color:var(--green)">no localhost, all HTTPS</span></h3><div id="feedCheck" style="overflow:auto;max-height:280px;font-size:.72rem"></div></div>' +
     '<p class="small muted" style="margin-top:6px">🔗 Product links use the classic format: <b>product.html?id=SK75279</b> — works everywhere, no extra files.</p>' +
