@@ -169,7 +169,7 @@ async function fixBaked(){
   if (!rows.length){ T('\u2705 Nothing to fix'); return; }
   const r = await confirmBox({
     title: '\uD83E\uDE7A Fix ' + rows.length + ' product price(s)',
-    text: 'இந்த docs-ல +10% markup சேர்ந்தே store ஆகிருக்கு. இப்போ அவை <b>real price</b>-க்கு சரி ஆகும். Customer display price மாறாது — site இன்னும் +10% தான் காட்டும்.',
+    text: 'இந்த docs-ல பழைய +10% markup சேர்ந்தே store ஆகிருக்கு. இப்போ அவை <b>real price</b>-க்கு சரி ஆகும். 🚫 V85: site-ல markup இல்லை — customer-க்கு Firestore price தான் தெரியும், அதனால் display price மாறாது.',
     okText: '\u2705 Fix now', cancelText: 'Cancel',
   });
   if (r !== 'yes') return;
@@ -783,7 +783,7 @@ function shellHtml(){
     '<button type="button" class="pms-mini" data-pmsconnect>Connect</button></div>' : '') +
   (S.cloud === 'denied' ? '<div class="pms-banner pms-b-warn">\uD83D\uDD12 Firestore rules இந்த uid-ஐ அனுமதிக்கல ' +
     '<button type="button" class="pms-mini" data-pmsrules>Fix rules</button></div>' : '') +
-  (bakedCount() ? '<div class="pms-banner pms-b-warn">\u26A0\uFE0F ' + bakedCount() + ' product(s)-ல பழைய save-ல +10% markup சேர்ந்தே store ஆகிருக்கு. ' +
+  (bakedCount() ? '<div class="pms-banner pms-b-warn">\u26A0\uFE0F ' + bakedCount() + ' product(s)-ல பழைய save-ல +10% markup சேர்ந்தே store ஆகிருக்கு (V85-க்கு முந்தையது). ' +
     '<button type="button" class="pms-mini" data-pmsfixbaked>\uD83E\uDE7A Fix ' + bakedCount() + ' docs</button></div>' : '') +
 
   /* ---- 1. dashboard stats ---- */
