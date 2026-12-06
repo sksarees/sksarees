@@ -1336,7 +1336,7 @@ function consumeStock(items){
     try{ Sync.pushProducts((items || []).map(i => i && i.id).filter(Boolean)); }catch(e){}
   }
 }
-function addToCart(id, qty = 1, colour){
+function addToCart(id, qty = 1, colour, sleeve){
   const p = byId(id); if (!p) return;
   if (p.stock != null && p.stock <= 0){ toast('😞 Out of stock — ask us on WhatsApp'); return; }
   /* 🧵 COMBO SETS — the colour slot carries the chosen SHIRT SIZE (S36–XXL44);
@@ -1345,8 +1345,8 @@ function addToCart(id, qty = 1, colour){
     const c = String(colour || '').trim();
     const cap = Math.max(1, +p.stock || 10);
     const ex = Store.cart.find(i => i.id === id && (i.colour || '') === c);
-    if (ex) ex.qty = Math.min((ex.qty || 1) + (qty || 1), cap);
-    else Store.cart.push({ id: id, qty: Math.min(qty || 1, cap), colour: c });
+    if (ex){ ex.qty = Math.min((ex.qty || 1) + (qty || 1), cap); if (sleeve) ex.sleeve = sleeve; }
+    else Store.cart.push({ id: id, qty: Math.min(qty || 1, cap), colour: c, sleeve: sleeve || '' });
     Store.saveCart();
     syncCartReservation();
     toast('🛒 Combo added to cart' + (c ? ' — size ' + c : ''));
@@ -1367,10 +1367,11 @@ function addToCart(id, qty = 1, colour){
   const cap = Math.max(1, useColours ? (colourStockOf(p, c) || 1) : (+p.stock || 1));
   if (ex){
     ex.qty = Math.min(have + qty, cap);
+    if (sleeve) ex.sleeve = sleeve;   /* 🧵 V83 */
     if (!useColours && ex.colour) ex.colour = '';
     if (__shareOff > (ex.off || 0)) ex.off = __shareOff;
   } else {
-    Store.cart.push({ id, qty: Math.min(qty, cap), colour: useColours ? c : '', off: __shareOff || 0 });
+    Store.cart.push({ id, qty: Math.min(qty, cap), colour: useColours ? c : '', off: __shareOff || 0, sleeve: sleeve || '' });
   }
   Store.saveCart();
   syncCartReservation();
@@ -2123,6 +2124,11 @@ function currentReseller(){
   try{
     let code = '';
     try{ code = localStorage.getItem('sk_ref') || sessionStorage.getItem('sk_ref') || ''; }catch(e){ code = sessionStorage.getItem('sk_ref') || ''; }
+    /* 🤝 V82 (owner: "own device-la my referral code work aagala") — a reseller
+       never opens her OWN ?ref= link, so her own device carried no sk_ref and
+       her test orders credited nobody: "works only on other devices". Her own
+       device now attributes to her own code when no friend link is present. */
+    if (!code) code = myResellerCode() || myReferralCode() || '';
     if (!code) return null;
     const r = resellerByCode(code);
     return r || { code: String(code).trim().toUpperCase() };

@@ -2015,7 +2015,8 @@ function renderHome(){
    Family combo sets: pick a saree + shirt size (S36–XXL44) + dhoti size →
    one WhatsApp order (owner quotes the combo price) + combo courier rates
    (TN ₹60 • AP/KA ₹80 • others ₹100). */
-let __comboSel = { pid: '', shirt: '', qty: 1 };
+let __comboSel = { pid: '', shirt: '', qty: 1, sleeve: '' };   /* 🧵 V83: + full/half hand */
+let __pdCombo = { size: 'S36', sleeve: '' };                     /* 🧵 V83 PDP pickers */
 function comboPick(pid){
   __comboSel.pid = pid;
   __comboSel.qty = 1;
@@ -2025,6 +2026,11 @@ function comboSize(size){
   __comboSel.shirt = (__comboSel.shirt === size ? '' : size);
   try{ renderComboPage(); }catch(e){}
 }
+/* 🧵 V83 (owner: "full hand / half hand selection") — sleeve type of the shirt */
+function comboSleeve(s){
+  __comboSel.sleeve = (__comboSel.sleeve === s ? '' : s);
+  try{ renderComboPage(); }catch(e){}
+}
 function comboQty(d){
   __comboSel.qty = Math.max(1, Math.min(10, __comboSel.qty + (d || 0)));
   try{ renderComboPage(); }catch(e){}
@@ -2032,6 +2038,7 @@ function comboQty(d){
 function renderComboPage(){
   const app = document.getElementById('app'); if (!app) return;
   const SHIRT_SIZES = ['S36', 'M38', 'L40', 'XL42', 'XXL44'];
+  const SLEEVES = ['Full Hand', 'Half Hand'];   /* 🧵 V83 */
   /* 🧵 ONLY combo-category products (admin: product category = "Combo Sets") */
   const combos = (typeof PRODUCTS !== 'undefined' ? PRODUCTS : []).filter(p => !p.hidden && p.cat === 'combo');
   const sel = combos.find(p => p.id === __comboSel.pid) || null;
@@ -2068,7 +2075,12 @@ function renderComboPage(){
     /* step 2 — ONE size select (shirt; dhoti = same size) */
     '<section class="cmb-sec"><h2>2️⃣ Shirt &amp; Dhoti Size <small class="muted">(ஒரே size — shirt &amp; dhoti ரெண்டுக்கும்)</small></h2>' +
       '<div class="cmb-sizes">' + sizeChips + '</div>' +
-      '<p class="small muted">S36 • M38 • L40 • XL42 • XXL44 — regular fit shirt + matching readymade dhoti</p></section>' +
+      '<p class="small muted">S36 • M38 • L40 • XL42 • XXL44 — regular fit shirt + matching readymade dhoti</p>' +
+      /* 🧵 V83 — sleeve selection replaces any colour choice on combos */
+      '<h2 style="margin-top:12px">👔 Sleeve Type <small class="muted">(full hand / half hand)</small></h2>' +
+      '<div class="cmb-sizes">' + SLEEVES.map(s =>
+        '<button type="button" class="cmb-size' + (__comboSel.sleeve === s ? ' on' : '') + '" data-combosleeve="' + s + '">' + s + '</button>').join('') + '</div>' +
+      '<p class="small muted">Full Hand = முழு கை · Half Hand = அரை கை — shirt-மட்டும் தேர்வு; dhoti-க்கு size மேலே</p></section>' +
     /* step 3 — QUANTITY */
     '<section class="cmb-sec"><h2>3️⃣ Quantity <small class="muted">(combo sets)</small></h2>' +
       '<div class="cmb-qty"><button type="button" data-comboqty="-1" aria-label="Less">−</button><span id="qtyVal">' + __comboSel.qty + '</span><button type="button" data-comboqty="1" aria-label="More">+</button></div>' +
@@ -2080,11 +2092,13 @@ function renderComboPage(){
         ? '<span>🧵 ' + esc(smartTitle(sel)) + ' — ₹' + (sel.price || 0).toLocaleString('en-IN') + ' × ' + __comboSel.qty + ' = <b>₹' + total.toLocaleString('en-IN') + '</b></span>'
         : '<span>🧵 Combo set: இன்னும் select பண்ணல</span>') +
       '<span>👔 Shirt / Dhoti Size: ' + (__comboSel.shirt || '—') + '</span>' +
+      '<span>👕 Sleeve: ' + (__comboSel.sleeve || '—') + '</span>' +
       '<span>📦 Quantity: ' + __comboSel.qty + ' set' + (__comboSel.qty > 1 ? 's' : '') + '</span>' +
       /* hidden fields so the standard add-to-cart carries size + qty */
       '<input type="hidden" id="pdSelColour" value="' + esc(__comboSel.shirt || '') + '">' +
+      '<input type="hidden" id="pdSelSleeve" value="' + esc(__comboSel.sleeve || '') + '">' +
       (sel && __comboSel.shirt
-        ? '<a class="btn btn-wa btn-xl" href="' + waLink('🧵 COMBO ORDER — SK Sarees!\n\n🧵 Combo: ' + smartTitle(sel) + ' — ₹' + (sel.price || 0).toLocaleString('en-IN') + '\n👉 ' + shareUrl(sel) + '\n👔 Shirt Size: ' + __comboSel.shirt + '\n🧣 Dhoti: same size\n📦 Quantity: ' + __comboSel.qty + ' set' + (__comboSel.qty > 1 ? 's' : '') + '\n💰 Total: ₹' + total.toLocaleString('en-IN') + '\n\nPlease confirm 🙏') + '" target="_blank" rel="noopener">💬 Order Combo on WhatsApp</a>' +
+        ? '<a class="btn btn-wa btn-xl" href="' + waLink('🧵 COMBO ORDER — SK Sarees!\n\n🧵 Combo: ' + smartTitle(sel) + ' — ₹' + (sel.price || 0).toLocaleString('en-IN') + '\n👉 ' + shareUrl(sel) + '\n👔 Shirt Size: ' + __comboSel.shirt + '\n👕 Sleeve: ' + (__comboSel.sleeve || '—') + '\n🧣 Dhoti: same size\n📦 Quantity: ' + __comboSel.qty + ' set' + (__comboSel.qty > 1 ? 's' : '') + '\n💰 Total: ₹' + total.toLocaleString('en-IN') + '\n\nPlease confirm 🙏') + '" target="_blank" rel="noopener">💬 Order Combo on WhatsApp</a>' +
           /* 💳 ONLINE PAYMENT — UPI (GPay / PhonePe / Paytm) */
           (total > 0
             ? '<a class="btn btn-gold btn-xl" href="' + upiLink(total, 'Combo ' + (sel.sku || sel.id) + ' SK Sarees') + '">💳 Pay Online — ₹' + total.toLocaleString('en-IN') + '</a>' +
@@ -4556,11 +4570,22 @@ function renderProduct(){
         pdPriceBlockHTML(p) +
         /* 🛡️ trust chips — right under the price (kills hesitation instantly) */
         pdStockChipHTML(p) +
+        /* 🧵 V83 (owner: "color select-ku pathila size selection") — combo sets
+           pick SIZE (S36–XXL44) + SLEEVE (full/half hand); never a colour row. */
+        (p.cat === 'combo'
+          ? '<div class="cmb-sec pd-combo-sel"><h2>👔 Shirt &amp; Dhoti Size</h2>' +
+            '<div class="cmb-sizes" id="pdSizes">' + ['S36','M38','L40','XL42','XXL44'].map(s =>
+              '<button type="button" class="cmb-size' + (__pdCombo.size === s ? ' on' : '') + '" data-pdsize="' + s + '">' + s + '</button>').join('') + '</div>' +
+            '<h2 style="margin-top:10px">👕 Sleeve Type</h2>' +
+            '<div class="cmb-sizes" id="pdSleeves">' + ['Full Hand','Half Hand'].map(s =>
+              '<button type="button" class="cmb-size' + (__pdCombo.sleeve === s ? ' on' : '') + '" data-pdsleeve="' + s + '">' + s + '</button>').join('') + '</div></div>'
+          : '') +
         /* 👀 V71 — the view counter moved up next to the category label. */
         '<div class="qty-row"><b>' + L_QTY() + '</b>' + '<div class="qty"><button type="button" data-qm>−</button><span id="qtyVal">1</span><button type="button" data-qp>+</button></div><b id="qtyTotal" style="color:#B8860B;font-size:1.1rem;margin-left:auto">' + money(p.price) + '</b></div>' +
         /* 🔴 BUY NOW + sub-line + 📱 REAL VIDEO CTA + WhatsApp order */
         pdBtnsHTML(p) +
-        '<input type="hidden" id="pdSelColour" value="' + esc((p.colors || [])[0] || '') + '">' +
+        '<input type="hidden" id="pdSelColour" value="' + esc(p.cat === 'combo' ? __pdCombo.size : ((p.colors || [])[0] || '')) + '">' +
+        '<input type="hidden" id="pdSelSleeve" value="' + esc(p.cat === 'combo' ? __pdCombo.sleeve : '') + '">' +
         /* 🛡️ V38: honest "what you get / what if" block right under the CTA */
         '<div class="pd-delivery"><b>🚚 ' + loc('டெலிவரி தகவல்', 'డెలివరీ సమాచారం', 'ಡೆಲಿವರಿ ಮಾಹಿತಿ', 'DELIVERY INFORMATION', 'ഡെലിവറി വിവരം') + '</b>' +
           '<div class="pdl-rows"><span>தமிழ்நாடு</span><b>' + (ZONES.tn.days[0]) + '–' + (ZONES.tn.days[1]) + ' ' + L_DAYS() + '</b></div>' +
@@ -4776,8 +4801,8 @@ function renderProduct(){
    Buy Now click → ask the 10-digit WhatsApp number → the moment the 10th digit
    is typed, auto-redirect to checkout (number pre-filled there). IndiaMART-
    style lead capture: the number arrives BEFORE the order, zero extra taps. */
-function buyNowGo(pid, qty, colour){
-  const url = 'checkout.html?buy=' + encodeURIComponent(pid) + '&qty=' + Math.max(1, +qty || 1) + (colour ? '&colour=' + encodeURIComponent(colour) : '');
+function buyNowGo(pid, qty, colour, sleeve){
+  const url = 'checkout.html?buy=' + encodeURIComponent(pid) + '&qty=' + Math.max(1, +qty || 1) + (colour ? '&colour=' + encodeURIComponent(colour) : '') + (sleeve ? '&sleeve=' + encodeURIComponent(sleeve) : '');
   try{ if (window.__testNav){ window.__testNav(url); return; } }catch(e){}   /* test hook */
   try{ location.href = url; }catch(e){ try{ location.replace(url); }catch(e2){} }
 }
@@ -5185,6 +5210,7 @@ function renderCartPage(){
         '<div style="flex:1;min-width:0;padding-right:26px">' +
           '<h4><a href="product.html?id=' + encodeURIComponent(p.id) + '">' + esc(p.name) + '</a></h4>' +
           (i.colour ? '<div class="ci-col">🎨 ' + esc(i.colour) + '</div>' : '') +
+          (i.sleeve ? '<div class="ci-col">👕 ' + esc(i.sleeve) + '</div>' : '') +
           '<div class="ci-price">' + money(p.price) + '</div>' +
           '<div class="qty"><button type="button" data-cqm="' + lk + '">−</button><span>' + i.qty + '</span><button type="button" data-cqp="' + lk + '">+</button></div>' +
         '</div>' +
@@ -5269,9 +5295,10 @@ function renderCheckoutPage(){
   const buy = qs.get('buy');
   const buyQty = Math.max(1, Math.min(10, +qs.get('qty') || 1));
   const buyCol = qs.get('colour') || '';
+  const buySlv = qs.get('sleeve') || '';   /* 🧵 V83 */
   /* ⚡ BUY-NOW mode: order contains ONLY this product — the existing cart is
      left untouched (no merge). Clears after the order is placed. */
-  if (buy && byId(buy)) co.buyOnly = { id: buy, qty: buyQty, colour: buyCol || '' };
+  if (buy && byId(buy)) co.buyOnly = { id: buy, qty: buyQty, colour: buyCol || '', sleeve: buySlv || '' };
   else co.buyOnly = null;
   if (!coItems().length && !Store.cart.length){
     app.innerHTML = '<div class="wrap page"><h1>🔒 ' + loc('பாதுகாப்பான செக்அவுட்', 'సురక్షిత చెక్అవుట్', 'ಸುರಕ್ಷಿತ ಚೆಕ್ಔಟ್', 'Secure Checkout', 'സുരക്ഷിത ചെക്ക്ഔട്ട്') + '</h1><div class="empty"><div class="e-ic">🛒</div><b>' + loc('உங்கள் கார்ட் காலியாக உள்ளது', 'మీ కార్ట్ ఖాళీగా ఉంది', 'ನಿಮ್ಮ ಕಾರ್ಟ್ ಖಾಲಿಯಾಗಿದೆ', 'Your cart is empty', 'നിങ്ങളുടെ കാർട്ട് കാലിയാണ്') + '</b>' +
@@ -5358,7 +5385,7 @@ function coSummaryHTML(){
     const rows = coItems().map(i => {
       const p = byId(i.id); if (!p) return '';
       const off = Math.min(SHARE_MAX, Math.max(0, +(i.off || 0)));
-      return '<div class="row cos-item"><img src="' + esc(p.img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'"><span>' + esc(p.name) + (i.colour ? ' (' + esc(i.colour) + ')' : '') + ' ×' + i.qty +
+      return '<div class="row cos-item"><img src="' + esc(p.img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'"><span>' + esc(p.name) + (i.colour ? ' (' + esc(i.colour) + ')' : '') + (i.sleeve ? ' · 👕 ' + esc(i.sleeve) : '') + ' ×' + i.qty +
         (off > 0 ? '<br><small style="color:#0e7d46;font-weight:800">🎁 ' + loc('ஷேர் தள்ளுபடி', 'షేర్ తగ్గింపు', 'ಶೇರ್ ರಿಯಾಯಿತಿ', 'Share discount', 'ഷെയർ ഡിസ്കൗണ്ട്') + ' −' + money(off) + '</small>' : '') +
         '</span><b>' + money(Math.max(1, p.price - off) * i.qty) + '</b></div>';
     }).join('');
@@ -6022,7 +6049,7 @@ function coValid(){
 /* cart item → safe product ref (never crashes if product was deleted) */
 function safeItem(i){
   const p = byId(i.id) || {};
-  return { id: i.id, name: p.name || i.name || 'Saree', price: +(p.price != null ? p.price : i.price) || 0, qty: i.qty || 1, colour: i.colour || '' };
+  return { id: i.id, name: p.name || i.name || 'Saree', price: +(p.price != null ? p.price : i.price) || 0, qty: i.qty || 1, colour: i.colour || '', sleeve: i.sleeve || '' };
 }
 /* remember the typed checkout details so they return on the next visit */
 function saveCoDraft(){
@@ -6183,7 +6210,8 @@ function doPlaceOrder(payment){
     co = { step: 1, data: { name: order.customer.name, phone: order.customer.phone, address: order.customer.address, pincode: order.customer.pincode, city: order.customer.city || '', district: order.customer.district || '', state: order.customer.state || '', payment:'upi', courier: order.courier || '' } };   /* 🚚 V77 */
     saveCoDraft();
     if (couponUsed) useCoupon(couponUsed);     /* count coupon usage (before co reset) */
-    try{ earnPoints(order); }catch(e){}   /* ⭐ loyalty points */
+    /* 🚫 V82 (owner: "loyalty point only add after dispatch") — points are
+       earned by earnOnDispatch() when the parcel ships, not at placement. */
     try{ if (co.data.usePoints){ const used = Math.min(pointsRedeemable(), (t.pts || 0)); localStorage.setItem('sk_points', String(Math.max(0, pointsRedeemable() - used))); } }catch(e){}
     fbqSafe('InitiateCheckout', { value: t.grand, currency: 'INR', num_items: orderCount });
     /* ✅ V37: the order exists but money is not verified yet → AddPaymentInfo */
@@ -6253,7 +6281,8 @@ function doWaOrder(){
       '\n\n🚚 COD — courier charge ₹' + (t.shipping || 0) + ' only, I will pay it now to book.\nSaree amount ' + money(Math.max(0, t.grand - (t.shipping || 0))) + ' (FULL) — cash at delivery.\n\nTotal: ' + money(t.grand) + '\nETA: ' + t.eta + '\nPlease confirm my order. Thank you!';
     try{ window.open(waLink(msg), '_blank', 'noopener'); }catch(e){}
     if (couponUsed) useCoupon(couponUsed);   /* count coupon usage (before co reset) */
-    try{ earnPoints(order); }catch(e){}   /* ⭐ loyalty points */
+    /* 🚫 V82 (owner: "loyalty point only add after dispatch") — points are
+       earned by earnOnDispatch() when the parcel ships, not at placement. */
     /* ✅ V42: the share discount was used → reset it to ₹0 */
     try{ order.items.forEach(it => { try{ ShareDisc.clear(it.id); }catch(e0){} }); }catch(e0){}
     renderOrderComplete(order, true);
@@ -6413,6 +6442,22 @@ function earnPoints(order){
     const cur = +localStorage.getItem('sk_points') || 0;
     localStorage.setItem('sk_points', String(cur + pts));
     localStorage.setItem('sk_points_earned', String((+localStorage.getItem('sk_points_earned') || 0) + pts));
+  }catch(e){}
+}
+/* ⭐ V82 — points land ONLY once the order is dispatched (shipped / out for
+   delivery / delivered), once per order id, on the customer's own device. */
+function earnOnDispatch(o){
+  try{
+    if (!o || !o.id) return;
+    const st = String(o.status || '');
+    if (st !== 'shipped' && st !== 'out_for_delivery' && st !== 'delivered') return;
+    const flag = 'sk_pts_' + o.id;
+    if (localStorage.getItem(flag)) return;
+    const pts = Math.floor((((o.totals || {}).grand) || 0) / 50);
+    if (pts <= 0){ localStorage.setItem(flag, '1'); return; }
+    localStorage.setItem(flag, '1');
+    earnPoints(o);
+    try{ toast('⭐ +' + pts + ' loyalty points — order dispatched!'); }catch(e){}
   }catch(e){}
 }
 function pointsBalance(){ try{ return +localStorage.getItem('sk_points') || 0; }catch(e){ return 0; } }
@@ -6892,6 +6937,7 @@ function ordWatchVerdicts(list){
           }
           if (st.awb) mine.trackingNo = st.awb;
           if (st.cn) mine.courierName = st.cn;
+          try{ earnOnDispatch(mine); }catch(e4){}   /* ⭐ V82 — live dispatch points */
           if (st.del === true) mine.deletedByShop = true;
           try{ payRememberLocal(mine); }catch(e3){}
           try{ Store.saveOrders(); }catch(e3){}
@@ -6904,6 +6950,7 @@ function ordWatchVerdicts(list){
 function renderOrderList(){
   const wrap = document.getElementById('orderList'); if (!wrap) return;
   let mine = myOrders();
+  try{ mine.forEach(earnOnDispatch); }catch(e){}   /* ⭐ V82 — points at dispatch */
   try{ ordWatchVerdicts(mine); }catch(e){}
   if (msOrdSearch){
     const qq = msOrdSearch;
@@ -7325,7 +7372,8 @@ document.addEventListener('click', function(e){
     let colour = '';
     const sel = document.getElementById('pdSelColour');
     if (sel && sel.value) colour = sel.value;
-    addToCart(add.dataset.add, qty, colour);
+    const slv = document.getElementById('pdSelSleeve');
+    addToCart(add.dataset.add, qty, colour, (slv && slv.value) || '');
     /* 🛒 upsell "add more" on the cart page: refresh totals instantly so the
        amount shown always matches checkout */
     if (document.body.dataset.page === 'cart'){ try{ renderCartPage(); }catch(err){} }
@@ -7336,6 +7384,23 @@ document.addEventListener('click', function(e){
     return;
   }
   /* 🎨 colour chip on product page */
+  /* 🧵 V83 — combo size + sleeve pickers on the product page */
+  const pdz = e.target.closest('[data-pdsize]');
+  if (pdz){
+    __pdCombo.size = pdz.dataset.pdsize;
+    const hid = document.getElementById('pdSelColour'); if (hid) hid.value = __pdCombo.size;
+    document.querySelectorAll('#pdSizes .cmb-size').forEach(b => b.classList.toggle('on', b === pdz));
+    return;
+  }
+  const psl = e.target.closest('[data-pdsleeve]');
+  if (psl){
+    __pdCombo.sleeve = (__pdCombo.sleeve === psl.dataset.pdsleeve ? '' : psl.dataset.pdsleeve);
+    const hid = document.getElementById('pdSelSleeve'); if (hid) hid.value = __pdCombo.sleeve;
+    document.querySelectorAll('#pdSleeves .cmb-size').forEach(b => b.classList.toggle('on', b.dataset.pdsleeve === __pdCombo.sleeve));
+    return;
+  }
+  const csl = e.target.closest('[data-combosleeve]');
+  if (csl){ comboSleeve(csl.dataset.combosleeve); return; }
   const pchip = e.target.closest('[data-colour]');
   if (pchip){
     e.preventDefault();
@@ -7356,9 +7421,10 @@ document.addEventListener('click', function(e){
     /* ⚡ V51: ONE tap = straight to checkout. No phone popup, no animation —
        the buyer never has to tap twice. */
     const c = document.getElementById('pdSelColour');
+    const sl = document.getElementById('pdSelSleeve');
     const q = document.getElementById('qtyVal');
     const qty = q ? Math.max(1, Math.min(10, +q.textContent || 1)) : Math.max(1, +pb.dataset.qty || 1);
-    buyNowGo(pBn.id, qty, (c && c.value) || '');
+    buyNowGo(pBn.id, qty, (c && c.value) || '', (sl && sl.value) || '');
     return;
   }
   /* cart qty (line key = id::colour so colour variants change independently) */
@@ -8398,7 +8464,7 @@ function payRememberLocal(o){
     if (!Store.orders) Store.orders = [];
     const ex = Store.orders.find(x => x && x.id === o.id);
     const copy = {
-      id: o.id, date: o.date || new Date().toISOString(), items: (o.items || []).map(i => ({ id: i.id, name: i.name, price: +i.price || 0, qty: +i.qty || 1, colour: i.colour || '' })),
+      id: o.id, date: o.date || new Date().toISOString(), items: (o.items || []).map(i => ({ id: i.id, name: i.name, price: +i.price || 0, qty: +i.qty || 1, colour: i.colour || '', sleeve: i.sleeve || '' })),
       customer: { name: (o.customer || {}).name || '', phone: (o.customer || {}).phone || '', address: (o.customer || {}).address || '', pincode: (o.customer || {}).pincode || '', city: (o.customer || {}).city || '', district: (o.customer || {}).district || '', state: (o.customer || {}).state || '' },
       courier: o.courier || '', courierName: o.courierName || '', trackingNo: o.trackingNo || '',   /* 🚚 V77 */
       payment: o.payment || 'upi', totals: o.totals || {}, status: o.status || 'pending',
@@ -8666,13 +8732,61 @@ function payDoClaim(o, due, ref){
 }
 
 /* ── the page itself ──────────────────────────────────────────────────────── */
+/* 💳 V82 — PAYMENT-ABANDONED RECOVERY (owner: "pay pannama back button click
+   panna payment waiting page open aganum"). Leaving the pay page with the Back
+   button never loses the order: the guard re-anchors history and repaints the
+   page as a Payment Pending recovery view — same order id, same amount, PAY NOW
+   resumes the exact unpaid order (no duplicate), plus Continue Shopping and
+   WhatsApp Support. Nothing here ever marks anything paid. */
+let __payPendView = false;
+let __pendGuardOn = false;
+function skGuardPendingBack(){
+  if (__pendGuardOn) return; __pendGuardOn = true;
+  try{ history.pushState({ skPend: 1 }, ''); }catch(e){}
+  window.addEventListener('popstate', () => {
+    try{
+      const o = __payOrder; if (!o) return;
+      if (o.paidConfirmed || payIsClaimedByCustomer(o)) return;   /* V80 owns success */
+      history.pushState({ skPend: 1 }, '');
+      __payPendView = true; payPaint();
+    }catch(e){}
+  });
+}
+function payPendingRecoveryHTML(o){
+  const it = (o.items || [])[0] || {};
+  const p = (typeof byId === 'function') ? (byId(it.id) || {}) : {};
+  const qty = (typeof payQtyOf === 'function') ? payQtyOf(o) : 1;
+  const due = PayLink.amountDue(o);
+  return '<div class="py-pend">' +
+    '<span class="py-pend-badge">💳 PAYMENT PENDING</span>' +
+    '<div class="py-pend-card">' +
+      '<img src="' + esc(p.img || it.img || '') + '" alt="" loading="lazy" onerror="imgSafe(this)">' +
+      '<div><b>' + esc(it.name || 'Your saree') + '</b>' +
+      '<small>Order #' + esc(o.id) + ' · Qty ' + qty + '</small>' +
+      '<b class="py-pend-amt">' + money(due) + '</b></div>' +
+    '</div>' +
+    '<p class="py-pend-note">' + loc('உங்க order safe-ஆ save ஆகியிருக்கு — payment முடிக்காததால் தான் pending-ல் இருக்கு. இப்போ pay பண்ணா உடனே confirm ஆகும்.', 'మీ ఆర్డర్ సేవ్ అయింది — చెల్లింపు పూర్తికాక పెండింగ్‌లో ఉంది. ఇప్పుడు చెలిస్తే వెంటనే నిర్ధారించబడుతుంది.', 'ನಿಮ್ಮ ಆರ್ಡರ್ ಸೇವ್ ಆಗಿದೆ — ಪಾವತಿ ಪೂರ್ಣಗೊಳ್ಳದೇ ಪೆಂಡಿಂಗ್‌ನಲ್ಲಿದೆ. ಈಗ ಪಾವತಿಸಿದರೆ ಕೂಡಲೇ ದೃಢೀಕರಿಸಲಾಗುತ್ತದೆ.', 'Your order is saved safely — it is pending only because payment was not finished. Pay now and it confirms instantly.', 'നിങ്ങളുടെ ഓർഡർ സുരക്ഷിതമായി സേവ് ചെയ്തിട്ടുണ്ട് — പേയ്മെന്റ് പൂർത്തിയാകാത്തതിനാൽ പെൻഡിംഗ് ആണ്. ഇപ്പോൾ പേ ചെയ്താൽ ഉടൻ സ്ഥിരീകരിക്കും.') + '</p>' +
+    '<button type="button" class="btn btn-pay" id="payResumeBtn">💳 PAY NOW — ' + money(due) + '</button>' +
+    '<div class="py-pend-alt">' +
+      '<a class="btn btn-outline" href="shop.html">🛍️ ' + loc('ஷாப்பிங் தொடர', 'షాపింగ్ కొనసాగించండి', 'ಷಾಪಿಂಗ್ ಮುಂದುವರಿಸಿ', 'Continue Shopping', 'ഷോപ്പിംഗ് തുടരൂ') + '</a>' +
+      '<a class="btn btn-outline" href="' + esc(waLink(payWaMessage())) + '" target="_blank" rel="noopener">💬 WhatsApp Support</a>' +
+    '</div>' +
+  '</div>';
+}
 function payPaint(){
   const app = document.getElementById('app'); if (!app || !__payOrder) return;
   const o = __payOrder;
   const items = (o.items || []);
   const qty = payQtyOf(o);
   const st = payStateOf(o);
-  if (st === 'paid') skGuardBackToOrders();   /* ⬅️ V80 — success on the pay page too → Back = Orders */
+  if (st === 'paid'){ __payPendView = false; skGuardBackToOrders(); }   /* ⬅️ V80 — success on the pay page too → Back = Orders */
+  else skGuardPendingBack();    /* ⬅️ V82 — Back without paying = recovery view */
+  if (__payPendView && st !== 'paid'){
+    app.innerHTML = '<div class="wrap page">' + payPendingRecoveryHTML(o) + '</div>';
+    const rb = document.getElementById('payResumeBtn');
+    if (rb) rb.addEventListener('click', () => { __payPendView = false; payPaint(); });
+    return;
+  }
   const due = PayLink.amountDue(o);
   const grand = PayLink.grand(o);
   const balance = Math.max(0, grand - due);
@@ -8784,7 +8898,7 @@ function payPaint(){
         (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">'
              : '<span class="py2-il-ph" aria-hidden="true">🪷</span>') +
         '<span class="py2-il-n">' + esc(i.name || L('சேலை', 'చీర', 'ಸೀರೆ', 'Saree', 'സാരി')) +
-          '<em>' + L('அளவு', 'పరిమాణం', 'ಪ್ರಮಾಣ', 'Qty', 'അളവ്') + ' ' + q + (i.colour ? ' · ' + esc(i.colour) : '') + '</em></span>' +
+          '<em>' + L('அளவு', 'పరిమాణం', 'ಪ್ರಮಾಣ', 'Qty', 'അളവ്') + ' ' + q + (i.colour ? ' · ' + esc(i.colour) : '') + (i.sleeve ? ' · 👕 ' + esc(i.sleeve) : '') + '</em></span>' +
         '<b>' + money(price * q) + '</b></div>';
     }).join('');
 

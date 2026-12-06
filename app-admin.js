@@ -864,6 +864,7 @@ function renderAdmin(){
     const b = e.target.closest('[data-admtab]');
     if (b){ e.preventDefault(); switchTab(b.getAttribute('data-admtab')); }
   });
+  injectAdminBnav();   /* 📱 V82 — Home · Orders · Products · Menu */
   /* 🔑 V77 — logout ends the FIREBASE session, which is now the only session.
      The V74 local cookie had nothing left to clear. */
   document.getElementById('logoutBtn').addEventListener('click', () => {
@@ -899,8 +900,40 @@ function renderAdmin(){
   switchTab('orders');
 }
 
+/* 📱 V82 (owner spec §10) — fixed mobile bottom navigation for the console:
+   Home · Orders · Products · Menu. Orders stays the primary screen; the Menu
+   button opens the full section list as a drawer instead of crowding the top. */
+function injectAdminBnav(){
+  try{
+    if (document.getElementById('admBnav')) return;
+    const nv = document.createElement('nav');
+    nv.id = 'admBnav'; nv.className = 'adm-bnav'; nv.setAttribute('aria-label', 'Admin sections');
+    nv.innerHTML =
+      '<button type="button" class="abn" data-admtab="dashboard">🏠<span>Home</span></button>' +
+      '<button type="button" class="abn" data-admtab="orders">📦<span>Orders</span></button>' +
+      '<button type="button" class="abn" data-admtab="products">🛍️<span>Products</span></button>' +
+      '<button type="button" class="abn" id="admBnavMenu">☰<span>Menu</span></button>';
+    document.body.appendChild(nv);
+    nv.addEventListener('click', e => {
+      if (e.target.closest('#admBnavMenu')){
+        const nav = document.getElementById('admNav');
+        if (nav) nav.classList.toggle('adm-nav-open');
+        return;
+      }
+      const b = e.target.closest('[data-admtab]');
+      if (b){ switchTab(b.getAttribute('data-admtab')); }
+    });
+    updAdminBnav();
+  }catch(e){}
+}
+function updAdminBnav(){
+  try{
+    document.querySelectorAll('#admBnav [data-admtab]').forEach(b => b.classList.toggle('on', b.dataset.admtab === adminTab));
+  }catch(e){}
+}
 function switchTab(t){
   adminTab = t;
+  try{ updAdminBnav(); const nv = document.getElementById('admNav'); if (nv) nv.classList.remove('adm-nav-open'); }catch(e){}
   ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabResellers','tabFeed','tabCoupons','tabDashboard'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('on', id === 'tab' + t[0].toUpperCase() + t.slice(1));
@@ -4149,19 +4182,10 @@ document.addEventListener('click', e => {
   }
   const rvp = e.target.closest('[data-revprod]');
   if (rvp){
-    const pid = rvp.dataset.revprod;
-    switchTab('products');
-    let tries = 0;
-    const open = () => {
-      tries++;
-      try{
-        const S = window.SKPM;
-        if (S && S.state && (S.state.list || []).some(x => String(x.id) === String(pid))){ S.openForm(pid); return; }
-      }catch(err){}
-      if (tries < 10) setTimeout(open, 300);
-      else toast('⚠️ Product list இன்னும் load ஆகல — Refresh அழுத்தி முயற்சிக்கவும்');
-    };
-    setTimeout(open, 80);
+    /* 🛍️ V82 (owner: "review click panna product oda page open aganum") —
+       the tap now opens the LIVE product page in a new tab (SKU stays visible
+       on the button); the admin editor is still one tap away via Products. */
+    try{ window.open('product.html?id=' + encodeURIComponent(rvp.dataset.revprod), '_blank', 'noopener'); }catch(e){}
     return;
   }
   const delr = e.target.closest('[data-delreview]');
