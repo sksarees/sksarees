@@ -55,7 +55,7 @@ const CONFIG = {
      SHARE5 / AP5 / LATE50 coupons. */
   onlineDiscount : 0,                 // 🚫 V71: was 5 — online-payment discount removed
   onlineDiscountCap : 0,              // 🚫 V71: no discount to cap
-  displayMarkup : 1.10,               // 🏷️ V51: every product is shown 10% above its real price
+  displayMarkup : 1,                  // 🚫 V85 (owner: "firestore vida user page extra price kamikuthu") — the 10% display markup is GONE: the customer sees exactly the Firestore rate. Kept as a key (not deleted) so old cached data.js copies still parse.
   freeOnlineShipping : true,          // 🚚 V51: online (prepaid) orders carry NO courier charge
   latePromise   : 'If your saree arrives after the promised date, reply LATE with your Order ID on WhatsApp and get 5% off your next order (code LATE50).',
   googleReview : 'https://g.page/r/CSQ5w7DqPWbXEAE/review',
@@ -588,8 +588,11 @@ function realPriceOf(p){
     if (!p) return 0;
     if (Number.isFinite(+p.realPrice) && +p.realPrice > 0) return Math.round(+p.realPrice);
     const v = Math.round(+p.price || 0);
-    const f = markupFactor();
-    return (p._mkUp && f > 1) ? Math.round(v / f) : v;
+    /* 🏷️ V85 — parity: the customer sees the Firestore rate. The only division
+       left is for LEGACY V51–V84 saves that carry _mkUp with the old ×1.1 baked
+       into the stored number; those are divided back out here (and the next
+       save rewrites the document at the real price). */
+    return p._mkUp ? Math.round(v / 1.1) : v;
   }catch(e){ return 0; }
 }
 /* the owner's real MRP (0 = none, so no fake strikethrough is invented) */
@@ -598,13 +601,12 @@ function realMrpOf(p){
     if (!p) return 0;
     if (Number.isFinite(+p.realMrp) && +p.realMrp > 0) return Math.round(+p.realMrp);
     const v = Math.round(+(p.mrp != null ? p.mrp : p.op) || 0);
-    const f = markupFactor();
-    return (p._mkUp && f > 1) ? Math.round(v / f) : v;
+    return p._mkUp ? Math.round(v / 1.1) : v;   /* 🏷️ V85 legacy baked MRP */
   }catch(e){ return 0; }
 }
 /* what the customer sees */
 function displayPriceOf(p){
-  try{ return p && p._mkUp ? Math.round(+p.price || 0) : Math.round(realPriceOf(p) * markupFactor()); }catch(e){ return Math.round(+(p && p.price) || 0); }
+  try{ return Math.round(realPriceOf(p) * markupFactor()); }catch(e){ return Math.round(+(p && p.price) || 0); }
 }
 /* a copy that is SAFE TO STORE: real prices, real discount, no _mkUp flag */
 function toStoredProduct(p){
@@ -632,17 +634,19 @@ function normalizeProduct(raw){
      (owner's marketplace rule). Applied ONCE: products that were already
      normalised (cloud cache / re-render) carry _mkUp and are left as-is, so the
      price can never grow 10% on every visit. */
-  const __mk = (() => { try{ return (typeof CONFIG !== 'undefined' && +CONFIG.displayMarkup) || 1; }catch(e){ return 1; } })();
-  const __done = !!raw._mkUp;
-  const price = __done ? basePrice : Math.max(0, Math.round(basePrice * __mk));
+  const __mk = markupFactor();        /* 🚫 V85: 1 — customer price = Firestore price */
+  const __LEG = 1.1;                  /* 🏷️ the V51–V84 bake-in factor (legacy saves) */
+  const __baked = !!raw._mkUp;        /* old doc: the stored number contains ×1.1 */
+  const base0 = __baked ? Math.max(0, Math.round(basePrice / __LEG)) : basePrice;
+  const price = Math.max(0, Math.round(base0 * __mk));
   /* MRP: prefer mrp/op; else derive from discount % (disc) */
   let mrp = Math.round(+raw.mrp || +raw.op || 0);
+  if (__baked) mrp = Math.max(0, Math.round(mrp / __LEG));
   if (!(mrp > price)){
     const disc = Math.min(90, Math.max(0, +raw.disc || 0));
     if (disc > 0 && price > 0) mrp = Math.round(price * 100 / (100 - disc));
   }
-  mrp = __done ? Math.max(price, mrp || Math.round(price * 1.6))
-               : Math.max(price, Math.round(mrp * __mk) || Math.round(price * 1.6));
+  mrp = Math.max(price, mrp ? Math.round(mrp * __mk) : Math.round(price * 1.6));
   /* safe: during PRODUCTS' own initializer this binding is in TDZ and throws */
   let catCount = 0;
   try{ catCount = PRODUCTS.filter(p => p.cat === cat).length; }catch(e){ catCount = 0; }
@@ -719,7 +723,7 @@ function normalizeProduct(raw){
       try{ if (u && typeof u.toDate === 'function') return u.toDate().toISOString(); }catch(e){}
       return (typeof u === 'string' || typeof u === 'number') ? u : '';
     })(),
-    _mkUp: 1,                              /* 🏷️ V51: price markup already applied — never again */
+    _mkUp: __mk > 1 ? 1 : 0,               /* 🏷️ V51 guard, V85: only stamped while a markup exists */
   };
 }
 
