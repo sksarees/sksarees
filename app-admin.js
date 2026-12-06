@@ -3654,8 +3654,19 @@ function feedImg(p, base){
 function feedProducts(limit){
   const seen = {}, out = [];
   try{
-    (typeof PRODUCTS !== 'undefined' ? PRODUCTS : []).forEach(p => {
-      if (!p || p.hidden) return;
+    /* ☁️ V84 (owner: "firestore active products only") — when the cloud
+       catalogue is loaded in the manager, the download mirrors Firestore's
+       ACTIVE products exactly (hidden / inactive never ship). Offline, or
+       before the listener lands, it falls back to the local catalogue minus
+       hidden rows so the button never produces an empty file. */
+    let src = null;
+    try{
+      const S = window.SKPM;
+      if (S && S.state && Array.isArray(S.state.list) && S.state.list.length)
+        src = S.state.list.filter(p => p && p.status === 'active');
+    }catch(e){}
+    if (!src || !src.length) src = (typeof PRODUCTS !== 'undefined' ? PRODUCTS : []).filter(p => p && !p.hidden);
+    src.forEach(p => {
       const id = String(p.id || p.sku || '');
       if (!id || seen[id]) return;
       seen[id] = 1; out.push(p);
@@ -3783,14 +3794,18 @@ function feedJson(){
      marked-up ones (otherwise the markup is applied twice: 1299 → 1429 → 1572).
      The Google/Meta feeds below keep the DISPLAY price, because that is what
      the customer actually pays on the site. */
-  return JSON.stringify(feedProducts().map(p => ({
+  /* 📄 V84 (owner: "one line per product") — every product on its own line so
+     the download is diffable / reviewable in any editor; still ONE valid JSON
+     array, and (V84) sourced from Firestore's ACTIVE products when the cloud
+     catalogue is loaded. */
+  return '[\n' + feedProducts().map(p => JSON.stringify({
     id: p.id, sku: p.sku, name: p.name, price: realPriceOf(p), mrp: realMrpOf(p), cat: p.cat,
     img: feedImg(p, feedBase()), images: p.images ? p.images.map(u => String(u || '').indexOf('data:image/') === 0 ? feedImg(p, feedBase()) : u) : [feedImg(p, feedBase())], stock: p.stock,
     fabric: p.fabric, color: p.color, colors: p.colors || [],
     colourStock: p.colourStock || null,
     border: p.border, blouse: p.blouse, length: p.length, weight: p.weight,
     wash: p.wash, desc: p.desc, rating: p.rating, reviews: p.reviews, badge: p.badge, status: 'Active',
-  })));
+  })).join(',\n') + '\n]';
 }
 /* 🔍 feed validation — final link + image URL per product, so you can spot
    broken links / localhost / missing images before submitting to Google/Meta */
