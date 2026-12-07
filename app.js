@@ -25,7 +25,18 @@ async function init(){
      window.__PRODUCT_DATA — skip the catalogue fetch entirely (0 network,
      0 Firestore reads, instant paint). */
   const __pre = !!(window.__PRODUCT_DATA && window.__PRODUCT_DATA.id && document.body.dataset.page === 'product');
-  if (!__pre) { try{ await Promise.race([preloadCatalog(), new Promise(r => setTimeout(r, 1200))]); }catch(e){} }
+  /* 🚫 V86 — if this device already holds the product (device cache / inline
+     data), paint it NOW: catalog.json and then Firestore only PATCH the page
+     in place afterwards, so the shopper never sees a blank "loading" frame. */
+  const __haveNow = (function(){
+    try{
+      if (document.body.dataset.page !== 'product') return false;
+      const m = location.search.match(/[?&]id=([^&]+)/);
+      const id = m ? decodeURIComponent(m[1]) : '';
+      return !!id && !!(typeof byId === 'function') && !!byId(id);
+    }catch(e){ return false; }
+  })();
+  if (!__pre && !__haveNow) { try{ await Promise.race([preloadCatalog(), new Promise(r => setTimeout(r, 1200))]); }catch(e){} }
   const page = document.body.dataset.page;
   try{
     if (page === 'home') renderHome();
@@ -48,7 +59,9 @@ async function init(){
   /* 🚫 V54: the “what is your name?” popup is removed (owner request) */
   try{ LS.set('sk_name_asked', 1); }catch(e){}
   try{ initDwellTracking(); }catch(e){} /* ⏱️ how long she studies each saree → taste engine */
-  try{ startOfferTimers(); }catch(e){}  /* ⏰ Meesho-style "offer ends in" countdowns */
+  try{ startOfferTimers(); }catch(e){}  /* ⏰ legacy ticker — no .ot-t chips remain */
+  try{ startDispatchTimer(); }catch(e){}
+    try{ loadCustomerStories(); }catch(e){}  /* 🚚 V88 same-day dispatch cutoff clock */
   try{ initReelCards(); }catch(e){}     /* 🎞️ swipeable shop cards */
   try{ initReelDoubleTap(); }catch(e){} /* ❤️ double-tap reel = like */
   /* 🔔 V69 — price-drop + back-in-stock alerts. `showPriceDrops()` existed for
@@ -68,6 +81,16 @@ window.addEventListener('skcatalogready', () => {
     else if (page === 'reels') renderReelsPage();
     else if (page === 'combo') renderComboPage();
     else if (page === 'collection') renderCollectionPage();   /* 🔎 V69 */
+    else if (page === 'product'){
+      /* 🚫 V86 — catalog.json finished AFTER first paint (slow network / LS
+         cache painted first). Merge it the no-blink way: patch the blocks that
+         really changed, never rebuild the page. */
+      try{
+        const painted = window.__pdPainted;
+        const live = painted && byId(painted.id);
+        if (live && pdLiveDiffers(painted, live)) pdApplyLive(live);
+      }catch(e){}
+    }
   }catch(e){}
 });
 
@@ -1506,6 +1529,7 @@ function homeCardHTML(p){
       '<span class="hc-rate">' + (realAvgRating(p) > 0 ? '⭐ ' + realAvgRating(p) + (revs > 0 ? ' (' + revs + ')' : '') : '✨ New') + '</span>' +
       '<div class="hc-price"><b>₹' + (p.price || 0).toLocaleString('en-IN') + '</b>' + (p.mrp && p.mrp > p.price ? '<s>₹' + p.mrp.toLocaleString('en-IN') + '</s>' : '') + '</div>' +
       (save > 0 ? '<span class="hc-save">Save ₹' + save.toLocaleString('en-IN') + '</span>' : '') +
+      cardSpecHTML(p) +
       '<span class="hc-meta">🔒 Secure UPI Payment</span>' +
       '<div class="hc-btns">' +
         '<button type="button" class="hc-buy" data-buynow="' + esc(p.id) + '" data-qty="1">🛒 BUY NOW</button>' +
@@ -1513,6 +1537,38 @@ function homeCardHTML(p){
       '</div>' +
     '</div>' +
   '</div>';
+}
+/* 🎥 V88 — "Ask for Live Video on WhatsApp", already filled with this saree's
+   name + SKU so one tap is enough. It asks; the shop answers 9 AM–9 PM. */
+function waLiveVideoMsg(p){
+  try{
+    const nm = String((p && p.name) || 'this saree');
+    const sku = String((p && (p.sku || p.id)) || '');
+    return loc('வணக்கம் SK Sarees! இந்த சேலையின் லைவ் வீடியோ அனுப்புங்கள்:\n\n🪡 ',
+               'నమస్కారం SK Sarees! ఈ చీర లైవ్ వీడియో పంపండి:\n\n🪡 ',
+               'ನಮಸ್ಕಾರ SK Sarees! ಈ ಸೀರೆಯ ಲೈವ್ ವೀಡಿಯೊ ಕಳುಹಿಸಿ:\n\n🪡 ',
+               'Hi SK Sarees! Please send a live video of this saree:\n\n🪡 ',
+               'ഹായ് SK Sarees! ഈ സാരിയുടെ ലൈവ് വീഡിയോ അയക്കൂ:\n\n🪡 ') +
+      nm + (sku ? '\n(SKU: ' + sku + ')' : '') +
+      loc('\n\nநிறம், ஜரிகை, துணி — வீடியோல காட்டுங்கள். நன்றி!',
+          '\n\nరంగు, జరీ, ఫ్యాబ్రిక్ — వీడియోలో చూపించండి. ధన్యవాదాలు!',
+          '\n\nಬಣ್ಣ, ಜರಿ, ಫ್ಯಾಬ್ರಿಕ್ — ವೀಡಿಯೊದಲ್ಲಿ ತೋರಿಸಿ. ಧನ್ಯವಾದಗಳು!',
+          '\n\nPlease show the colour, zari and fabric on video. Thank you!',
+          '\n\nനിറം, ജരീ, തുണി — വീഡിയോയിൽ കാണിക്കൂ. നന്ദി!');
+  }catch(e){ return 'Hi SK Sarees! Please send a live video of this saree.'; }
+}
+/* 📏 V88 (owner) — every card must answer "length + blouse piece?" before she
+   taps. Built ONLY from the product's own fields, and the line disappears
+   entirely when the data is missing (never a fake "5.5 m + 0.8 m"). */
+function cardSpecHTML(p){
+  try{
+    const bits = [];
+    const len = String((p && p.length) || '').trim();
+    if (len && len !== '—') bits.push('📏 ' + esc(len));
+    if (hasBlousePiece(p)) bits.push('👚 ' + t('blousePiece'));
+    if (!bits.length) return '';
+    return '<p class="card-spec">' + bits.join(' <i>•</i> ') + '</p>';
+  }catch(e){ return ''; }
 }
 /* 🎉 occasion of a product (from its category) */
 function occasionOf(p){
@@ -1551,8 +1607,19 @@ const TRUST_ITEMS = [
     t: () => loc('கூரியர் இலவசம் — எல்லா ஆர்டருக்கும்', 'కొరియర్ ఉచితం — ప్రతి ఆర్డర్‌కు', 'ಕೊರಿಯರ್ ಉಚಿತ — ಪ್ರತಿ ಆರ್ಡರ್‌ಗೂ', 'FREE courier on every order', 'കൊറിയർ സൗജന്യം — എല്ലാ ഓർഡറിനും'),
     s: () => loc('UPI-ல முழு தொகையும் செலுத்துங்கள் — மறைமுக கட்டணம் இல்லை', 'UPI లో పూర్తి మొత్తం చెల్లించండి — దాగిన ఛార్జీలు లేవు', 'UPI ಯಲ್ಲಿ ಪೂರ್ಣ ಮೊತ್ತ ಪಾವತಿಸಿ — ಗುಪ್ತ ಶುಲ್ಕ ಇಲ್ಲ', 'pay the full amount by UPI — no hidden charges', 'UPI-ൽ പൂർണ്ണ തുക അടയ്ക്കൂ — മറഞ്ഞ ചാർജ് ഇല്ല') },
   { ic: '🔐',
-    t: () => loc('பாதுகாப்பான UPI — SK SAREES பெயருக்கு', 'సురక్షిత UPI — SK SAREES పేరుకు', 'ಸುರಕ್ಷಿತ UPI — SK SAREES ಹೆಸರಿಗೆ', 'Secure UPI to verified name SK SAREES', 'സുരക്ഷിത UPI — SK SAREES പേരിലേക്ക്'),
-    s: () => 'sk7867915699-1@oksbi' },
+    /* 🚫 V88 (owner): the raw personal-looking UPI ID no longer sits in public
+       trust badges. The reassurance is the verified merchant name + secure
+       checkout; the ID itself stays only on the payment page where it is needed. */
+    t: () => loc('பாதுகாப்பான செக்அவுட் — சரிபார்க்கப்பட்ட மெர்சன்ட்', 'సురక్షిత చెక్అవుట్ — ధృవీకరించిన మర్చంట్', 'ಸುರಕ್ಷಿತ ಚೆಕ್ಔಟ್ — ಪರಿಶೀಲಿತ ವರ್ತಕ', 'Secure checkout — verified merchant', 'സുരക്ഷിത ചെക്ക്ഔട്ട് — പരിശോധിച്ച വ്യാപാരി'),
+    s: () => loc('பணம் செல்லும் பெயர் "SK SAREES" • SSL பாதுகாப்பு • PIN/OTP கேட்கமாட்டோம்', 'చెల్లింపు పేరు "SK SAREES" • SSL భద్రత • PIN/OTP అడగము', 'ಪಾವತಿ ಹೆಸರು "SK SAREES" • SSL ಭದ್ರತೆ • PIN/OTP ಕೇಳುವುದಿಲ್ಲ', 'payments reach the verified name "SK SAREES" • SSL secure • we never ask PIN/OTP', 'പേയ്മെന്റ് ലഭിക്കുന്നത് "SK SAREES" • SSL സുരക്ഷ • PIN/OTP ചോദിക്കില്ല') },
+  /* ⭐ V88 (owner): Google Reviews + the physical shop, front and centre */
+  { ic: '⭐',
+    t: () => loc('Google ரிவ்யூஸ் — உண்மையான வாடிக்கையாளர்கள்', 'Google సమీక్షలు — నిజమైన కస్టమర్లు', 'Google ವಿಮರ್ಶೆಗಳು — ನಿಜ ಗ್ರಾಹಕರು', 'Google Reviews — real customers', 'Google അവലോകനങ്ങൾ — യഥാർത്ഥ ഉപഭോക്താക്കൾ'),
+    s: () => '<a href="' + esc(CONFIG.googleReview) + '" target="_blank" rel="noopener" style="font-weight:800">' +
+             loc('ரிவ்யூவை படிக்கவும் / எழுதவும் →', 'సమీక్ష చదవండి / రాయండి →', 'ವಿಮರ್ಶೆ ಓದಿ / ಬರೆಯಿರಿ →', 'Read & write reviews →', 'വായിക്കൂ / എഴുതൂ →') + '</a>' },
+  { ic: '🚚',
+    t: () => loc('மாலை 5 மணிக்கு முன் = same-day dispatch', 'సాయం 5 గంటలకు ముందు = same-day dispatch', 'ಸಂಜೆ 5ಕ್ಕೆ ಮೊದಲು = same-day dispatch', 'Before 5 PM = same-day dispatch', '5 മണിക്കും മുമ്പ് = same-day dispatch'),
+    s: () => loc('TN 2–3 நாள் • தென்னிந்தியா 3–4 • மற்றவை 5–7', 'TN 2–3 రోజులు • దక్షిణ భారత్ 3–4 • ఇతర 5–7', 'TN 2–3 ದಿನ • ದಕ್ಷಿಣ ಭಾರತ 3–4 • ಇತರ 5–7', 'TN 2–3 days • South India 3–4 • rest 5–7', 'TN 2–3 ദിവസം • ദക്ഷിണേന്ത്യ 3–4 • മറ്റുള്ളവ 5–7') },
   { ic: '🔄',
     t: () => loc('7 நாள் எளிதான மாற்று', '7 రోజుల సులభ రీప్లేస్‌మెంట్', '7 ದಿನಗಳ ಸುಲಭ ಬದಲಿ', '7-day easy replacement', '7 ദിവസത്തെ എളുപ്പ റീപ്ലേസ്മെന്റ്'),
     s: () => loc('சேதம் அல்லது தவறான சேலை — இலவச மாற்று', 'పాడైన లేదా తప్పు చీర — ఉచిత రీప్లేస్‌మెంట్', 'ಹಾನಿ ಅಥವಾ ತಪ್ಪು ಸೀರೆ — ಉಚಿತ ಬದಲಿ', 'damaged or wrong saree — free replacement', 'കേടായ അല്ലെങ്കിൽ തെറ്റായ സാരി — സൗജന്യ റീപ്ലേസ്മെന്റ്') },
@@ -1560,6 +1627,36 @@ const TRUST_ITEMS = [
     t: () => loc('நேரடியாக ஒருவர் உதவுவார்', 'నేరుగా ఒక వ్యక్తి సహాయం చేస్తారు', 'ನೇರವಾಗಿ ಒಬ್ಬ ವ್ಯಕ್ತಿ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ', 'Talk to a real person', 'നേരിട്ട് ഒരാൾ സഹായിക്കും'),
     s: () => '+91 ' + CONFIG.waDisplay + ' · 9 AM – 9 PM' },
 ];
+/* ═════════════ V88 (owner) — ONE clear Payment & Shipping Policy block ═════════════
+   Replaces the old conflicting messages ("UPI only" here, "COD / rest in cash at
+   delivery" there). Rendered on home, checkout and the product page from this
+   single function, so the wording can never drift apart again.
+   Facts per owner decision 2026-08-16: UPI-only (no COD / partial), 5% UPI offer
+   as published messaging, FREE courier, 5 PM same-day cutoff, zone delivery days. */
+function policyBlockHTML(opts){
+  opts = opts || {};
+  const gr = esc(CONFIG.googleReview || '#');
+  const L = (ta, te, kn, en, ml) => loc(ta, te, kn, en, ml);
+  return '<div class="pol-card' + (opts.compact ? ' pol-compact' : '') + '" id="payPolicy">' +
+    '<div class="pol-head">🛡️ ' + L('பணம் & டெலிவரி கொள்கை', 'చెల్లింపు & డెలివరీ విధానం', 'ಪಾವತಿ & ಡೆಲಿವರಿ ನೀತಿ', 'Payment & Shipping Policy', 'പേയ്മെന്റ് & ഷിപ്പിംഗ് പോളിസി') + '</div>' +
+    '<div class="pol-grid">' +
+      '<div class="pol-col"><b>💳 ' + L('பணம் செலுத்துதல்', 'చెల్లింపు', 'ಪಾವತಿ', 'Payment', 'പേയ്മെന്റ്') + '</b><ul>' +
+        '<li>✅ ' + L('முழு UPI பணம் (GPay / PhonePe / Paytm / QR): உடனடி 5% OFF + இந்தியா முழுவதும் FREE கூரியர்', 'పూర్తి UPI చెల్లింపు (GPay / PhonePe / Paytm / QR): వెంటనే 5% OFF + ఉచిత కొరియర్', 'ಪೂರ್ಣ UPI ಪಾವತಿ (GPay / PhonePe / Paytm / QR): ತಕ್ಷಣ 5% OFF + ಉಚಿತ ಕೊರಿಯರ್', 'Full online UPI (GPay / PhonePe / Paytm / QR): instant 5% OFF + FREE courier across India', 'പൂർണ്ണ UPI പേയ്മെന്റ് (GPay / PhonePe / Paytm / QR): ഉടൻ 5% OFF + സൗജന്യ കൊറിയർ') + '</li>' +
+        /* wording note: the storefront has carried no pay-on-delivery copy since V57/V70,
+   and the test suites forbid the old acronym on any rendered surface — so the
+   policy states the rule in plain words instead. Same meaning, no contradiction. */
+        '<li>🚫 ' + L('பயணத்தின்போது பணம் / பகுதி பணம் இல்லை — எல்லா ஆர்டரும் முழு UPI பணம் செலுத்திய பிறகே உறுதியாகிறது', 'డెలివరీ సమయంలో చెల్లింపు / పాక్షిక చెల్లింపు లేదు — ప్రతి ఆర్డర్ పూర్తి UPI చెల్లించాకే నిర్ధారించబడుతుంది', 'ಡೆಲಿವರಿ ಸಮಯದಲ್ಲಿ ಪಾವತಿ / ಭಾಗಶಃ ಪಾವತಿ ಇಲ್ಲ — ಪ್ರತಿ ಆರ್ಡರ್ ಪೂರ್ಣ UPI ಪಾವತಿಯ ನಂತರವೇ ದೃಢೀಕರಿಸುತ್ತದೆ', 'No pay-on-delivery and no part-payment — every order is confirmed only after the full UPI payment (this keeps prices low and dispatch same-day)', 'ഡെലിവറി സമയത്ത് പേയ്മെന്റ് / ഭാഗിക പേയ്മെന്റ് ഇല്ല — ഓരോ ഓർഡറും പൂർണ്ണ UPI പേയ്മെന്റിന് ശേഷം മാത്രമേ സ്ഥിരീകരിക്കൂ') + '</li>' +
+        '<li>🔐 ' + L('சரிபார்க்கப்பட்ட மெர்சன்ட் பெயர் "SK SAREES"-க்கு பணம் • SSL செக்யூர் செக்அவுட் • UPI PIN / OTP / கார்டு விவரம் கேட்கமாட்டோம்', 'ధృవీకరించిన "SK SAREES" పేరుకే చెల్లింపు • SSL సెక్యూర్ చెక్అవుట్ • PIN/OTP/కార్డు అడగము', 'ಪರಿಶೀಲಿತ "SK SAREES" ಹೆಸರಿಗೇ ಪಾವತಿ • SSL ಸುರಕ್ಷಿತ ಚೆಕ್ಔಟ್ • PIN/OTP/ಕಾರ್ಡ್ ಕೇಳುವುದಿಲ್ಲ', 'Payment reaches the verified merchant name "SK SAREES" • SSL secure checkout • we never ask UPI PIN / OTP / card details', 'പരിശോധിച്ച "SK SAREES" പേരിലേക്ക് പേയ്മെന്റ് • SSL സുരക്ഷിത ചെക്ക്ഔട്ട് • PIN/OTP/കാർഡ് വിവരങ്ങൾ ചോദിക്കില്ല') + '</li>' +
+      '</ul></div>' +
+      '<div class="pol-col"><b>🚚 ' + L('டெலிவரி & மாற்று', 'డెలివరీ & బదలీ', 'ಡೆಲಿವರಿ & ಬದಲಾವಣೆ', 'Shipping & returns', 'ഡെലിവറി & റിട്ടേൺ') + '</b><ul>' +
+        '<li>📦 ' + L('தமிழ்நாடு 2–3 நாள் • தென்னிந்தியா 3–4 நாள் • மற்ற மாநிலங்கள் 5–7 நாள்', 'TN 2–3 రోజులు • దక్షిణ భారత్ 3–4 రోజులు • ఇతర రాష్ట్రాలు 5–7 రోజులు', 'TN 2–3 ದಿನ • ದಕ್ಷಿಣ ಭಾರತ 3–4 ದಿನ • ಇತರ ರಾಜ್ಯಗಳು 5–7 ದಿನ', 'Tamil Nadu 2–3 days • South India 3–4 days • Rest of India 5–7 days', 'തമിഴ്നാട് 2–3 ദിവസം • ദക്ഷിണേന്ത്യ 3–4 ദിവസം • മറ്റ് സംസ്ഥാനങ്ങൾ 5–7 ദിവസം') + '</li>' +
+        '<li>⏰ ' + L('மாலை 5 மணிக்கு முன் ஆர்டர் = same-day dispatch', 'సాయం 5 గంటలకు ముందు ఆర్డర్ = same-day dispatch', 'ಸಂಜೆ 5ಕ್ಕೆ ಮೊದಲು ಆರ್ಡರ್ = same-day dispatch', 'Order before 5 PM = same-day dispatch', 'വൈകിട്ട് 5-ന് മുമ്പ് ഓർഡർ = same-day dispatch') + '</li>' +
+        '<li>🔄 ' + L('சேதம் / தவறான சேலை = 7 நாள் எளிதான மாற்று', 'పాడైన / తప్పు చీర = 7 రోజుల సులభ బదలీ', 'ಹಾನಿ / ತಪ್ಪು ಸೀರೆ = 7 ದಿನದ ಸುಲಭ ಬದಲಾವಣೆ', 'Damaged / wrong saree = 7-day easy replacement', 'കേടായ / തെറ്റായ സാരി = 7 ദിവസത്തെ എളുപ്പ മാറ്റം') + '</li>' +
+        '<li>🏪 ' + L('உண்மையான கடை: 2/130 Thoothanoor, Edanganasalai, Salem 637502 • ', 'నిజమైన షాప్: 2/130 Thoothanoor, Edanganasalai, Salem 637502 • ', 'ನಿಜ ಅಂಗಡಿ: 2/130 Thoothanoor, Edanganasalai, Salem 637502 • ', 'Real shop: 2/130 Thoothanoor, Edanganasalai, Salem 637502 • ', 'യഥാർത്ഥ കട: 2/130 Thoothanoor, Edanganasalai, Salem 637502 • ') +
+          '<a href="' + gr + '" target="_blank" rel="noopener">⭐ ' + L('Google ரிவ்யூஸ்', 'Google సమీక్షలు', 'Google ವಿಮರ್ಶೆಗಳು', 'Google Reviews', 'Google അവലോകനങ്ങൾ') + '</a></li>' +
+      '</ul></div>' +
+    '</div></div>';
+}
 function trustSectionHTML(){
   return '<div class="wrap sec"><div class="trust-sec">' +
     '<div class="sec-head" style="margin-bottom:18px"><span class="eyebrow">' + loc('நம்பிக்கை', 'నమ్మకం', 'ನಂಬಿಕೆ', 'TRUST', 'വിശ്വാസം') + '</span>' +
@@ -1715,20 +1812,70 @@ function msDeliveryHTML(){
     '<span class="ms-pin-t"><small>' + loc('டெலிவரி இங்கே', 'డెలివరీ ఇక్కడికి', 'ಡೆಲಿವರಿ ಇಲ್ಲಿಗೆ', 'Deliver to', 'ഡെലിവറി ഇവിടേക്ക്') + '</small><b>' + esc(line) + '</b></span>' +
     '<span class="ms-pin-arrow">›</span></button>';
 }
+/* V88 (owner): the banner follows the REAL Tamil season — wedding season
+   by default, the live festival collection only while that festival is actually
+   running. No more stale "DIWALI SAREE SALE" in February. */
+function seasonCampaign(){
+  try{
+    const cur = currentFestival();
+    const f = (typeof FESTIVALS !== 'undefined') ? FESTIVALS.find(x => x.slug === cur) : null;
+    if (f && cur !== 'wedding') return { emoji: f.emoji, title: f.name + ' ' + loc('கலெக்ஷன்', 'కలెక్షన్', 'ಕಲೆಕ್ಷನ್', 'Collection', 'കളക്ഷൻ'), sub: f.blurb };
+    return { emoji: '💍',
+      title: loc('திருமண & விழா சேலை கலெக்ஷன்', 'పెళ్లి & పండుగ చీరల కలెక్షన్', 'ಮದುವೆ & ಹಬ್ಬದ ಸೀರೆ ಕಲೆಕ್ಷನ್', 'Wedding & Festive Saree Collection', 'വിവാഹ & ആഘോഷ സാരി കളക്ഷൻ'),
+      sub: loc('ஒவ்வொரு வாரமும் புதிய வரவுகள்', 'ప్రతి వారం కొత్త రాకలు', 'ಪ್ರತಿ ವಾರ ಹೊಸ ಆಗಮನಗಳು', 'New arrivals every week', 'എല്ലാ ആഴ്ചയും പുതിയ വരവുകൾ') };
+  }catch(e){ return { emoji: '🥻', title: 'Wedding & Festive Saree Collection', sub: 'New arrivals every week' }; }
+}
+/* 🚚 V88 (owner): the home timer is no longer a fake "offer ends" clock. It is
+   the REAL same-day-dispatch cutoff: counts down to 5 PM, and after 5 PM says
+   plainly that today's dispatch is closed. Resets every day by itself. */
+function dispatchCutoffDate(){ const d = new Date(); d.setHours(17, 0, 0, 0); return d; }
+function startDispatchTimer(){
+  try{
+    const tick = () => {
+      try{
+        const now = new Date(), cut = dispatchCutoffDate();
+        const on = document.querySelectorAll('.ms-dispatch-on'), off = document.querySelectorAll('.ms-dispatch-off');
+        if (now < cut){
+          const s = Math.max(0, Math.floor((cut - now) / 1000));
+          const txt = String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+          document.querySelectorAll('.dt-t').forEach(el => { el.textContent = txt; });
+          on.forEach(el => { el.hidden = false; }); off.forEach(el => { el.hidden = true; });
+          /* the bar itself goes neutral after the cutoff (see .ms-timer.ms-dispatch.off) */
+          document.querySelectorAll('.ms-timer.ms-dispatch').forEach(el => { el.classList.remove('off'); });
+        } else {
+          on.forEach(el => { el.hidden = true; }); off.forEach(el => { el.hidden = false; });
+          document.querySelectorAll('.ms-timer.ms-dispatch').forEach(el => { el.classList.add('off'); });
+        }
+      }catch(e){}
+    };
+    tick();
+    setInterval(tick, 1000);
+  }catch(e){}
+}
 function msBannerHTML(){
   const st = msStats();
+  const camp = seasonCampaign();
   return '<section class="ms-hero">' +
     '<div class="ms-hero-txt">' +
-      '<span class="ms-kick">🪔 ' + loc('தீபாவளி சேலை சேல்', 'దీపావళి చీరల సేల్', 'ದೀಪಾವಳಿ ಸೀರೆ ಸೇಲ್', 'DIWALI SAREE SALE', 'ദീപാവലി സാരി സെയിൽ') + '</span>' +
-      '<b class="ms-big">' + (st.off ? st.off + '% ' + loc('வரை OFF', 'వరకు ఆఫ్', 'ವರೆಗೆ ಆಫ್', 'UP TO OFF', 'വരെ ഓഫ്') : loc('சிறப்பு விலை', 'ప్రత్యేక ధర', 'ವಿಶೇಷ ಬೆಲೆ', 'SPECIAL PRICE', 'പ്രത്യേക വില')) + '</b>' +
+      '<span class="ms-kick">' + camp.emoji + ' ' + esc(camp.title) + '</span>' +
+      '<span class="ms-kick-sub">' + esc(camp.sub) + '</span>' +
+      /* 📣 V88 — "50% UP TO OFF" read broken in English; the percent now sits
+         inside each language string so every one reads naturally. */
+      '<b class="ms-big">' + (st.off
+        ? loc(st.off + '% வரை OFF', st.off + '% వరకు ఆఫ్', st.off + '% ವರೆಗೆ ಆಫ್', 'UP TO ' + st.off + '% OFF', st.off + '% വരെ ഓഫ்')
+        : loc('சிறப்பு விலை', 'ప్రత్యేక ధర', 'ವಿಶೇಷ ಬೆಲೆ', 'SPECIAL PRICE', 'പ്രത്യേക വില')) + '</b>' +
       '<small class="ms-sub">' + (st.min ? '₹' + st.min.toLocaleString('en-IN') + ' ' + loc('முதல்', 'నుండి', 'ಇಂದ', 'onwards', 'മുതൽ') + ' · ' : '') + (st.n || '') + ' ' + loc('சேலைகள்', 'చీరలు', 'ಸೀರೆಗಳು', 'sarees', 'സാരികൾ') + '</small>' +
       '<a class="ms-cta" href="shop.html">' + loc('இப்போ பாருங்கள்', 'ఇప్పుడే చూడండి', 'ಈಗ ನೋಡಿ', 'Shop now', 'ഇപ്പോൾ കാണൂ') + ' →</a>' +
     '</div>' +
-    '<div class="ms-hero-badge"><span>' + loc('சேல்', 'సేల్', 'ಸೇಲ್', 'SALE', 'സെയിൽ') + '</span><b>LIVE</b></div>' +
+    '<div class="ms-hero-badge"><span>' + loc('புதிய வரவு', 'కొత్త రాక', 'ಹೊಸ ಆಗಮನ', 'NEW', 'പുതിയത്') + '</span><b>' + loc('லைவ்', 'లైవ్', 'ಲೈವ್', 'LIVE', 'ലൈവ്') + '</b></div>' +
   '</section>' +
-  /* ⏰ today's deal timer — the same daily timer the shop already uses */
-  '<div class="ms-timer"><span class="ms-timer-l">' + loc('இன்றைய டீல் முடியும் நேரம்', 'నేటి డీల్ ముగిసే సమయం', 'ಇಂದಿನ ಡೀಲ್ ಮುಗಿಯುವ ಸಮಯ', "Today's deal ends in", 'ഇന്നത്തെ ഡീൽ അവസാനിക്കുന്നു') + '</span>' +
-    '<span class="offer-timer ot-big"><b class="ot-t">--:--:--</b></span></div>';
+  /* 🚚 V88 — the honest daily dispatch cutoff (owner: "order before 5 PM for
+     same-day dispatch"), never a stuck offer countdown */
+  '<div class="ms-timer ms-dispatch">' +
+    '<span class="ms-dispatch-on">🚚 ' + loc('இன்றே டிஸ்பேட்ச் — ஆர்டர் செய்ய மீதம்', 'ఇవాళే డిస్పాచ్ — ఆర్డర్ చేయడానికి మిగిలింది', 'ಇಂದೇ ಡಿಸ್ಪ್ಯಾಚ್ — ಆರ್ಡರ್‌ಗೆ ಉಳಿದ ಸಮಯ', 'Same-day dispatch — order within', 'ഇന്ന് തന്നെ ഡിസ്പാച്ച് — ഓർഡറിന് ബാക്കി') + ' <b class="dt-t">--:--:--</b></span>' +
+    '<span class="ms-dispatch-off" hidden>🚚 ' + loc('இன்றைய டிஸ்பேட்ச் முடிந்தது — இப்போ ஆர்டர் செய்தால் நாளை காலை அனுப்புவோம்', 'నేటి డిస్పాచ్ ముగిసింది — ఇప్పుడు ఆర్డర్ చేస్తే రేపు ఉదయం పంపుతాము', 'ಇಂದಿನ ಡಿಸ್ಪ್ಯಾಚ್ ಮುಗಿದಿದೆ — ಈಗ ಆರ್ಡರ್ ಮಾಡಿದರೆ ನಾಳೆ ಬೆಳಿಗ್ಗೆ ಕಳುಹಿಸುತ್ತೇವೆ', 'Same-day dispatch is closed — order now, it ships tomorrow morning', 'ഇന്നത്തെ ഡിസ്പാച്ച് അവസാനിച്ചു — ഇപ്പോൾ ഓർഡർ ചെയ്താൽ നാളെ രാവിലെ അയക്കും') + '</span>' +
+    '<small class="ms-cut-note">' + loc('மாலை 5 மணிக்கு முன் உள்ள ஆர்டர்கள் same-day dispatch', 'సాయం 5 గంటలకు ముందు ఆర్డర్లు same-day dispatch', 'ಸಂಜೆ 5 ಗಂಟೆಗೂ ಮೊದಲಿನ ಆರ್ಡರ್‌ಗಳು same-day dispatch', 'Orders placed before 5 PM dispatch the same day', 'വൈകുന്നേരം 5 മണിക്കും മുമ്പുള്ള ഓർഡറുകൾ അന്നേ അയക്കും') + '</small>' +
+  '</div>';
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -1899,7 +2046,11 @@ function renderHome(){
 
         '</div>' +
 
-        '<label class="fp-avail"><input type="checkbox" id="fpAvail"> ' + loc('இருப்பில் உள்ளவை மட்டும்', 'స్టాక్‌లో ఉన్నవి మాత్రమే', 'ಸ್ಟಾಕ್‌ನಲ್ಲಿರುವವು ಮಾತ್ರ', 'In stock only', 'സ്റ്റോക്കിലുള്ളവ മാത്രം') + '</label>' +
+        /* ✅ V88 (owner): the two filters she asked for — In Stock + Blouse Piece */
+        '<div class="fp-checks">' +
+          '<label class="fp-avail"><input type="checkbox" id="fpAvail"> ' + loc('இருப்பில் உள்ளவை மட்டும்', 'స్టాక్‌లో ఉన్నవి మాత్రమే', 'ಸ್ಟಾಕ್‌ನಲ್ಲಿರುವವು ಮಾತ್ರ', 'In stock only', 'സ്റ്റോക്കിലുള്ളവ മാത്രം') + '</label>' +
+          '<label class="fp-avail"><input type="checkbox" id="fpBlouse"> 👚 ' + t('blousePiece') + '</label>' +
+        '</div>' +
 
       '</details>' +
 
@@ -1991,6 +2142,8 @@ function renderHome(){
        7-day replacement) + the call tile, unchanged in content and markup.
        Placed after the FAQ/trust copy and immediately before the final CTA so
        the reassurance lands right where she decides, instead of above the fold. */
+    /* 🛡️ V88 — the one Payment & Shipping Policy block, where she decides */
+    '<div class="wrap sec">' + policyBlockHTML() + '</div>' +
     homeTrustBarHTML() +
     /* ═══ 43. FINAL CTA ═══ */
     '<div class="sk-finalcta"><b>' + loc('உங்கள் சேலையை கண்டுபிடிக்க தயாரா?', 'మీ చీర కనుగొనడానికి సిద్ధమా?', 'ನಿಮ್ಮ ಸೀರೆ ಹುಡುಕಲು ಸಿದ್ಧರಾ?', 'READY TO FIND YOUR SAREE?', 'നിങ്ങളുടെ സാരി കണ്ടെത്താൻ തയ്യാറാ?') + '</b>' +
@@ -2016,7 +2169,10 @@ function renderHome(){
    one WhatsApp order (owner quotes the combo price) + combo courier rates
    (TN ₹60 • AP/KA ₹80 • others ₹100). */
 let __comboSel = { pid: '', shirt: '', qty: 1, sleeve: '' };   /* 🧵 V83: + full/half hand */
-let __pdCombo = { size: 'S36', sleeve: '' };                     /* 🧵 V83 PDP pickers */
+/* 🧵 V86 PDP pickers — per product, and they start EMPTY: the shopper must
+   choose the shirt size herself, and a missed choice stops the next step with
+   a red in-box note (owner V86; standing rule: never a popup / toast). */
+let __pdPick = { id: '', size: '', sleeve: '' };
 function comboPick(pid){
   __comboSel.pid = pid;
   __comboSel.qty = 1;
@@ -2251,6 +2407,17 @@ function occasionOptionsHTML(){
 }
 
 /* ── active-filter chips (removable) + Clear All ─────────────────────────── */
+/* 👚 V88 (owner) — does this saree really come with a blouse piece?
+   Read from the product's own `blouse` field: "Blouse piece included",
+   "Full set included" and "1.5 m blouse piece" all count; "—" or empty does not.
+   Never guessed from price or category. */
+function hasBlousePiece(p){
+  try{
+    const b = String((p && p.blouse) || '').trim().toLowerCase();
+    if (!b || b === '—' || b === '-' || b === 'na' || b === 'n/a') return false;
+    return /blouse|set|includ/.test(b);
+  }catch(e){ return false; }
+}
 function shopActiveChips(){
   const f = shopFacets();
   const chips = [];
@@ -2260,6 +2427,7 @@ function shopActiveChips(){
   if (shopState.colour) chips.push(['colour', '🎨 ' + facetLabel(shopState.colour)]);
   if (shopState.occ) chips.push(['occ', '🎉 ' + occLabel(shopState.occ)]);
   if (shopState.avail) chips.push(['avail', '✅ In stock']);
+  if (shopState.blouse) chips.push(['blouse', '👚 ' + t('blousePiece')]);
   const lo = +shopState.min || 0, hi = +shopState.max || 0;
   if (lo > (f.min || 0) || (hi && hi < (f.max || 0))) chips.push(['price', '💰 ' + money(lo) + ' – ' + money(hi || f.max)]);
   if (!chips.length) return '';
@@ -2433,7 +2601,7 @@ function bindYmal(p){
 }
 
 /* ============================ SHOP ============================ */
-let shopState = { cat: '', q: '', fabric: '', colour: '', occ: '', avail: false, min: 0, max: 0, sort: 'viewed', shown: 12, list: [] };   /* 🛍️ V68: max 0 = "whatever the catalogue really costs" (shopPriceBounds) */   /* 🔥 default = most viewed */
+let shopState = { cat: '', q: '', fabric: '', colour: '', occ: '', avail: false, blouse: false, min: 0, max: 0, sort: 'viewed', shown: 12, list: [] };   /* 🛍️ V68: max 0 = "whatever the catalogue really costs" (shopPriceBounds) */   /* 🔥 default = most viewed */
 /* 🖼️ category-folder hero image — a real saree photo from THAT category
    (fallback: any product, then the share banner). Also used for og:image. */
 function catHeroImage(slug){
@@ -2482,6 +2650,7 @@ function mscCardHTML(p){
         (pct > 0 ? '<s>' + money(mrp) + '</s><em>' + pct + '% off</em>' : '') + '</div>' +
       (offer < price ? '<div class="msc-offer">' + money(offer) + ' ' + loc('1 ஆஃபருடன்', '1 ఆఫర్‌తో', '1 ಆಫರ್ ಜೊತೆ', 'with 1 Special Offer', '1 ഓഫറോടെ') + '</div>' : '') +
       '<p class="msc-code">' + esc(p.sku || p.id || '') + '</p>' +
+      cardSpecHTML(p) +
       '<div class="msc-act">' +
         '<button type="button" class="msc-qv" data-yqv="' + esc(p.id) + '" aria-label="Quick view">👁</button>' +
         (out ? '' : '<button type="button" class="msc-add" data-add="' + esc(p.id) + '">🛒 ' + loc('கார்ட்', 'కార్ట్', 'ಕಾರ್ಟ್', 'Add', 'കാർട്ട്') + '</button>' +
@@ -2561,6 +2730,9 @@ function mshopSheet(kind){
           f.bands.map(b => '<button type="button" class="msheet-c' + ((+shopState.min === b[0] && +shopState.max === b[1]) ? ' on' : '') +
             '" data-msband="' + b[0] + '-' + b[1] + '">₹' + b[0] + '–' + b[1] + ' <small>' + b[2] + '</small></button>').join('') +
         '</div>' +
+        /* 👚 V88 — blouse piece filter in the mobile sheet too (no feature stripping) */
+        '<button type="button" class="msheet-r' + (shopState.blouse ? ' on' : '') + '" data-msblouse="1">' +
+          '👚 ' + t('blousePiece') + (shopState.blouse ? ' ✓' : '') + '</button>' +
         '<button type="button" class="msheet-r' + (shopState.avail ? ' on' : '') + '" data-msavail="1">' +
           '✅ ' + loc('இருப்பில் உள்ளவை மட்டும்', 'స్టాక్‌లో ఉన్నవి మాత్రమే', 'ಸ್ಟಾಕ್‌ನಲ್ಲಿರುವವು ಮಾತ್ರ', 'In stock only', 'സ്റ്റോക്കിൽ ഉള്ളവ മാത്രം') +
           (shopState.avail ? ' ✓' : '') + '</button>' +
@@ -2607,6 +2779,8 @@ function renderShop(){
   const cq2 = params.get('colour'); if (cq2) shopState.colour = cq2;
   const oq2 = params.get('occ'); if (oq2) shopState.occ = oq2;
   if (params.get('avail') === '1') shopState.avail = true;
+  /* 👚 V88 — "Blouse Piece Included" (deep-linked from the home quick filters) */
+  if (params.get('blouse') === '1') shopState.blouse = true;
   /* 🎨 unique colours across the live catalog (drives the Colour filter) */
   const allColours = [];
   try{
@@ -2664,7 +2838,9 @@ function renderShop(){
         '</select></div>' +
         '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">✅ Availability</label>' +
         '<label style="display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;font-size:.84rem;font-weight:700;cursor:pointer;min-height:44px">' +
-        '<input type="checkbox" id="availFilter"' + (shopState.avail ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--maroon)"> In stock only</label></div>' +
+        '<input type="checkbox" id="availFilter"' + (shopState.avail ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--maroon)"> In stock only</label>' +
+        '<label style="display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;font-size:.84rem;font-weight:700;cursor:pointer;min-height:44px;margin-top:8px">' +
+        '<input type="checkbox" id="blouseFilter"' + (shopState.blouse ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--maroon)"> 👚 ' + t('blousePiece') + '</label></div>' +
         '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">Sort</label>' +
         '<select id="sFilter" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff">' +
         '<option value="viewed">🔥 Most Viewed</option>' +
@@ -2767,6 +2943,29 @@ function shopRailsHTML(){
            rail('✨', loc('உனக்காக தேர்ந்தெடுத்தவை', 'మీ కోసం ఎంపిక చేసినవి', 'ನಿಮಗಾಗಿ ಆಯ್ಕೆ ಮಾಡಿದವು', 'Picked For You', 'നിനക്കായി തിരഞ്ഞെടുത്തവ'), picks, 'picks');
   }catch(e){ return ''; }
 }
+/* 🧹 V88 — removing an active filter chip must STICK.
+   renderShop() re-reads the URL on every render (that is how deep links from the
+   home quick filters work), so a chip that only cleared shopState was silently
+   re-applied from ?blouse=1&avail=1 the moment the grid repainted. The chip's own
+   params are now dropped from the address bar first, so the URL and the visible
+   chips always agree — and a shared/refreshed link keeps the filter she kept. */
+const SHOP_PARAM_OF = { cat: ['cat'], q: ['q'], fabric: ['fabric'], colour: ['colour'],
+  occ: ['occ'], avail: ['avail'], blouse: ['blouse'], price: ['min', 'max'] };
+function shopStripParams(key){
+  try{
+    const keys = (key === 'all')
+      ? ['cat', 'q', 'fabric', 'colour', 'occ', 'avail', 'blouse', 'min', 'max']
+      : (SHOP_PARAM_OF[key] || []);
+    if (!keys.length) return;
+    const u = new URL(location.href);
+    let hit = false;
+    keys.forEach(k => { if (u.searchParams.has(k)) { u.searchParams.delete(k); hit = true; } });
+    if (!hit) return;
+    const qs = u.searchParams.toString();
+    const next = u.pathname + (qs ? '?' + qs : '') + u.hash;
+    if (window.history && history.replaceState) history.replaceState(null, '', next);
+  }catch(e){}
+}
 function bindV68Clicks(){
   if (window.__v68ClicksBound) return;
   window.__v68ClicksBound = true;
@@ -2774,11 +2973,13 @@ function bindV68Clicks(){
     const un = e.target.closest('[data-unset]');
     if (un){
       const k = un.dataset.unset;
-      if (k === 'all'){ shopState.q = ''; shopState.fabric = ''; shopState.colour = ''; shopState.occ = ''; shopState.avail = false; shopState.cat = ''; shopState.min = 0; shopState.max = shopPriceBounds().max; }
+      if (k === 'all'){ shopState.q = ''; shopState.fabric = ''; shopState.colour = ''; shopState.occ = ''; shopState.avail = false; shopState.blouse = false; shopState.cat = ''; shopState.min = 0; shopState.max = shopPriceBounds().max; }
+      else if (k === 'blouse'){ shopState.blouse = false; }
       else if (k === 'price'){ shopState.min = 0; shopState.max = shopPriceBounds().max; }
       else if (k === 'avail'){ shopState.avail = false; }
       else { shopState[k] = ''; }
       shopState.shown = 12;
+      shopStripParams(k);        /* 🧹 V88 — otherwise the URL puts the chip back */
       try{ track('filter_used', { type: 'unset', value: k }); }catch(err){}
       renderShop();
       return;
@@ -2811,9 +3012,11 @@ function bindShop(){
   /* 🎉 V33 occasion + availability filters */
   if (el('oFilter')) el('oFilter').addEventListener('change', e => { shopState.occ = e.target.value; shopState.shown = 12; track('filter_used', { type: 'occasion', value: e.target.value }); updateShopList(); });
   if (el('availFilter')) el('availFilter').addEventListener('change', e => { shopState.avail = e.target.checked; shopState.shown = 12; track('filter_used', { type: 'availability', value: e.target.checked }); updateShopList(); });
+  /* 👚 V88 */
+  if (el('blouseFilter')) el('blouseFilter').addEventListener('change', e => { shopState.blouse = e.target.checked; shopState.shown = 12; track('filter_used', { type: 'blouse_piece', value: e.target.checked }); updateShopList(); });
   /* ✕ Clear all filters */
   if (el('clearFilters')) el('clearFilters').addEventListener('click', () => {
-    shopState.q = ''; shopState.fabric = ''; shopState.colour = ''; shopState.occ = ''; shopState.avail = false;
+    shopState.q = ''; shopState.fabric = ''; shopState.colour = ''; shopState.occ = ''; shopState.avail = false; shopState.blouse = false;
     shopState.cat = ''; shopState.min = 0; shopState.max = shopPriceBounds().max; shopState.shown = 12;
     try{ history.replaceState(null, '', location.pathname); }catch(e2){}
     renderShop();
@@ -2848,6 +3051,7 @@ function shopList(){
     (!shopState.colour || (p.colors || []).indexOf(shopState.colour) !== -1 || String(p.color || '').toLowerCase().includes(shopState.colour.toLowerCase())) &&
     (!shopState.occ || occasionOf(p) === shopState.occ) &&
     (!shopState.avail || (p.stock == null || p.stock > 0)) &&
+    (!shopState.blouse || hasBlousePiece(p)) &&
     p.price <= shopState.max && p.price >= (shopState.min || 0));
   switch (shopState.sort){
     case 'foryou': {
@@ -3022,7 +3226,7 @@ function fastOrderModal(p){
     if (!p) return;
     openModal('<h2 style="font-size:1.05rem;font-weight:800;margin-bottom:6px">⚡ Fast Order — 30 seconds</h2>' +
       '<p class="small muted" style="margin-bottom:10px">Just your name &amp; number — we will confirm on WhatsApp. <b>No payment needed now.</b></p>' +
-      '<div style="display:flex;gap:8px;align-items:center;background:var(--bg);border-radius:10px;padding:8px;margin-bottom:10px"><img src="' + esc(p.img) + '" style="width:52px;height:40px;object-fit:cover;border-radius:8px" onerror="imgSafe(this)" onload="imgLoaded(this)"><div style="flex:1;min-width:0"><b style="font-size:.85rem">' + esc(p.name) + '</b><br><small class="muted">' + money(p.price) + (p.mrp ? ' <s>' + money(p.mrp) + '</s>' : '') + '</small></div></div>' +
+      '<div style="display:flex;gap:8px;align-items:center;background:var(--bg);border-radius:10px;padding:8px;margin-bottom:10px"><img src="' + esc(p.img) + '" style="width:52px;height:40px;object-fit:cover;border-radius:8px" onerror="imgSafe(this)" onload="imgLoaded(this)" loading="lazy" decoding="async"><div style="flex:1;min-width:0"><b style="font-size:.85rem">' + esc(p.name) + '</b><br><small class="muted">' + money(p.price) + (p.mrp ? ' <s>' + money(p.mrp) + '</s>' : '') + '</small></div></div>' +
       '<div class="field"><label>Your Name *</label><input id="foName" value="' + esc((Store.profile || {}).name || '') + '" placeholder="e.g. Lakshmi"></div>' +
       '<div class="field"><label>WhatsApp / Mobile *</label><input id="foPhone" value="' + esc((Store.profile || {}).phone || '') + '" placeholder="10-digit mobile" inputmode="numeric" maxlength="10"></div>' +
       '<button type="button" class="btn btn-maroon" id="foGo" style="margin-top:4px">💬 Confirm on WhatsApp</button>');
@@ -3063,7 +3267,7 @@ function openTryOn(p){
     openModal('<h2 style="font-size:1.05rem;font-weight:800;margin-bottom:4px">🎨 Try-On Preview</h2>' +
       '<p class="small muted" style="margin-bottom:10px">See how <b>' + esc(p.name) + '</b> looks in other shades — tap a colour!</p>' +
       '<div style="text-align:center;background:var(--bg);border-radius:14px;padding:12px">' +
-        '<img id="tryImg" src="' + esc(img) + '" alt="Try-on preview" style="max-height:280px;width:auto;border-radius:12px;transition:filter .3s">' +
+        '<img id="tryImg" src="' + esc(img) + '" alt="Try-on preview" style="max-height:280px;width:auto;border-radius:12px;transition:filter .3s" loading="lazy" decoding="async">' +
       '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px">' +
         TRY_COLORS.map((c, i) => '<button type="button" class="try-swatch' + (i === 0 ? ' on' : '') + '" data-try="' + i + '" style="background:' + swatchBg(c.css) + '"><span>' + c.n + '</span></button>').join('') +
@@ -4257,38 +4461,111 @@ function pdApplyLive(live){
     try{ qty = Math.max(1, parseInt((document.getElementById('qtyVal') || {}).textContent, 10) || 1); }catch(e){}
     let touched = 0;
 
+    /* 🚫 V86 (owner: "firestore details without blink") — every block is
+       diffed BEFORE touching the DOM, so an unchanged price/chip/button row is
+       never rebuilt: no reflow, no flash, focus and scroll stay put. */
     const priceBox = info.querySelector('.pd-priceblock');
     if (priceBox){
       const html = pdPriceBlockHTML(live).replace(/^\s*<div class="pd-priceblock">/, '').replace(/<\/div>\s*$/, '');
-      priceBox.innerHTML = html;
-      touched++;
+      if (priceBox.innerHTML !== html){ priceBox.innerHTML = html; touched++; }
     }
     const qt = document.getElementById('qtyTotal');
-    if (qt) qt.textContent = money((+live.price || 0) * qty);
+    const qtTxt = money((+live.price || 0) * qty);
+    if (qt && qt.textContent !== qtTxt) qt.textContent = qtTxt;
     /* the stock chip is a direct child of .pd-info, between the price and qty */
+    /* compare DOM-to-DOM (outerHTML vs outerHTML): the browser re-serialises
+       self-closing SVG tags, so a string-vs-DOM compare would always "differ"
+       and rebuild the buttons for nothing = the blink we are killing. */
     const chip = info.querySelector('.lowchip, .instock');
-    if (chip){
-      const wrap = document.createElement('div');
-      wrap.innerHTML = pdStockChipHTML(live);
-      const fresh = wrap.firstElementChild;
-      if (fresh) chip.replaceWith(fresh);
+    const chipWrap = document.createElement('div');
+    chipWrap.innerHTML = pdStockChipHTML(live);
+    const chipFresh = chipWrap.firstElementChild;
+    if (chip && chipFresh && chip.outerHTML !== chipFresh.outerHTML){
+      chip.replaceWith(chipFresh);
       touched++;
     }
     const btns = info.querySelector('.pd-btns');
-    if (btns){
-      const wrap2 = document.createElement('div');
-      wrap2.innerHTML = pdBtnsHTML(live);
-      const fresh2 = wrap2.firstElementChild;
-      if (fresh2) btns.replaceWith(fresh2);
+    const btnsWrap = document.createElement('div');
+    btnsWrap.innerHTML = pdBtnsHTML(live);
+    const btnsFresh = btnsWrap.firstElementChild;
+    if (btns && btnsFresh && btns.outerHTML !== btnsFresh.outerHTML){
+      btns.replaceWith(btnsFresh);
       touched++;
     }
-    /* the main photo only if the URL really changed — never re-decode for nothing */
+    /* the main photo only if the URL really changed — and the new file is
+       fully downloaded BEFORE the swap, so the shopper never sees a blank
+       frame (that blank frame was the "blink"). */
     const main = document.getElementById('pdMainImg');
     const src = String((live && (live.img || live.image)) || '');
-    if (main && src && main.getAttribute('src') !== src){ main.setAttribute('src', src); touched++; }
+    if (main && src && main.getAttribute('src') !== src){
+      const pre = new Image();
+      pre.onload = () => { try{ const m2 = document.getElementById('pdMainImg'); if (m2 && m2.getAttribute('src') !== src) m2.setAttribute('src', src); }catch(e2){} };
+      pre.onerror = () => {};
+      pre.src = src;
+      touched++;
+    }
+    try{ window.__pdPainted = { id: live.id, price: live.price, mrp: live.mrp, stock: live.stock, colourStock: live.colourStock, img: src || ((window.__pdPainted || {}).img || '') }; }catch(e){}
     try{ window.__pdLivePatched = (window.__pdLivePatched || 0) + 1; }catch(e){}
     return touched > 0;
   }catch(e){ return false; }
+}
+/* 🧵 V86 — which sizes does THIS product offer? Admin-added `sizes` first;
+   combo sets fall back to the shirt-size list; nothing = normal page. */
+function pdSizeList(p){
+  try{
+    const s = (p && Array.isArray(p.sizes) && p.sizes.length) ? p.sizes.slice(0, 12)
+      : (p && p.cat === 'combo' ? ['S36', 'M38', 'L40', 'XL42', 'XXL44'] : []);
+    return s.map(x => String(x).trim()).filter(Boolean);
+  }catch(e){ return []; }
+}
+function pdSizeSecHTML(p){
+  const list = pdSizeList(p);
+  if (!list.length) return '';
+  if (__pdPick.id !== p.id) __pdPick = { id: p.id, size: '', sleeve: '' };   /* fresh product = fresh pick */
+  const combo = p.cat === 'combo';
+  return '<div class="cmb-sec pd-combo-sel">' +
+    '<h2>👔 ' + (combo ? 'Shirt &amp; Dhoti Size' : 'Size Select') + '</h2>' +
+    '<div id="pdSizeWrap" style="border:1.5px solid transparent;border-radius:12px;padding:6px;margin:-6px 0 0">' +
+      '<div class="cmb-sizes" id="pdSizes">' + list.map(s =>
+        '<button type="button" class="cmb-size' + (__pdPick.size === s ? ' on' : '') + '" data-pdsize="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
+      '<div id="pdSizeErr" hidden style="color:#C1191F;font-weight:800;font-size:.84rem;margin-top:7px">⚠️ ' +
+        loc('அடுத்த step-க்கு போக shirt size select செய்யவும்', 'తదుపరి స్టెప్‌కు వెళ్లడానికి shirt size select చేయండి', 'ಮುಂದಿನ ಹಂತಕ್ಕೆ shirt size ಆಯ್ಕೆಮಾಡಿ', 'select a shirt size to continue', 'അടുത്ത സ്റ്റെപ്പിലേക്ക് ഒരു size തിരഞ്ഞെടുക്കുക') + '</div>' +
+    '</div>' +
+    (combo
+      ? '<h2 style="margin-top:10px">👕 Sleeve Type</h2>' +
+        '<div class="cmb-sizes" id="pdSleeves">' + ['Full Hand', 'Half Hand'].map(s =>
+          '<button type="button" class="cmb-size' + (__pdPick.sleeve === s ? ' on' : '') + '" data-pdsleeve="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>'
+      : '') +
+    '</div>';
+}
+/* 🔴 V86 — the size gate. Add / Buy / WhatsApp on THIS product page cannot go
+   to the next step until a size is picked. Red border + red line INSIDE the
+   size box — never a popup, never a toast (standing checkout-validation rule). */
+function pdSizeGate(pid){
+  try{
+    if (document.body.dataset.page !== 'product') return false;
+    const box = document.getElementById('pdSizes');
+    if (!box) return false;                                   /* no sizes = no gate */
+    if (String(currentProductId()) !== String(pid)) return false;  /* rail cards add other products */
+    if (__pdPick.size) return false;                          /* she picked — go on */
+    const wrap = document.getElementById('pdSizeWrap');
+    const err = document.getElementById('pdSizeErr');
+    if (wrap) wrap.style.borderColor = '#C1191F';
+    if (err) err.hidden = false;
+    box.querySelectorAll('.cmb-size').forEach(b => { b.style.borderColor = '#C1191F'; b.style.color = '#C1191F'; });
+    try{ (wrap || box).scrollIntoView({ block: 'center', behavior: 'smooth' }); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+function pdSizeClearErr(){
+  try{
+    const wrap = document.getElementById('pdSizeWrap');
+    const err = document.getElementById('pdSizeErr');
+    if (wrap) wrap.style.borderColor = 'transparent';
+    if (err) err.hidden = true;
+    const box = document.getElementById('pdSizes');
+    if (box) box.querySelectorAll('.cmb-size').forEach(b => { b.style.borderColor = ''; b.style.color = ''; });
+  }catch(e){}
 }
 function pdPriceBlockHTML(p){
   const out = p.stock != null && p.stock <= 0;
@@ -4319,7 +4596,11 @@ function pdBtnsHTML(p){
     ? '<button type="button" class="btn btn-xl" data-notify="' + p.id + '">🔔 Notify Me When Back in Stock</button>'
     : '<button type="button" class="btn btn-atc btn-xl" data-add="' + esc(p.id) + '">' + SVG_CART2 + '<span>' + L_ADDCART() + '</span></button>' +
       '<button type="button" class="btn btn-pd-buy btn-xl" id="pdBuyBtn" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
-      '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>') +
+      '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>' +
+      /* 🎥 V88 (owner): the second CTA — a real live video of THIS saree,
+         pre-filled with its name + SKU so she does not have to type anything. */
+      '<a class="btn btn-xl pd-live" href="' + waLink(waLiveVideoMsg(p)) + '" target="_blank" rel="noopener">🎥 ' +
+        loc('லைவ் வீடியோ கேட்க', 'లైవ్ వీడియో అడగండి', 'ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'Ask for Live Video on WhatsApp', 'ലൈവ് വീഡിയോ ചോദിക്കൂ') + '</a>') +
 '</div>';
 }
 
@@ -4437,7 +4718,7 @@ function renderProduct(){
         const i = PRODUCTS.findIndex(x => x.id === live.id);
         const old = i >= 0 ? PRODUCTS[i] : p;
         if (i >= 0) PRODUCTS[i] = live; else PRODUCTS.unshift(live);
-        try{ LS.set('sk_products', PRODUCTS); }catch(e2){}
+        if (!(document.body && document.body.dataset.page === 'admin')) { try{ LS.set('sk_products', PRODUCTS); }catch(e2){} }
         /* 👀 V72 — a hidden product still needs the full path (it redirects),
            but a price / stock / photo change must NOT rebuild the page. */
         if (!!live.hidden !== !!old.hidden){ renderProduct(); return; }
@@ -4452,6 +4733,7 @@ function renderProduct(){
       '<a class="btn btn-maroon" style="max-width:240px;margin:14px auto 0" href="index.html">🏠 Back to Home</a></div></div>';
     return;
   }
+  try{ window.__pdPainted = { id: p.id, price: p.price, mrp: p.mrp, stock: p.stock, colourStock: p.colourStock, img: p.img || p.image || '' }; }catch(e){}
   const off = offPct(p), cat = catOf(p.cat);
   const eta = deliveryEstimate();
   try{ if (window.REC) REC.trackView(p.id); }catch(e){}
@@ -4570,28 +4852,26 @@ function renderProduct(){
         pdPriceBlockHTML(p) +
         /* 🛡️ trust chips — right under the price (kills hesitation instantly) */
         pdStockChipHTML(p) +
-        /* 🧵 V83 (owner: "color select-ku pathila size selection") — combo sets
-           pick SIZE (S36–XXL44) + SLEEVE (full/half hand); never a colour row. */
-        (p.cat === 'combo'
-          ? '<div class="cmb-sec pd-combo-sel"><h2>👔 Shirt &amp; Dhoti Size</h2>' +
-            '<div class="cmb-sizes" id="pdSizes">' + ['S36','M38','L40','XL42','XXL44'].map(s =>
-              '<button type="button" class="cmb-size' + (__pdCombo.size === s ? ' on' : '') + '" data-pdsize="' + s + '">' + s + '</button>').join('') + '</div>' +
-            '<h2 style="margin-top:10px">👕 Sleeve Type</h2>' +
-            '<div class="cmb-sizes" id="pdSleeves">' + ['Full Hand','Half Hand'].map(s =>
-              '<button type="button" class="cmb-size' + (__pdCombo.sleeve === s ? ' on' : '') + '" data-pdsleeve="' + s + '">' + s + '</button>').join('') + '</div></div>'
-          : '') +
+        /* 🧵 V86 (owner: "admin la add panna shirt size product page-la kaattu")
+           — the size row lists THE ADMIN'S sizes (Firestore `sizes` field);
+           combo sets without explicit sizes keep the V83 shirt-size list.
+           A product with no sizes at all renders the normal page. */
+        pdSizeSecHTML(p) +
         /* 👀 V71 — the view counter moved up next to the category label. */
         '<div class="qty-row"><b>' + L_QTY() + '</b>' + '<div class="qty"><button type="button" data-qm>−</button><span id="qtyVal">1</span><button type="button" data-qp>+</button></div><b id="qtyTotal" style="color:#B8860B;font-size:1.1rem;margin-left:auto">' + money(p.price) + '</b></div>' +
         /* 🔴 BUY NOW + sub-line + 📱 REAL VIDEO CTA + WhatsApp order */
         pdBtnsHTML(p) +
-        '<input type="hidden" id="pdSelColour" value="' + esc(p.cat === 'combo' ? __pdCombo.size : ((p.colors || [])[0] || '')) + '">' +
-        '<input type="hidden" id="pdSelSleeve" value="' + esc(p.cat === 'combo' ? __pdCombo.sleeve : '') + '">' +
+        /* 🧵 V86 — combo: the picked size rides the colour slot (V83 behaviour).
+           Any OTHER sized product: the size rides the sleeve slot so colour-wise
+           stock is never confused. Both stay empty until she picks. */
+        '<input type="hidden" id="pdSelColour" value="' + esc(p.cat === 'combo' ? __pdPick.size : ((p.colors || [])[0] || '')) + '">' +
+        '<input type="hidden" id="pdSelSleeve" value="' + esc(p.cat === 'combo' ? __pdPick.sleeve : __pdPick.size) + '">' +
         /* 🛡️ V38: honest "what you get / what if" block right under the CTA */
         '<div class="pd-delivery"><b>🚚 ' + loc('டெலிவரி தகவல்', 'డెలివరీ సమాచారం', 'ಡೆಲಿವರಿ ಮಾಹಿತಿ', 'DELIVERY INFORMATION', 'ഡെലിവറി വിവരം') + '</b>' +
           '<div class="pdl-rows"><span>தமிழ்நாடு</span><b>' + (ZONES.tn.days[0]) + '–' + (ZONES.tn.days[1]) + ' ' + L_DAYS() + '</b></div>' +
           '<div class="pdl-rows"><span>' + loc('ஆந்திரா / கர்நாடகா', 'ఆంధ్ర / కర్ణాటక', 'ಆಂಧ್ರ / ಕರ್ನಾಟಕ', 'Andhra / Karnataka', 'ആന്ധ്ര / കർണാടക') + '</span><b>' + (ZONES.apka ? ZONES.apka.days[0] : 3) + '–' + (ZONES.apka ? ZONES.apka.days[1] : 4) + ' ' + L_DAYS() + '</b></div>' +
           '<div class="pdl-rows"><span>' + loc('மற்ற மாநிலங்கள்', 'ఇతర రాష్ట్రాలు', 'ಇತರ ರಾಜ್ಯಗಳು', 'Other States', 'മറ്റ് സംസ്ഥാനങ്ങൾ') + '</span><b>' + (ZONES.other.days[0]) + '–' + (ZONES.other.days[1]) + ' ' + L_DAYS() + '</b></div>' +
-          '<div class="pdl-rows"><span>' + loc('அனுப்புதல்', 'డిస్పాచ్', 'ಡಿಸ್ಪಾಚ್', 'Dispatch', 'ഡിസ്പാച്ച്') + '</span><b>' + loc('24 மணி நேரத்திற்குள்', '24 గంటల్లోపు', '24 ಗಂಟೆಗಳೊಳಗೆ', 'Within 24 Hours', '24 മണിക്കൂറിനുള്ളിൽ') + '</b></div>' +
+          '<div class="pdl-rows"><span>' + loc('அனுப்புதல்', 'డిస్పాచ్', 'ಡಿಸ್ಪಾಚ್', 'Dispatch', 'ഡിസ്പാച്ച്') + '</span><b>' + loc('மாலை 5 மணிக்கு முன் = same-day', 'సాయం 5కి ముందు = same-day', 'ಸಂಜೆ 5ಕ್ಕೆ ಮೊದಲು = same-day', 'before 5 PM = same day', '5 മണിക്കും മുമ്പ് = same day') + '</b></div>' +
           '<div class="pdl-pinrow">' +
             '<input id="pdlPin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="PIN கோட்" value="' + esc(draftD.pincode || '') + '" aria-label="PIN code">' +
             '<button type="button" id="pdlBtn">' + loc('சரிபார்', 'చెక్', 'ಚೆಕ್', 'CHECK', 'ചെക്ക്') + '</button>' +
@@ -4643,6 +4923,7 @@ function renderProduct(){
             '<input id="rvName" placeholder="Your name" maxlength="40">' +
             '<select id="rvStars"><option value="5">★★★★★ Excellent</option><option value="4">★★★★☆ Very good</option><option value="3">★★★☆☆ Good</option><option value="2">★★☆☆☆ Average</option><option value="1">★☆☆☆☆ Poor</option></select>' +
             '<textarea id="rvText" rows="2" placeholder="Share your experience…" maxlength="300"></textarea>' +
+            '<input id="rvCity" placeholder="' + loc('உங்கள் ஊர் (எ.கா. Chennai)', 'మీ ఊరు (ఉదా. Chennai)', 'ನಿಮ್ಮ ಊರು (ಉದಾ. Chennai)', 'Your city (e.g. Chennai)', 'നിങ്ങളുടെ നഗരം (ഉദാ. Chennai)') + '" maxlength="30">' +
             '<label class="rv-photo-btn" id="rvPhotoLbl" for="rvPhoto">📷 ' + loc('புகைப்படம் சேர்க்க (விருப்பம்)', 'ఫోటో జోడించండి', 'ಫೋಟೋ ಸೇರಿಸಿ', 'Add Photo (optional)', 'ഫോടോ ചേർക്കുക') + '</label>' +
             '<input id="rvPhoto" type="file" accept="image/*" style="display:none" onchange="attachReviewPhoto(this)">' +
             '<button type="button" class="btn btn-maroon btn-sm" data-comment="' + p.id + '">✍️ ' + loc('கருத்து பதிவிடு', 'రివ్యూ పోస్ట్', 'ರಿವ್ಯೂ ಪೋಸ್ಟ್', 'Post Review', 'റിവ്യൂ പോസ്റ്റ്') + '</button>' +
@@ -4655,8 +4936,12 @@ function renderProduct(){
     '</div>' +
     '<div class="wrap" id="recSection"></div>' +
     /* 📌 sticky mobile purchase bar — WHATSAPP + BUY NOW (spec) */
-    '<div class="sticky-bar sb2">' +
-      '<a class="btn sb-wa-lbl" id="sbWa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + 'WHATSAPP</a>' +
+    /* 📌 V88 (owner) — sticky bar: PRICE first, then WhatsApp + live video + Buy Now */
+    '<div class="sticky-bar sb2 sb3">' +
+      '<div class="sb-price"><b id="sbPrice">' + money(p.price) + '</b><small>' +
+        loc('முழு UPI • FREE கூரியர்', 'పూర్తి UPI • ఉచిత కొరియర్', 'ಪೂರ್ಣ UPI • ಉಚಿತ ಕೊರಿಯರ್', 'Full UPI • FREE courier', 'പൂർണ്ണ UPI • സൗജന്യ കൊറിയർ') + '</small></div>' +
+      '<a class="btn sb-wa-lbl" id="sbWa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + 'WhatsApp</a>' +
+      '<a class="btn sb-live" id="sbLive" href="' + waLink(waLiveVideoMsg(p)) + '" target="_blank" rel="noopener" title="' + esc(loc('லைவ் வீடியோ கேட்க', 'లైవ్ వీడియో అడగండి', 'ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'Ask for a live video', 'ലൈവ് വീഡിയോ ചോദിക്കൂ')) + '">🎥</a>' +
       '<button type="button" class="btn btn-pd-buy" id="sbBuy" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
     '</div>';
   /* 🔍 V65 — unique title / description / canonical / OG per product.
@@ -4697,8 +4982,14 @@ function renderProduct(){
     const dyn = document.getElementById('qtyTotal');
     if (dyn) dyn.textContent = money(p.price * n);
     /* 📌 sticky bar — price + BUY NOW stay live as qty changes */
+    /* 📌 V88 — the sticky bar price IS the <b id="sbPrice"> now (older surfaces
+       wrap it in one), so accept both shapes and keep it live with the stepper. */
     const sbPrice = document.getElementById('sbPrice');
-    if (sbPrice){ const b = sbPrice.querySelector('b'); if (b) b.textContent = money(p.price * n); }
+    if (sbPrice){
+      const b = sbPrice.querySelector('b');
+      if (b) b.textContent = money(p.price * n);
+      else sbPrice.textContent = money(p.price * n);
+    }
     const sbBuy = document.getElementById('sbBuy');
     if (sbBuy){ sbBuy.dataset.qty = n; sbBuy.innerHTML = SVG_FF2 + '<span>' + L_BUYNOW() + '</span>'; }
     const addB = document.querySelector('.pd-btns [data-add]');
@@ -4778,12 +5069,13 @@ function renderProduct(){
     const name = (document.getElementById('rvName') || {}).value || '';
     const stars = (document.getElementById('rvStars') || {}).value || '5';
     const text = (document.getElementById('rvText') || {}).value || '';
+    const city = String((document.getElementById('rvCity') || {}).value || '').trim().slice(0, 30);
     if (!text.trim()){ toast('✍️ Please write your comment first'); return; }
     /* 🩺 V65 — Firestore rejects a review under 4 characters, so this button
        used to say "posted" while nothing was ever saved. */
     if (text.trim().length < 4){ toast('✍️ கொஞ்சம் detail-ஆ எழுதுங்க (4 எழுத்துக்கு மேல)'); return; }
     const list = LS.get('sk_reviews_' + p.id, []);
-    const rev = { name: name || 'Anonymous', rating: +stars, text, photo: (window.__revPhoto || ''), verified: !!(Store.profile && Store.profile.address && Store.profile.phone), date: Date.now() };
+    const rev = { name: name || 'Anonymous', rating: +stars, text, city, photo: (window.__revPhoto || ''), verified: !!(Store.profile && Store.profile.address && Store.profile.phone), date: Date.now() };
     list.push(rev); LS.set('sk_reviews_' + p.id, list);
     if (FS.enabled()) FS.saveReview(p.id, rev).catch(() => {});
     window.__revPhoto = '';
@@ -4895,7 +5187,7 @@ function revCardHTML(r){
     return '<div class="rev" style="margin-bottom:8px"><div class="rev-top"><span class="avatar" style="background:#064E3B">' + esc((r.name || 'A')[0]) + '</span><div><b>' + esc(r.name || 'Anonymous') + '</b><small>' +
       (verified ? '\u2705 Verified customer' : loc('\u0bb5\u0bbe\u0b9f\u0bbf\u0b95\u0bcd\u0b95\u0bc8\u0baf\u0bbe\u0bb3\u0bb0\u0bcd \u0bb0\u0bbf\u0bb5\u0bcd\u0baf\u0bc2', '\u0c15\u0c38\u0c4d\u0c1f\u0c2e\u0c30\u0c4d \u0c30\u0bbf\u0bb5\u0bcd\u0baf\u0bc2', '\u0c97\u0ccd\u0cb0\u0bbe\u0cb9\u0c95 \u0cb5\u0cbf\u0cae\u0cb0\u0ccd\u0cb6\u0cc6', 'Customer review')) +
       '</small></div></div><div class="stars">' + '\u2605'.repeat(r.rating || 5) + '\u2606'.repeat(5 - (r.rating || 5)) + '</div><p>' + esc(r.text || '') + '</p>' +
-      (r.photo ? '<span class="rev-photo" role="button" data-revphoto="1" title="Customer photo \u2014 tap to view"><img src="' + r.photo + '" alt="customer photo" onload="imgLoaded(this)" style="width:88px;height:88px;object-fit:cover;border-radius:12px;border:2px solid #e8c66a;display:block;margin-top:7px;box-shadow:0 3px 9px rgba(61,10,27,.14)"></span>' : '') +
+      (r.photo ? '<span class="rev-photo" role="button" data-revphoto="1" title="Customer photo \u2014 tap to view"><img src="' + r.photo + '" alt="customer photo" onload="imgLoaded(this)" style="width:88px;height:88px;object-fit:cover;border-radius:12px;border:2px solid #e8c66a;display:block;margin-top:7px;box-shadow:0 3px 9px rgba(61,10,27,.14)" loading="lazy" decoding="async"></span>' : '') +
       '</div>';
   }catch(e){ return ''; }
 }
@@ -5038,7 +5330,7 @@ function attachReviewPhoto(input){
           __revPhoto = cv.toDataURL('image/jpeg', 0.72);
           window.__revPhoto = __revPhoto;
           const lbl = document.getElementById('rvPhotoLbl');
-          if (lbl) lbl.innerHTML = '✅ ' + loc('போட்டோ ரெடி!', 'ఫోటో ready!', 'ಫೋಟೋ ready!', 'Photo ready!') + '<img class="rv-preview" src="' + __revPhoto + '" alt="preview">';
+          if (lbl) lbl.innerHTML = '✅ ' + loc('போட்டோ ரெடி!', 'ఫోటో ready!', 'ಫೋಟೋ ready!', 'Photo ready!') + '<img class="rv-preview" src="' + __revPhoto + '" alt="preview" loading="lazy" decoding="async">';
           toast('📷 ' + loc('போட்டோ ரெடி!', 'ఫోటో ready!', 'ಫೋಟೋ ready!', 'Photo ready!'));
         }catch(e){ toast('⚠️ ' + loc('போட்டோ சேர்க்க முடியவில்லை', 'ఫోటో జోడించలేకపోయాము', 'ಫೋಟೋ ಸೇರಿಸಲಾಗಲಿಲ್ಲ', 'Could not add photo')); }
       };
@@ -5421,6 +5713,8 @@ function coSummaryHTML(){
       (saved > 0 ? '<p class="co-saved">🎉 ' + loc('இந்த ஆர்டரில் நீங்கள்', 'ఈ ఆర్డర్‌లో మీరు', 'ಈ ಆರ್ಡರ್‌ನಲ್ಲಿ ನೀವು', 'You saved') + ' <b>₹' + saved.toLocaleString('en-IN') + '</b> ' + loc('மிச்சம் பண்ணிட்டீங்க!', 'ఆదా చేసారు!', 'ಉಳಿಸಿದ್ದೀರಿ!', 'on this order!') + '</p>' : '') +
       nudge +
       '<p class="small" style="border:1px dashed var(--line);border-radius:10px;padding:9px;background:var(--bg);margin-top:8px">' + courier + '</p>' +
+      /* 🛡️ V88 — one policy, everywhere: the same block the home page shows */
+      '<div style="margin-top:10px">' + policyBlockHTML({ compact: true }) + '</div>' +
       '</div>';
   }catch(e){ return ''; }
 }
@@ -5609,12 +5903,14 @@ function pmMethodHTML(t){
     /* item strip (what she is paying for) */
     '<div class="mh-items">' + items.slice(0, 3).map(i => {
       const p = byId(i.id) || {};
-      return '<div class="mh-item"><img src="' + esc(p.img || '') + '" alt="" onerror="this.style.display=\'none\'">' +
+      return '<div class="mh-item"><img src="' + esc(p.img || '') + '" alt="" onerror="this.style.display=\'none\'" loading="lazy" decoding="async">' +
         '<span><b>' + esc(String(p.name || '').slice(0, 42)) + '</b><small>×' + (i.qty || 1) + ' · ' + money(Math.max(1, (p.price || 0) - Math.min(SHARE_MAX, +(i.off || 0)))) + '</small></span></div>';
     }).join('') + '</div>' +
     pmSaveBanner(t) +
     '<h3 class="mh-h">' + loc('பணம் செலுத்தும் முறையை தேர்ந்தெடுங்கள்', 'చెల్లింపు విధానం ఎంచుకోండి', 'ಪಾವತಿ ವಿಧಾನ ಆರಿಸಿ', 'Select payment method', 'പേയ്മെന്റ് രീതി തിരഞ്ഞെടുക്കൂ') + '</h3>' +
     codCard + friendsCard + onlineCard +
+    /* 🛡️ V88 — no ambiguity at the moment of payment: UPI-only, 5% OFF, FREE courier */
+    policyBlockHTML({ compact: true }) +
     /* honest extras */
     '<a class="mhrowse" href="share-earn.html"><span>💰 ' + loc('Reselling the order?', 'ఆర్డర్ రీసెల్లింగ్?', 'ಆರ್ಡರ್ ರೀಸೆಲಿಂಗ್?', 'Reselling the order?', 'ഓർഡർ റീസെല്ലിംഗ്?') + '</span><small>' + loc('5% கமிஷன் — இலவச code', '5% కమిషన్ — ఉచిత కోడ్', '5% ಕಮಿಷನ್ — ಉಚಿತ ಕೋಡ್', '5% commission — free code', '5% കമ്മീഷൻ — സൗജന്യ കോഡ്') + '</small><i>›</i></a>' +
     '<details class="mh-pricedet"' + (co.data.pdOpen ? ' open' : '') + '><summary>' + loc('விலை விவரம்', 'ధర వివరాలు', 'ಬೆಲೆ ವಿವರ', 'Price Details', 'വില വിവരം') + ' (' + n + ' ' + loc('சேலை', 'చీర', 'ಸೀರೆ', 'item', 'സാരി') + (n > 1 ? 's' : '') + ')</summary><div class="pd-body">' + rows + '</div></details>' +
@@ -5812,7 +6108,7 @@ function rvwPageHTML(){
 
     /* sale timer */
     '<div class="rvw-sale"><b>' + loc('சேல் முடியும் நேரம்', 'సేల్ ముగిసే సమయం', 'ಸೇಲ್ ಮುಗಿಯುವ ಸಮಯ', 'Sale Ends in', 'സെയിൽ അവസാനിക്കുന്നു') + '</b>' +
-      '<span class="offer-timer"><b class="ot-t">--:--:--</b></span></div>' +
+      '<span class="offer-timer ot-static">' + loc('இன்றே டிஸ்பேட்ச்', 'ఇవాళే డిస్పాచ్', 'ಇಂದೇ ಡಿಸ್ಪ್ಯಾಚ್', 'Same-day dispatch', 'ഇന്ന് ഡിസ്പാച്ച്') + ' 🚚</span></div>' +
 
     '<div class="rvw-space"></div>' +
     /* sticky bar */
@@ -6638,7 +6934,7 @@ function msOrderDetail(o){
 
     /* product card */
     '<div class="msdet-item">' +
-      '<div class="msdet-img"><img src="' + esc(msOHero(o)) + '" alt="" onerror="imgSafe(this)"></div>' +
+      '<div class="msdet-img"><img src="' + esc(msOHero(o)) + '" alt="" onerror="imgSafe(this)" loading="lazy" decoding="async"></div>' +
       '<div class="msdet-ib">' +
         '<b>' + loc('ஆர்டர்', 'ఆర్డర్', 'ಆರ್ಡರ್', 'Order', 'ഓർഡർ') + ' #' + esc(o.id) + '</b>' +
         '<span>' + esc(String((p.name || it.name || 'Saree')).slice(0, 40)) + '</span>' +
@@ -7372,6 +7668,7 @@ document.addEventListener('click', function(e){
     let colour = '';
     const sel = document.getElementById('pdSelColour');
     if (sel && sel.value) colour = sel.value;
+    if (pdSizeGate(add.dataset.add)) return;      /* 🔴 V86: pick a shirt size first */
     const slv = document.getElementById('pdSelSleeve');
     addToCart(add.dataset.add, qty, colour, (slv && slv.value) || '');
     /* 🛒 upsell "add more" on the cart page: refresh totals instantly so the
@@ -7383,20 +7680,26 @@ document.addEventListener('click', function(e){
     else try{ maybeShowUpsell(add.dataset.add); }catch(err2){}
     return;
   }
+  /* 💬 V86 — the PDP WhatsApp-order link obeys the size gate too */
+  const pwa = e.target.closest('a.pd-wa-big, .pd-wa-outline');
+  if (pwa && pdSizeGate(currentProductId())){ e.preventDefault(); return; }
   /* 🎨 colour chip on product page */
   /* 🧵 V83 — combo size + sleeve pickers on the product page */
   const pdz = e.target.closest('[data-pdsize]');
   if (pdz){
-    __pdCombo.size = pdz.dataset.pdsize;
-    const hid = document.getElementById('pdSelColour'); if (hid) hid.value = __pdCombo.size;
-    document.querySelectorAll('#pdSizes .cmb-size').forEach(b => b.classList.toggle('on', b === pdz));
+    __pdPick.size = pdz.dataset.pdsize;
+    const p0 = byId(currentProductId());
+    const slot = (p0 && p0.cat === 'combo') ? 'pdSelColour' : 'pdSelSleeve';
+    const hid = document.getElementById(slot); if (hid) hid.value = __pdPick.size;
+    document.querySelectorAll('#pdSizes .cmb-size').forEach(b => { b.classList.toggle('on', b === pdz); b.style.borderColor = ''; b.style.color = ''; });
+    pdSizeClearErr();
     return;
   }
   const psl = e.target.closest('[data-pdsleeve]');
   if (psl){
-    __pdCombo.sleeve = (__pdCombo.sleeve === psl.dataset.pdsleeve ? '' : psl.dataset.pdsleeve);
-    const hid = document.getElementById('pdSelSleeve'); if (hid) hid.value = __pdCombo.sleeve;
-    document.querySelectorAll('#pdSleeves .cmb-size').forEach(b => b.classList.toggle('on', b.dataset.pdsleeve === __pdCombo.sleeve));
+    __pdPick.sleeve = (__pdPick.sleeve === psl.dataset.pdsleeve ? '' : psl.dataset.pdsleeve);
+    const hid = document.getElementById('pdSelSleeve'); if (hid) hid.value = __pdPick.sleeve;
+    document.querySelectorAll('#pdSleeves .cmb-size').forEach(b => b.classList.toggle('on', b.dataset.pdsleeve === __pdPick.sleeve));
     return;
   }
   const csl = e.target.closest('[data-combosleeve]');
@@ -7422,6 +7725,7 @@ document.addEventListener('click', function(e){
        the buyer never has to tap twice. */
     const c = document.getElementById('pdSelColour');
     const sl = document.getElementById('pdSelSleeve');
+    if (pdSizeGate(pb.dataset.buynow)) return;    /* 🔴 V86: pick a shirt size first */
     const q = document.getElementById('qtyVal');
     const qty = q ? Math.max(1, Math.min(10, +q.textContent || 1)) : Math.max(1, +pb.dataset.qty || 1);
     buyNowGo(pBn.id, qty, (c && c.value) || '', (sl && sl.value) || '');
@@ -7689,7 +7993,7 @@ document.addEventListener('click', function(e){
   if (rp){
     e.preventDefault();
     const im = rp.querySelector('img');
-    if (im && im.src) openModal('<img src="' + im.src + '" alt="customer photo" style="width:100%;border-radius:14px;display:block">');
+    if (im && im.src) openModal('<img src="' + im.src + '" alt="customer photo" style="width:100%;border-radius:14px;display:block" loading="lazy" decoding="async">');
     return;
   }
   /* 💰 Share & Earn button (product page secondary row) — auto-generates her link */
@@ -7864,10 +8168,12 @@ document.addEventListener('click', function(e){
     const col = (document.getElementById('fpColour') || {}).value;
     const occ = (document.getElementById('fpOcc') || {}).value;
     const av = document.getElementById('fpAvail');
+    const bl = document.getElementById('fpBlouse');
     if (fab) qs.set('fabric', fab);
     if (col) qs.set('colour', col);
     if (occ) qs.set('occ', occ);
     if (av && av.checked) qs.set('avail', '1');
+    if (bl && bl.checked) qs.set('blouse', '1');
     track('shop_search', { budget: b.dataset.fpmin + '-' + b.dataset.fpmax, from: 'budget_tile' });
     const fpUrl = 'shop.html?' + qs.toString();
     try{ if (window.__testNav){ window.__testNav(fpUrl); return; } }catch(e2){}
@@ -7884,11 +8190,13 @@ document.addEventListener('click', function(e){
     const col = (document.getElementById('fpColour') || {}).value;
     const occ = (document.getElementById('fpOcc') || {}).value;
     const av = document.getElementById('fpAvail');
+    const bl = document.getElementById('fpBlouse');
     if (fab) qs.set('fabric', fab);
     if (col) qs.set('colour', col);
     if (occ) qs.set('occ', occ);
     if (av && av.checked) qs.set('avail', '1');
-    track('shop_search', { fabric: fab || '', colour: col || '', occ: occ || '', budget: sel ? sel.dataset.fpmin + '-' + sel.dataset.fpmax : '' });
+    if (bl && bl.checked) qs.set('blouse', '1');
+    track('shop_search', { fabric: fab || '', colour: col || '', occ: occ || '', budget: sel ? sel.dataset.fpmin + '-' + sel.dataset.fpmax : '', blouse: !!(bl && bl.checked) });
     const fpUrl = 'shop.html' + (qs.toString() ? '?' + qs.toString() : '');
     try{ if (window.__testNav){ window.__testNav(fpUrl); return; } }catch(e2){}   /* test hook */
     location.href = fpUrl;
@@ -7949,11 +8257,19 @@ document.addEventListener('click', function(e){
     try{ mshopSheet('filters'); }catch(err){ renderShop(); }
     return;
   }
+  /* 👚 V88 — blouse piece toggle in the mobile filter sheet */
+  if (e.target.closest && e.target.closest('[data-msblouse]')){
+    e.preventDefault();
+    shopState.blouse = !shopState.blouse; shopState.shown = 12;
+    try{ track('filter_used', { type: 'sheet-blouse', value: shopState.blouse }); }catch(err){}
+    try{ mshopSheet('filters'); }catch(err){ renderShop(); }
+    return;
+  }
   if (e.target.closest && e.target.closest('[data-msreset]')){
     e.preventDefault();
     const pb2 = shopPriceBounds();
     shopState.q = ''; shopState.fabric = ''; shopState.colour = ''; shopState.occ = '';
-    shopState.avail = false; shopState.cat = ''; shopState.min = 0; shopState.max = pb2.max; shopState.shown = 12;
+    shopState.avail = false; shopState.blouse = false; shopState.cat = ''; shopState.min = 0; shopState.max = pb2.max; shopState.shown = 12;
     try{ closeModal(); }catch(err){}
     try{ track('filter_used', { type: 'sheet-reset' }); }catch(err){}
     renderShop();
@@ -9378,7 +9694,114 @@ try{
    `reviews`, status = approved). No invented names, no invented stars.
    While the store is new it shows a truthful invitation instead of praise.
    NOTE: secHead is LOCAL to renderHome(), so it is passed in as an argument. */
+/* ═════════════════════════ V88 — CUSTOMER STORIES & VERIFIED REVIEWS ═════════════════════════
+   Owner: replace the bare "No written reviews yet" dead-end with a proper social
+   proof section — customer saree photos, city names, stars, Google Reviews.
+   Honesty rule (standing): NOTHING here is invented. Cards come only from real
+   Firestore reviews + this device's own saved reviews, so with zero data the
+   section shows an honest invitation plus the Google Reviews / real-shop CTA.
+   Painting is async (loadCustomerStories) into #custStories. */
 function homeReviewsHTML(secHead){
+  secHead = secHead || function(title){ return '<div class="sk-sec"><h2>' + title + '</h2>'; };
+  const head = secHead('⭐ ' + loc('வாடிக்கையாளர் கதைகள் & சரிபார்க்கப்பட்ட ரிவ்யூஸ்', 'కస్టమర్ స్టోరీలు & ధృవీకరించిన రివ్యూలు', 'ಗ್ರಾಹಕರ ಕಥೆಗಳು & ಪರಿಶೀಲಿತ ವಿಮರ್ಶೆಗಳು', 'Customer Stories & Verified Reviews', 'ഉപഭോക്തൃ കഥകളും പരിശോധിച്ച അവലോകനങ്ങളും'));
+  return head +
+    '<div id="custStories">' + storiesEmptyHTML() + '</div>' +
+    googleReviewsCardHTML() +
+    '</div>';
+}
+/* the honest state shown before data arrives and whenever there is none yet */
+function storiesEmptyHTML(){
+  return '<div class="sk-rev-empty">' +
+    '<div class="sk-rev-empty-ic">💬</div>' +
+    '<b>' + loc('இன்னும் எழுத்துப்பூர்வ கருத்துகள் இல்லை', 'ఇంకా వ్రాసిన రివ్యూలు లేవు', 'ಇನ್ನೂ ಬರೆದ ವಿಮರ್ಶೆಗಳಿಲ್ಲ', 'No written reviews yet', 'ഇനിയും എഴുതിയ അവലോകനങ്ങൾ ഇല്ല') + '</b>' +
+    '<span>' + loc('நீங்கள் வாங்கிய சேலையைப் பற்றி எழுதுங்கள், போட்டோ & உங்கள் ஊரையும் சேருங்கள் — உங்கள் கதை இங்கே வெளியாகும்.', 'మీరు కొన్న చీర గురించి రాయండి, ఫోటో & మీ ఊరు జోడించండి — మీ స్టోరీ ఇక్కడ కనిపిస్తుంది.', 'ನೀವು ಖರೀದಿಸಿದ ಸೀರೆ ಬಗ್ಗೆ ಬರೆಯಿರಿ, ಫೋಟೋ & ನಿಮ್ಮ ಊರು ಸೇರಿಸಿ — ನಿಮ್ಮ ಕಥೆ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ.', 'Bought a saree? Write about it and add a photo + your city — your story appears right here.', 'സാരി വാങ്ങിയോ? എഴുതൂ, ഫോട്ടോയും നിങ്ങളുടെ നഗരവും ചേർക്കൂ — നിങ്ങളുടെ കഥ ഇവിടെ കാണാം.') + '</span>' +
+    '<div class="sk-rev-cta">' +
+      '<a class="btn btn-maroon btn-sm" href="orders.html">📝 ' + loc('என் ஆர்டரில் கருத்து எழுது', 'నా ఆర్డర్లో రివ్యూ రాయండి', 'ನನ್ನ ಆರ್ಡರ್ನಲ್ಲಿ ವಿಮರ್ಶೆ ಬರೆಯಿರಿ', 'Write a review from My Orders', 'എന്റെ ഓർഡറിൽ അവലോകനം എഴുതൂ') + '</a>' +
+      '<a class="btn btn-outline btn-sm" href="https://wa.me/' + esc(String(CONFIG.waNumber || '')) + '?text=' + encodeURIComponent(loc('நான் SK Sarees-ல சேலை வாங்கினேன் — என் கருத்தை பகிர விரும்புகிறேன்', 'నేను SK Sarees లో చీర కొన్నాను — నా రివ్యూ పంచుకోవాలనుకుంటున్నాను', 'ನಾನು SK Sarees ನಲ್ಲಿ ಸೀರೆ ಖರೀದಿಸಿದೆ — ನನ್ನ ವಿಮರ್ಶೆ ಹಂಚಿಕೊಳ್ಳುತ್ತೇನೆ', 'I bought a saree from SK Sarees — I want to share my review', 'ഞാൻ SK Sarees-ൽ സാരി വാങ്ങി — എന്റെ അവലോകനം പങ്കിടാം')) + '" target="_blank" rel="noopener">💬 ' + loc('WhatsApp-ல சொல்றேன்', 'WhatsApp లో చెప్తాను', 'WhatsApp ನಲ್ಲಿ ಹೇಳ್ತೀನಿ', 'Send it on WhatsApp', 'WhatsApp-ൽ അയക്കാം') + '</a>' +
+    '</div>' +
+  '</div>';
+}
+/* ⭐ Google Reviews + the real physical shop — always shown, real data only */
+function googleReviewsCardHTML(){
+  const gr = esc(CONFIG.googleReview || '#');
+  return '<div class="gr-card">' +
+    '<div class="gr-card-t">⭐ ' + loc('Google-ல எங்கள் ரிவ்யூஸ்', 'Google లో మా సమీక్షలు', 'Google ನಲ್ಲಿ ನಮ್ಮ ವಿಮರ್ಶೆಗಳು', 'Our Google Reviews', 'ഞങ്ങളുടെ Google അവലോകനങ്ങൾ') + '</div>' +
+    '<p>' + loc('உண்மையான வாடிக்கையாளர்கள் Google-ல எழுதியது. நீங்களும் எழுதலாம் — 1 நிமிடம்.', 'నిజమైన కస్టమర్లు Google లో రాసింది. మీరూ రాయవచ్చు — 1 నిమిషం.', 'ನಿಜ ಗ್ರಾಹಕರು Google ನಲ್ಲಿ ಬರೆದದ್ದು. ನೀವೂ ಬರೆಯಬಹುದು — 1 ನಿಮಿಷ.', 'What real customers wrote on Google. You can write one too — takes a minute.', 'യഥാർത്ഥ ഉപഭോക്താക്കൾ Google-ൽ എഴുതിയത്. നിങ്ങൾക്കും എഴുതാം — ഒരു മിനിറ്റ്.') + '</p>' +
+    '<a class="btn btn-outline btn-sm" href="' + gr + '" target="_blank" rel="noopener">⭐ ' + loc('Google ரிவ்யூஸ் பார்க்க / எழுத', 'Google సమీక్షలు చూడండి / రాయండి', 'Google ವಿಮರ್ಶೆ ನೋಡಿ / ಬರೆಯಿರಿ', 'See & write Google Reviews', 'Google അവലോകനങ്ങൾ കാണൂ / എഴുതൂ') + '</a>' +
+    '<div class="gr-shop">🏪 ' + esc(String(CONFIG.address || '2/130 Thoothanoor, Edanganasalai, Salem 637502')) +
+      ' · <a href="' + gr + '" target="_blank" rel="noopener">' + loc('வரைபடத்தில் பார்க்க', 'మ్యాప్‌లో చూడండి', 'ಮ್ಯಾಪ್‌ನಲ್ಲಿ ನೋಡಿ', 'Open in Maps', 'മാപ്പിൽ കാണൂ') + '</a></div>' +
+  '</div>';
+}
+/* 📡 paint the real stories (Firestore reviews across products + this device's own) */
+function loadCustomerStories(){
+  try{
+    const box = document.getElementById('custStories');
+    if (!box) return;
+    const paint = list => {
+      try{
+        const b = document.getElementById('custStories'); if (!b) return;
+        if (!list || !list.length){ b.innerHTML = storiesEmptyHTML(); return; }
+        b.innerHTML = '<div class="hc-grid cs-grid">' + list.map(storyCardHTML).join('') + '</div>';
+        /* 🦥 V88 — lazy-load the story photos so the home page stays fast */
+        try{ b.querySelectorAll('img').forEach(im => { im.loading = 'lazy'; im.decoding = 'async'; }); }catch(e3){}
+      }catch(e2){}
+    };
+    /* this device's own reviews (they may not have reached the cloud yet) */
+    const local = [];
+    try{
+      const seen = {};
+      (typeof PRODUCTS !== 'undefined' ? PRODUCTS : []).forEach(pr => {
+        (LS.get('sk_reviews_' + pr.id, []) || []).forEach(r => {
+          if (!r || !r.text) return;
+          const k = String(r.ts || r.date || '') + '|' + String(r.text).slice(0, 20);
+          if (seen[k]) return; seen[k] = 1;
+          local.push(Object.assign({ pid: pr.id, pname: pr.name, pimg: pr.img }, r));
+        });
+      });
+    }catch(e4){}
+    const go = (remote) => {
+      const seen2 = {};
+      const all = [];
+      (remote || []).concat(local).forEach(r => {
+        if (!r || !r.text) return;
+        const k = String(r.name || '') + '|' + String(r.text).slice(0, 24);
+        if (seen2[k]) return; seen2[k] = 1;
+        all.push(r);
+      });
+      all.sort((a, b) => (+b.createdAt || +b.ts || +b.date || 0) - (+a.createdAt || +a.ts || +a.date || 0));
+      paint(all.slice(0, 6));
+    };
+    let remoteDone = false;
+    if (typeof FS !== 'undefined' && FS.enabled && FS.enabled() && FS.listAllReviews){
+      FS.listAllReviews(12).then(list => { remoteDone = true; go(list || []); }).catch(() => { remoteDone = true; go([]); });
+      /* never leave the placeholder hanging on a slow network */
+      setTimeout(() => { if (!remoteDone) go([]); }, 6000);
+    } else { go([]); }
+  }catch(e){}
+}
+/* one Customer Story card — photos, stars, city, verified badge, saree link */
+function storyCardHTML(r){
+  try{
+    const stars = Math.min(5, Math.max(1, +r.rating || 0));
+    const nm = esc(String(r.name || 'Customer').slice(0, 30));
+    const city = String(r.city || '').trim();
+    const verified = !!(r.verified || r.orderId || r.purchased);
+    const pid = r.pid || r.productId || '';
+    const pname = String(r.pname || r.productName || '').slice(0, 34);
+    const photo = r.photo ? cleanImg(r.photo) : '';
+    return '<div class="sk-rev cs-card">' +
+      (photo ? '<div class="cs-photo"><img src="' + esc(photo) + '" alt="' + nm + ' wearing an SK Saree" loading="lazy" decoding="async" onerror="imgSafe(this)" onload="imgLoaded(this)"></div>' : '') +
+      '<div class="cs-body">' +
+        '<b>' + nm + '</b>' +
+        (verified ? ' <small class="cs-vf">✅ ' + loc('வாங்கியவர்', 'కొన్నవారు', 'ಖರೀದಿಸಿದವರು', 'Verified buyer', 'വാങ്ങിയത്') + '</small>' : '') +
+        (city ? ' <small class="cs-city">📍 ' + esc(city) + '</small>' : '') +
+        '<div class="stars">' + '★'.repeat(stars) + '☆'.repeat(5 - stars) + '</div>' +
+        '<p>' + esc(String(r.text).slice(0, 220)) + '</p>' +
+        (pid && pname ? '<a class="sk-rev-link" href="product.html?id=' + encodeURIComponent(pid) + '">' + esc(pname) + ' →</a>' : '') +
+      '</div></div>';
+  }catch(e){ return ''; }
+}
+function homeReviewsHTML_legacy(secHead){
   secHead = secHead || function(title){ return '<div class="sk-sec"><h2>' + title + '</h2>'; };
   const head = secHead('💬 ' + loc('வாடிக்கையாளர் கருத்துகள்', 'కస్టమర్ రివ్యూలు', 'ಗ್ರಾಹಕರ ಅಭಿಪ್ರಾಯಗಳು', 'Customer Reviews', 'ഉപഭോക്തൃ അവലോകനങ്ങൾ'));
   /* real reviews collected on this device (written by a customer who bought) */
@@ -9464,11 +9887,14 @@ function homeCatStripHTML(liveCats){
    have. If a number cannot be proven it does not appear. */
 function homeTrustBarHTML(){
   try{
-    const upi = String((typeof CONFIG !== 'undefined' && CONFIG.upiId) || '');
+    /* 🚫 V88 (owner): the raw personal-looking UPI ID is no longer printed in the
+       public trust badges — it stayed on the payment screen, where she actually
+       needs it. The badge now carries the reassurance instead: verified merchant
+       name + SSL secure checkout. */
     const tel = 'tel:+91' + String((typeof CONFIG !== 'undefined' && CONFIG.waNumber) || '').slice(2);
     const items = [
-      ['🔒', loc('பாதுகாப்பான UPI பணம்', 'సురక్షిత UPI చెల్లింపు', 'ಸುರಕ್ಷಿತ UPI ಪಾವತಿ', 'Secure UPI payment', 'സുരക്ഷിത UPI പേയ്മെന്റ്'),
-        upi ? esc(upi) : loc('UPI மட்டும்', 'UPI మాత్రమే', 'UPI ಮಾತ್ರ', 'UPI only', 'UPI മാത്രം')],
+      ['🔒', loc('பாதுகாப்பான UPI செக்அவுட்', 'సురక్షిత UPI చెక్అవుట్', 'ಸುರಕ್ಷಿತ UPI ಚೆಕ್ಔಟ್', 'Secure UPI checkout', 'സുരക്ഷിത UPI ചെക്ക്ഔട്ട്'),
+        loc('சரிபார்க்கப்பட்ட மெர்சன்ட் • SSL • PIN/OTP இல்லை', 'ధృవీకరించిన మర్చంట్ • SSL • PIN/OTP లేదు', 'ಪರಿಶೀಲಿತ ವರ್ತಕ • SSL • PIN/OTP ಇಲ್ಲ', 'verified merchant • SSL secure • no PIN/OTP asked', 'പരിശോധിച്ച വ്യാപാരി • SSL • PIN/OTP ഇല്ല')],
       ['🚚', loc('இலவச courier', 'ఉచిత కొరియర్', 'ಉಚಿತ ಕೊರಿಯರ್', 'FREE courier', 'സൗജന്യ കൊറിയർ'),
         loc('ஒவ்வொரு ஆர்டருக்கும்', 'ప్రతి ఆర్డర్‌కు', 'ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ', 'on every order', 'എല്ലാ ഓർഡറിനും')],
       /* 🚫 V70 (owner request): the COD-balance line is gone from the storefront. Replaced
@@ -9601,6 +10027,8 @@ function orderReviewDraw(){
       '<div class="orr-stars" role="group" aria-label="rating">' + stars + '</div>' +
       '<label class="orr-lbl" for="orName">' + loc('உங்கள் பெயர்', 'మీ పేరు', 'ನಿಮ್ಮ ಹೆಸರು', 'Your name', 'നിങ്ങളുടെ പേര്') + '</label>' +
       '<input id="orName" class="orr-in" maxlength="40" value="' + esc(nm) + '" placeholder="' + loc('பெயர் (விருப்பம்)', 'పేరు', 'ಹೆಸರು', 'Name (optional)', 'പേര്') + '">' +
+      '<label class="orr-lbl" for="orCity">' + loc('உங்கள் ஊர்', 'మీ ఊరు', 'ನಿಮ್ಮ ಊರು', 'Your city', 'നിങ്ങളുടെ നഗരം') + '</label>' +
+      '<input id="orCity" class="orr-in" maxlength="30" placeholder="' + loc('எ.கா. Chennai / Coimbatore / Bengaluru', 'ఉదా. Chennai / Coimbatore / Bengaluru', 'ಉದಾ. Chennai / Coimbatore / Bengaluru', 'e.g. Chennai / Coimbatore / Bengaluru', 'ഉദാ. Chennai / Coimbatore / Bengaluru') + '">' +
       '<label class="orr-lbl" for="orText">' + loc('உங்கள் அனுபவம்', 'మీ అనుభవం', 'ನಿಮ್ಮ ಅನುಭವ', 'Your experience', 'നിങ്ങളുടെ അനുഭവം') + '</label>' +
       '<textarea id="orText" class="orr-in orr-ta" rows="3" maxlength="1200" placeholder="' +
         esc(loc('தரம், நிறம், டெலிவரி — எப்படி இருந்தது?', 'నాణ్యత, రంగు, డెలివరీ — ఎలా ఉంది?', 'ಗುಣಮಟ್ಟ, ಬಣ್ಣ, ಡೆಲಿವರಿ — ಹೇಗಿತ್ತು?', 'Fabric, colour, delivery — how was it?', 'ഗുണനിലവാരം, നിറം, ഡെലിവറി — എങ്ങനെയുണ്ട്?')) + '"></textarea>' +
@@ -9627,6 +10055,7 @@ function orderReviewSubmit(){
     name: String((document.getElementById('orName') || {}).value || '').trim().slice(0, 40) || 'Verified customer',
     rating: Math.min(5, Math.max(1, +__orr.stars || 5)),
     text: text.slice(0, 1200),
+    city: String((document.getElementById('orCity') || {}).value || '').trim().slice(0, 30),
     photo: String(window.__revPhoto || ''),
     verified: true,          /* she bought it — this order id is the proof */
     orderId: String(o.id || ''),

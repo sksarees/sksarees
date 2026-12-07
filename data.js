@@ -58,7 +58,13 @@ const CONFIG = {
   displayMarkup : 1,                  // 🚫 V85 (owner: "firestore vida user page extra price kamikuthu") — the 10% display markup is GONE: the customer sees exactly the Firestore rate. Kept as a key (not deleted) so old cached data.js copies still parse.
   freeOnlineShipping : true,          // 🚚 V51: online (prepaid) orders carry NO courier charge
   latePromise   : 'If your saree arrives after the promised date, reply LATE with your Order ID on WhatsApp and get 5% off your next order (code LATE50).',
-  googleReview : 'https://g.page/r/CSQ5w7DqPWbXEAE/review',
+  /* 🏪 V88 — the real shop address, one source of truth for policy blocks,
+     the reviews card and the footer (it was copy-pasted in three places). */
+  address   : '2/130, Thoothanoor, Edanganasalai, Salem 637502',
+  dispatchCutoffHour : 17,           /* ⏰ V88 — order before 5 PM = same-day dispatch */
+  /* ⭐ V88 (owner): the old g.page/r short link is gone — point at the Google
+     Maps search for the shop instead. Works everywhere, needs no place ID. */
+  googleReview : 'https://www.google.com/maps/search/?api=1&query=SK%20Sarees%20Thoothanoor%20Edanganasalai%20Salem',
   /* 🎬 Video catalog (YouTube embeds on the home page) — replace IDs with your
      own store videos: e.g. { title:'My Silk Collection', id:'VIDEO_ID_11CHARS' } */
   videos : [
@@ -455,8 +461,16 @@ function applySiteIndex(){
   }catch(e){ return 0; }
 }
 
+/* 🚫 V86 (owner: "admin page-la local storage vendaam — firestore details
+   mattum kaattu") — the admin console never seeds, caches or writes the
+   product catalogue through localStorage: its lists come from Firestore
+   alone, so what the owner edits is exactly what the console shows. */
+function SK_IS_ADMIN(){
+  try{ return !!(document.body && document.body.dataset && document.body.dataset.page === 'admin'); }catch(e){ return false; }
+}
 /* customer-visible products (hidden ones stay in Admin but never on the store) */
 let PRODUCTS = (() => {
+  if (SK_IS_ADMIN()) return [];      /* 🚫 V86: admin starts empty; Firestore fills it */
   /* 📦 CATALOG SOURCE: real products come from the ADMIN (sk_products) and
      FIRESTORE (sk_products_cloud cache). The demo BASE catalog in data.js is
      REMOVED — enable it only for tests with window.__KEEP_BASE = true. */
@@ -551,7 +565,7 @@ let PRODUCTS = (() => {
 })();
 function saveProducts(list){
   PRODUCTS = list;
-  LS.set('sk_products', list);
+  if (!SK_IS_ADMIN()) LS.set('sk_products', list);   /* 🚫 V86: never from the admin */
   try{ if (window.REC) REC.invalidate(); }catch(e){}   /* recompute similarity on change */
   if (FS.enabled()){ try{ Sync.pushProducts(); }catch(e){} }  /* admin edits only */
 }
@@ -735,6 +749,7 @@ function normalizeProduct(raw){
    wantId (optional): when given, returns true only once that product is found,
    so the product page can render instantly from the static catalog. */
 async function preloadCatalog(wantId){
+  if (SK_IS_ADMIN()) return false;   /* 🚫 V86: no GitHub catalog merge on the admin */
   const have = id => { try{ return !id || PRODUCTS.some(p => String(p.id) === String(id)); }catch(e){ return false; } };
   try{ if (wantId && have(wantId)) return true; }catch(e){}
   /* ⚡ V56: a pre-rendered product page already has everything it needs in
@@ -781,7 +796,7 @@ async function preloadCatalog(wantId){
     try{ await tryLoad('catalog.json'); }catch(e){}
     window.__catalogLoaded = true;
     try{ window.dispatchEvent(new Event('skcatalogready')); }catch(e){}
-    if (PRODUCTS.length){ try{ LS.set('sk_products_cloud', PRODUCTS); }catch(e){} }
+    if (PRODUCTS.length && !SK_IS_ADMIN()){ try{ LS.set('sk_products_cloud', PRODUCTS); }catch(e){} }
   }
   try{ return have(wantId); }catch(e){ return false; }
 }
@@ -1331,7 +1346,7 @@ function consumeStock(items){
       if (p.colourStock && !Object.keys(p.colourStock).length) p.colourStock = null;
     }
   });
-  try{ LS.set('sk_products', PRODUCTS); }catch(e){}
+  if (!SK_IS_ADMIN()) { try{ LS.set('sk_products', PRODUCTS); }catch(e){} }
   try{ if (window.REC) REC.invalidate(); }catch(e){}
   /* 🔧 V66 — push ONLY the products this order touched. Before this the call
      went through the 100-product cap, so stock for most of the catalogue was
@@ -2873,7 +2888,7 @@ function closeModal(){
 
 /* ============================ 11. LANGS (en + ta + core hi/kn/te) ============================ */
 const LANGS = {
-  en: { home:'Home', shop:'Shop', cart:'Your Cart', checkout:'Checkout', myOrders:'My Orders', profile:'Profile', shopAll:'Shop All Sarees', addToCart:'Add to Cart', buyNow:'Buy Now', orderOnWA:'Order on WhatsApp', viewAll:'View all →', bestSellers:'Best Sellers', newArrivals:'New Arrivals', todaysDeals:"Today's Deals", flashSale:'Flash Sale', shopByCategory:'Shop by Category', trending:'Trending Collection', joinGroup:'Join Our WhatsApp Group', language:'Language', contactUs:'Contact Us', quickLinks:'Quick Links', aboutUs:'About Us', orderDetails:'Order Details', continueShopping:'Continue Shopping', payOnline:'Pay Online (UPI)', freeShip:'Free Shipping', placeOrder:'Place Order', confirmWA:'Confirm on WhatsApp', all:'All', search:'Search sarees, fabric, colour…', sort:'Sort', filter:'Filter', price:'Max Price', loadMore:'Loading more sarees…', noResults:'No sarees found', inStock:'In stock', outStock:'Out of stock' },
+  en: { home:'Home', shop:'Shop', cart:'Your Cart', checkout:'Checkout', myOrders:'My Orders', profile:'Profile', shopAll:'Shop All Sarees', addToCart:'Add to Cart', buyNow:'Buy Now', orderOnWA:'Order on WhatsApp', viewAll:'View all →', bestSellers:'Best Sellers', newArrivals:'New Arrivals', todaysDeals:"Today's Deals", flashSale:'Flash Sale', shopByCategory:'Shop by Category', trending:'Trending Collection', joinGroup:'Join Our WhatsApp Group', language:'Language', contactUs:'Contact Us', quickLinks:'Quick Links', aboutUs:'About Us', orderDetails:'Order Details', continueShopping:'Continue Shopping', payOnline:'Pay Online (UPI)', freeShip:'Free Shipping', placeOrder:'Place Order', confirmWA:'Confirm on WhatsApp', all:'All', search:'Search sarees, fabric, colour…', sort:'Sort', filter:'Filter', price:'Max Price', loadMore:'Loading more sarees…', noResults:'No sarees found', inStock:'In stock', outStock:'Out of stock', shopSarees:'Shop Sarees', reels:'Saree Reels', offers:'Offers', trackOrder:'Track Order', contact:'Contact', blousePiece:'Blouse piece included', inStockOnly:'In stock only' },
   ta: {
     home:'முகப்பு', shop:'கடை', cart:'உங்கள் வண்டி', checkout:'செலுத்துதல்', myOrders:'எனது ஆர்டர்கள்', profile:'சுயவிவரம்',
     shopAll:'அனைத்து சேலைகள்', addToCart:'வண்டியில் சேர்', buyNow:'இப்போது வாங்க', orderOnWA:'வாட்ஸ்அப்பில் ஆர்டர்',
@@ -2885,6 +2900,7 @@ const LANGS = {
     confirmWA:'வாட்ஸ்அப்பில் உறுதி செய்', all:'அனைத்தும்', search:'சேலைகள், துணி, நிறம் தேடுங்கள்…', sort:'வரிசை',
     filter:'வடிகட்டு', price:'அதிகபட்ச விலை', loadMore:'மேலும் சேலைகள்…', noResults:'சேலைகள் இல்லை',
     inStock:'கையிருப்பில் உள்ளது', outStock:'கையிருப்பில் இல்லை',
+    shopSarees:'சேலைகள் வாங்கு', reels:'சேலை ரீல்ஸ்', offers:'ஆஃபர்கள்', trackOrder:'ஆர்டர் நிலை', contact:'தொடர்பு', blousePiece:'பிளவுஸ் பீஸ் உண்டு', inStockOnly:'ஸ்டாக்கில் உள்ளவை மட்டும்',
     /* extra UI (hero, sections, buttons) */
     heroTitle1:'அழகான சேலைகள்', heroTitle2:'உங்க வீட்டு வாசல் வரை டெலிவரி!',
     heroSub:'கஞ்சிபுரம் பட்டு, காட்டன், ஜார்ஜெட் & திருமண சேலைகள். 2 நிமிடத்துல ஆர்டர் — UPI payment, FREE courier.',
@@ -2903,6 +2919,7 @@ const LANGS = {
     categories:'వర్గాల ప్రకారం కొనండి', aboutUs:'మా గురించి', quickLinks:'త్వరిత లింకులు',
     contactUs:'సంప్రదించండి', freeShip:'ఫ్రీ డెలివరీ', placeOrder:'ఆర్డర్ చేయండి',
     search:'చీరలు, ఫాబ్రిక్, రంగు వెతకండి…', all:'అన్నీ', inStock:'స్టాక్‌లో ఉంది', outStock:'స్టాక్ లేదు',
+    shopSarees:'చీరలు షాప్', reels:'సారీ రీల్స్', offers:'ఆఫర్లు', trackOrder:'ఆర్డర్ ట్రాక్', contact:'సంప్రదింపు', blousePiece:'బ్లౌజ్ పీస్తో', inStockOnly:'స్టాక్‌లో ఉన్నవి మాత్రమే',
   },
   kn: {
     home:'ಮುಖಪುಟ', shop:'ಅಂಗಡಿ', cart:'ನಿಮ್ಮ ಕಾರ್ಟ್', checkout:'ಚೆಕ್ಔಟ್', myOrders:'ನನ್ನ ಆರ್ಡರ್ಗಳು', profile:'ಪ್ರೊಫೈಲ್',
@@ -2911,6 +2928,7 @@ const LANGS = {
     categories:'ವರ್ಗಗಳ ಮೂಲಕ ಖರೀದಿಸಿ', aboutUs:'ನಮ್ಮ ಬಗ್ಗೆ', quickLinks:'ತ್ವರಿತ ಲಿಂಕ್ಗಳು',
     contactUs:'ಸಂಪರ್ಕಿಸಿ', freeShip:'ಉಚಿತ ಡೆಲಿವರಿ', placeOrder:'ಆರ್ಡರ್ ಮಾಡಿ',
     search:'ಸೀರೆಗಳು, ಫ್ಯಾಬ್ರಿಕ್, ಬಣ್ಣ ಹುಡುಕಿ…', all:'ಎಲ್ಲಾ', inStock:'ಸ್ಟಾಕ್‌ನಲ್ಲಿದೆ', outStock:'ಸ್ಟಾಕ್ ಇಲ್ಲ',
+    shopSarees:'ಸೀರೆ ಖರೀದಿ', reels:'ಸಾರಿ ರೀಲ್ಸ್', offers:'ಆಫರ್‌ಗಳು', trackOrder:'ಆರ್ಡರ್ ಟ್ರ್ಯಾಕ್', contact:'ಸಂಪರ್ಕ', blousePiece:'ಬ್ಲೌಸ್ ಪೀಸ್ ಸಹಿತ', inStockOnly:'ಸ್ಟಾಕ್‌ನಲ್ಲಿರುವವು ಮಾತ್ರ',
   },
   ml: {
     home:'ഹോം', shop:'ഷോപ്പ്', cart:'നിങ്ങളുടെ കാർട്ട്', checkout:'ചെക്ക്ഔട്ട്', myOrders:'എന്റെ ഓർഡറുകൾ', profile:'പ്രൊഫൈൽ',
@@ -2919,6 +2937,7 @@ const LANGS = {
     categories:'വിഭാഗം അനുസരിച്ച് വാങ്ങുക', aboutUs:'ഞങ്ങളെക്കുറിച്ച്', quickLinks:'ദ്രുത ലിങ്കുകൾ',
     contactUs:'ബന്ധപ്പെടുക', freeShip:'ഫ്രീ ഡെലിവറി', placeOrder:'ഓർഡർ ചെയ്യുക', language:'ഭാഷ',
     search:'സാരികൾ, തുണി, നിറം തിരയുക…', all:'എല്ലാം', inStock:'സ്റ്റോക്കിലുണ്ട്', outStock:'സ്റ്റോക്ക് ഇല്ല',
+    shopSarees:'സാരികൾ വാങ്ങുക', reels:'സാരി റീൽസ്', offers:'ഓഫറുകൾ', trackOrder:'ഓർഡർ ട്രാക്ക്', contact:'ബന്ധപ്പെടുക', blousePiece:'ബ്ലൗസ് പീസ് സഹിതം', inStockOnly:'സ്റ്റോക്കിലുള്ളവ മാത്രം',
     shopByCategory:'വിഭാഗം അനുസരിച്ച്',
   },
 };
@@ -3277,6 +3296,21 @@ const FS = {
       }catch(e2){ return []; }
     }
   },
+  /* ⭐ V88 — Customer Stories on the home page: ONE query across all products.
+     Guest LIST rules only match a status filter, so we always filter on
+     status:'approved' and fall back to the unfiltered read for an admin
+     session where the index/rules differ. Returns [] on any error, never
+     throws — the section then shows its honest empty state. */
+  async listAllReviews(lim){
+    const db = await this._getDb(); if (!db) return [];
+    const read = q => q.get().then(snap => { const l = []; snap.forEach(x => l.push(x.data())); return l; });
+    const n = lim || 12;
+    try{
+      return await read(db.collection('reviews').where('status', '==', 'approved').limit(n));
+    }catch(e){
+      try{ return await read(db.collection('reviews').limit(n)); }catch(e2){ return []; }
+    }
+  },
   listenReviews(cb){
     let un = () => {};
     this._getDb().then(db => {
@@ -3354,7 +3388,7 @@ const Sync = {
     LS.set('sk_orders', Store.orders);
     LS.set('sk_wish', Store.wish);
     LS.set('sk_profile', Store.profile);
-    try{ LS.set('sk_products', PRODUCTS); }catch(e){}
+    if (!SK_IS_ADMIN()) { try{ LS.set('sk_products', PRODUCTS); }catch(e){} }
   },
   /* ---- push NEW (unsynced) orders to Firestore, once each ---- */
   pushCloud(){
@@ -3678,10 +3712,11 @@ function renderHeader(){
       <a class="logo" href="index.html">${SK_LOGOIMG}<span>${CONFIG.storeName}<small>Premium Sarees • Salem</small></span></a>
       <nav class="desk-nav">
         <a href="index.html" class="${page==='home'?'on':''}">${t('home')}</a>
-        <a href="shop.html" class="${page==='shop'?'on':''}">${t('shop')}</a>
-        <a href="cart.html" class="${page==='cart'?'on':''}">${t('cart')}</a>
-        <a href="orders.html" class="${page==='orders'?'on':''}">${t('myOrders')}</a>
-        <a href="profile.html" class="${page==='profile'?'on':''}">${t('profile')}</a>
+        <a href="shop.html" class="${page==='shop'?'on':''}">${t('shopSarees')}</a>
+        <a href="reels.html" class="${page==='reels'?'on':''}">${t('reels')}</a>
+        <a href="shop.html?off=1" class="${page==='offers'?'on':''}">${t('offers')}</a>
+        <a href="orders.html" class="${page==='orders'?'on':''}">${t('trackOrder')}</a>
+        <a href="https://wa.me/${CONFIG.waNumber}?text=${encodeURIComponent('Hi SK Sarees! I need help with a saree.')}" target="_blank" rel="noopener">${t('contact')}</a>
       </nav>
       <div class="top-actions">
         <a class="icon-btn" href="shop.html" aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></a>
@@ -3698,17 +3733,16 @@ function renderHeader(){
     <div class="drawer-head">${SK_LOGOIMG}<div><b>${CONFIG.storeName}</b><br><small style="opacity:.85;font-size:.72rem">2/130, Thoothanoor, Edanganasalai, Salem 637502</small></div></div>
     <nav class="drawer-nav" id="drawerNav">
       <a href="index.html">🏠 ${t('home')}</a>
-      <a href="reels.html">${reelsDrawerLabel()}</a>
-      <a href="shop.html">🛍️ ${t('shopAll')}</a>
-      <a href="cart.html">🛒 ${t('cart')}</a>
-      <a href="orders.html">📦 ${t('myOrders')}</a>
-      <a href="profile.html">👤 ${t('profile')}</a>
+      <a href="shop.html">🛍️ ${t('shopSarees')}</a>
+      <a href="reels.html">🎬 ${t('reels')}</a>
+      <a href="shop.html?off=1">🏷️ ${t('offers')}</a>
+      <a href="orders.html">📦 ${t('trackOrder')}</a>
+      <a href="https://wa.me/${CONFIG.waNumber}?text=${encodeURIComponent('Hi SK Sarees! I need help with a saree.')}" target="_blank" rel="noopener">💬 ${t('contact')}</a>
       <a href="#" data-login="1" data-authhide="1">🔑 Login</a>
       <a href="#" data-logout="1" data-authonly="1">🔓 Sign Out</a>
       <div class="sub">${t('shopByCategory')}</div>
       ${CATEGORIES.slice(0, 8).map(c => `<a href="${catUrl(c.slug)}">${c.emoji} ${catName(c)}</a>`).join('')}
       <div class="sub">Help</div>
-      <a href="orders.html">📦 ${t('myOrders')}</a>
       <a href="share-earn.html">💰 Share &amp; Earn</a>
       <a href="blog.html">📖 Blog</a>
       <a href="return-policy.html">↩️ Return Policy</a>
@@ -3798,7 +3832,9 @@ function renderFooter(){
     <div class="f-langs">
       <button type="button" data-setlang="en">English</button><span>|</span><button type="button" data-setlang="ta">தமிழ்</button><span>|</span><button type="button" data-setlang="te">తెలుగు</button><span>|</span><button type="button" data-setlang="kn">ಕನ್ನಡ</button><span>|</span><button type="button" data-setlang="ml">മലയാളം</button>
     </div>
-    <div class="f-bottom">© ${new Date().getFullYear()} ${CONFIG.storeName} • Premium sarees from Salem, Tamil Nadu • 🚚 Shipping Across India<br>Made with ❤️ for saree lovers</div>
+    <div class="f-bottom">© ${new Date().getFullYear()} ${CONFIG.storeName} • Premium sarees from Salem, Tamil Nadu • 🚚 Shipping Across India<br>
+      💳 UPI-only payments (GPay / PhonePe / Paytm) — 5% OFF + FREE courier • 🚫 No pay-on-delivery, no part-payment • ⏰ Order before 5 PM for same-day dispatch • 🔄 7-day replacement<br>
+      🏪 2/130 Thoothanoor, Edanganasalai, Salem 637502 • <a href="${CONFIG.googleReview}" target="_blank" rel="noopener" style="font-weight:800">⭐ Google Reviews</a><br>Made with ❤️ for saree lovers</div>
   </footer>`;
   try{
     const au = (typeof Auth !== 'undefined') ? Auth.current() : null;
