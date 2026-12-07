@@ -4701,8 +4701,15 @@ function renderProduct(){
           '<a class="btn btn-outline" href="' + waLink('Hi SK Sarees! I am looking for a saree that is not on the site.') + '" target="_blank" rel="noopener">💬 WhatsApp</a></div></div></div>';
       }
     };
-    /* quick spinner while we fetch (usually <1s) */
-    app.innerHTML = '<div class="wrap"><div class="empty"><div class="e-ic"><div class="spinner"></div></div><b>Loading product…</b></div></div>';
+    /* ⚡ V91 (owner: "loading product nu varuthu — fast load aganum mobile-la")
+       — a shimmer skeleton instead of the old "Loading product…" spinner text:
+       the page looks like it is already painting (image block + text lines +
+       button row), which reads far faster on a phone, and it is replaced by the
+       real page the moment catalog.json / Firestore answers. */
+    app.innerHTML = '<div class="wrap pd-skel" aria-busy="true" aria-label="Loading">' +
+      '<div class="pd-skel-img"></div>' +
+      '<div class="pd-skel-lines"><i></i><i style="width:72%"></i><i style="width:46%"></i><i style="width:58%"></i></div>' +
+      '<div class="pd-skel-btns"><i></i><i></i></div></div>';
     /* ⚡ INSTANT path: static catalog.json FIRST (local file — near-instant).
        preloadCatalog(id) merges the uploaded catalog into PRODUCTS even when
        other caches already exist, then tells us if THIS id is now found.
@@ -6157,7 +6164,13 @@ function rvwPageHTML(){
 
     /* sale timer */
     '<div class="rvw-sale"><b>' + loc('சேல் முடியும் நேரம்', 'సేల్ ముగిసే సమయం', 'ಸೇಲ್ ಮುಗಿಯುವ ಸಮಯ', 'Sale Ends in', 'സെയിൽ അവസാനിക്കുന്നു') + '</b>' +
-      '<span class="offer-timer ot-static">' + loc('இன்றே டிஸ்பேட்ச்', 'ఇవాళే డిస్పాచ్', 'ಇಂದೇ ಡಿಸ್ಪ್ಯಾಚ್', 'Same-day dispatch', 'ഇന്ന് ഡിസ്പാച്ച്') + ' 🚚</span></div>' +
+      /* 🚚 V91 (owner: "same-day dispatch-ku pathila evening 5 kulla order
+         panna today-dispatch countdown kamikanum") — the static chip became a
+         LIVE countdown to the 5 PM cutoff. startDispatchTimer() already ticks
+         every .dt-t and flips .ms-dispatch-on/-off on every page, so the same
+         hooks work here with zero new machinery. */
+      '<span class="offer-timer ot-static ms-dispatch-on">🚚 ' + loc('இன்றே டிஸ்பேட்ச் — ஆர்டர் செய்ய மீதம்', 'ఇవాళే డిస్పాచ్ — ఆర్డర్ చేయడానికి మిగిలింది', 'ಇಂದೇ ಡಿಸ್ಪ್ಯಾಚ್ — ಆರ್ಡರ್‌ಗೆ ಉಳಿದ ಸಮಯ', 'Today dispatch — order within', 'ഇന്ന് ഡിസ്പാച്ച് — ഓർഡറിന് ബാക്കി') + ' <b class="dt-t">--:--:--</b></span>' +
+      '<span class="offer-timer ot-static ms-dispatch-off" hidden>🚚 ' + loc('இன்றைய டிஸ்பேட்ச் முடிந்தது — இப்போ ஆர்டர் செய்தால் நாளை அனுப்புவோம்', 'నేటి డిస్పాచ్ ముగిసింది — ఇప్పుడు ఆర్డర్ చేస్తే రేపు పంపుతాము', 'ಇಂದಿನ ಡಿಸ್ಪ್ಯಾಚ್ ಮುಗಿದಿದೆ — ಈಗ ಆರ್ಡರ್ ಮಾಡಿದರೆ ನಾಳೆ ಕಳುಹಿಸುತ್ತೇವೆ', 'Today dispatch closed — order now, ships tomorrow', 'ഇന്നത്തെ ഡിസ്പാച്ച് കഴിഞ്ഞു — ഇപ്പോൾ ഓർഡർ ചെയ്താൽ നാളെ അയക്കും') + '</span></div>' +
 
     '<div class="rvw-space"></div>' +
     /* sticky bar */
@@ -8904,7 +8917,16 @@ function payItemImg(i){
   try{
     if (i && i.img) return i.img;
     const p = (typeof byId === 'function') ? byId(i && i.id) : null;
-    return (p && p.img) ? p.img : '';
+    if (p && p.img) return p.img;
+    /* 🖼 V91 — payment-link snapshots carry only [name, price, qty], so byId()
+       misses and the pay page showed no saree photo. Match the catalogue by
+       exact name (the one field the link always keeps) and borrow its photo. */
+    const nm = String((i && i.name) || '').trim();
+    if (nm){
+      const hit = (typeof PRODUCTS !== 'undefined' ? PRODUCTS : []).find(x => String(x.name || '').trim() === nm);
+      if (hit && hit.img) return hit.img;
+    }
+    return '';
   }catch(e){ return ''; }
 }
 function payMobileUa(){
@@ -9283,8 +9305,23 @@ function payPaint(){
         '<b>' + money(price * q) + '</b></div>';
     }).join('');
 
+    /* 🖼 V91 (owner: "pay page-la pay pandra saree photo chinnatha snippet
+       iruntha nalla irukum") — a small photo + name + qty + amount card so the
+       customer always sees WHAT she is paying for. */
+    const snipIt = items[0] || {};
+    const snipPic = payItemImg(snipIt);
+    const snip = '<div class="py2-snip">' +
+      (snipPic ? '<img src="' + esc(snipPic) + '" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">'
+               : '<span class="py2-snip-ph" aria-hidden="true">🪷</span>') +
+      '<div><b>' + esc(snipIt.name || L('சேலை', 'చీర', 'ಸೀರೆ', 'Saree', 'സാരി')) + '</b>' +
+      '<small>' + L('அளவு', 'పరిమాణం', 'ಪ್ರಮಾಣ', 'Qty', 'അളവ്') + ' ' + payQtyOf(o) +
+        (snipIt.colour ? ' · ' + esc(snipIt.colour) : '') +
+        (snipIt.sleeve ? ' · 👕 ' + esc(snipIt.sleeve) : '') +
+        (items.length > 1 ? ' · +' + (items.length - 1) + ' ' + L('மேலும்', 'మరో', 'ಇನ್ನಷ್ಟು', 'more', 'കൂടുതൽ') : '') +
+      '</small></div>' +
+      '<b class="py2-snip-a">' + amt(due) + '</b></div>';
     body =
-    '<section class="py2-sum">' +
+    '<section class="py2-sum">' + snip +
       '<span class="py2-chip ' + chip[0] + '">' + chip[1] + '</span>' +
       '<p class="py2-amt" id="payAmt">' + amt(due) + '</p>' +
       '<p class="py2-amtlab">' + (isCod
