@@ -1560,10 +1560,18 @@ function waLiveVideoMsg(p){
 /* 📏 V88 (owner) — every card must answer "length + blouse piece?" before she
    taps. Built ONLY from the product's own fields, and the line disappears
    entirely when the data is missing (never a fake "5.5 m + 0.8 m"). */
+/* 📏 V89 (owner: "6.3+blouse hide pannu") — the raw field says "6.3 m + blouse",
+   which repeated what the 👚 chip already says. The printed length is now the
+   metres only; the blouse piece keeps its own chip / spec row. */
+function lenLabel(p){
+  try{
+    return String((p && p.length) || '').trim().replace(/\s*\+\s*blouse.*$/i, '').trim();
+  }catch(e){ return ''; }
+}
 function cardSpecHTML(p){
   try{
     const bits = [];
-    const len = String((p && p.length) || '').trim();
+    const len = lenLabel(p);
     if (len && len !== '—') bits.push('📏 ' + esc(len));
     if (hasBlousePiece(p)) bits.push('👚 ' + t('blousePiece'));
     if (!bits.length) return '';
@@ -2645,7 +2653,11 @@ function mscCardHTML(p){
       (out ? '<span class="msc-out">' + loc('இருப்பு இல்லை', 'స్టాక్ లేదు', 'ಸ್ಟಾಕ್ ಇಲ್ಲ', 'Out of stock', 'സ്റ്റോക്ക് ഇല്ല') + '</span>' : '') +
     '</a>' +
     '<div class="msc-b">' +
+      /* 🏷️ V89 (owner: "shop page la product title varama SK Sarees nu varuthu") —
+         the card now leads with the real saree name; the store name stays as the
+         small brand line above it, exactly like the marketplace cards do. */
       '<a class="msc-brand" href="' + esc(productUrl(p)) + '">SK Sarees</a>' +
+      '<a class="msc-t" href="' + esc(productUrl(p)) + '">' + esc(String(smartTitle(p)).split(' | ')[0]) + '</a>' +
       '<div class="msc-price"><b>' + money(price) + '</b>' +
         (pct > 0 ? '<s>' + money(mrp) + '</s><em>' + pct + '% off</em>' : '') + '</div>' +
       (offer < price ? '<div class="msc-offer">' + money(offer) + ' ' + loc('1 ஆஃபருடன்', '1 ఆఫర్‌తో', '1 ಆಫರ್ ಜೊತೆ', 'with 1 Special Offer', '1 ഓഫറോടെ') + '</div>' : '') +
@@ -4533,8 +4545,14 @@ function pdSizeSecHTML(p){
     '</div>' +
     (combo
       ? '<h2 style="margin-top:10px">👕 Sleeve Type</h2>' +
-        '<div class="cmb-sizes" id="pdSleeves">' + ['Full Hand', 'Half Hand'].map(s =>
-          '<button type="button" class="cmb-size' + (__pdPick.sleeve === s ? ' on' : '') + '" data-pdsleeve="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>'
+        /* 🧵 V89 (owner): full/half hand is a REQUIRED choice on combos — the red
+           line lives INSIDE this box (standing validation rule: never a popup). */
+        '<div id="pdSleeveWrap" style="border:1.5px solid transparent;border-radius:12px;padding:6px;margin:-6px 0 0">' +
+          '<div class="cmb-sizes" id="pdSleeves">' + ['Full Hand', 'Half Hand'].map(s =>
+            '<button type="button" class="cmb-size' + (__pdPick.sleeve === s ? ' on' : '') + '" data-pdsleeve="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
+          '<div id="pdSleeveErr" hidden style="color:#C1191F;font-weight:800;font-size:.84rem;margin-top:7px">⚠️ ' +
+            loc('Full Hand / Half Hand select செய்யவும்', 'Full Hand / Half Hand select చేయండి', 'Full Hand / Half Hand ಆಯ್ಕೆಮಾಡಿ', 'select Full Hand or Half Hand to continue', 'Full Hand / Half Hand തിരഞ്ഞെടുക്കുക') + '</div>' +
+        '</div>'
       : '') +
     '</div>';
 }
@@ -4556,6 +4574,38 @@ function pdSizeGate(pid){
     try{ (wrap || box).scrollIntoView({ block: 'center', behavior: 'smooth' }); }catch(e){}
     return true;
   }catch(e){ return false; }
+}
+/* 🧵 V89 (owner: "full hand / half hand select pannalana red color error
+   varanum") — combos cannot be added / bought / WhatsApp-ordered until a sleeve
+   type is picked. Same treatment as the V86 size gate: red border + red line
+   INSIDE the sleeve box, scrolled into view. Never a popup, never a toast. */
+function pdSleeveGate(pid){
+  try{
+    if (document.body.dataset.page !== 'product') return false;
+    const p0 = byId(currentProductId());
+    if (!p0 || p0.cat !== 'combo') return false;          /* sleeves = combos only */
+    if (String(currentProductId()) !== String(pid)) return false;
+    const box = document.getElementById('pdSleeves');
+    if (!box) return false;
+    if (__pdPick.sleeve) return false;                    /* she picked — go on */
+    const wrap = document.getElementById('pdSleeveWrap');
+    const err = document.getElementById('pdSleeveErr');
+    if (wrap) wrap.style.borderColor = '#C1191F';
+    if (err) err.hidden = false;
+    box.querySelectorAll('.cmb-size').forEach(b => { b.style.borderColor = '#C1191F'; b.style.color = '#C1191F'; });
+    try{ (wrap || box).scrollIntoView({ block: 'center', behavior: 'smooth' }); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+function pdSleeveClearErr(){
+  try{
+    const wrap = document.getElementById('pdSleeveWrap');
+    const err = document.getElementById('pdSleeveErr');
+    if (wrap) wrap.style.borderColor = 'transparent';
+    if (err) err.hidden = true;
+    const box = document.getElementById('pdSleeves');
+    if (box) box.querySelectorAll('.cmb-size').forEach(b => { b.style.borderColor = ''; b.style.color = ''; });
+  }catch(e){}
 }
 function pdSizeClearErr(){
   try{
@@ -4884,7 +4934,7 @@ function renderProduct(){
         /* 📋 PRODUCT DETAILS — clean rows (spec) */
         '<details class="pd-acc pd-specs" open><summary>📋 ' + loc('தயாரிப்பு விவரங்கள்', 'ఉత్పత్తి వివరాలు', 'ಉత్పನ್ನ ವಿವರಗಳು', 'PRODUCT DETAILS', 'പ്രൊഡക്ട് വിവരങ്ങൾ') + '</summary><ul>' +
           '<li><span>🧵 ' + loc('துணி வகை', 'ఫ్యాబ్రిక్', 'ಫ್ಯಾಬ್ರಿಕ್', 'Fabric', 'തുണി തരം') + '</span><b>' + esc(p.fabric || '—') + '</b></li>' +
-          '<li><span>📏 ' + loc('சேலை நீளம்', 'చీర పొడవు', 'ಸೀರೆ ಉದ್ದ', 'Saree Length', 'സാരി നീളം') + '</span><b>' + esc(p.length || '—') + '</b></li>' +
+          '<li><span>📏 ' + loc('சேலை நீளம்', 'చీర పొడవు', 'ಸೀರೆ ಉದ್ದ', 'Saree Length', 'സാരി നീളം') + '</span><b>' + esc(lenLabel(p) || p.length || '—') + '</b></li>' +
           '<li><span>👩‍🦰 ' + loc('ரவிக்கை', 'బ్లౌజ్', 'ಬ್ಲೌಸ್', 'Blouse', 'ബ്ലൗസ്') + '</span><b>' + esc(p.blouse || '—') + '</b></li>' +
           '<li><span>🎉 ' + loc('சந்தர்ப்பம்', 'సందర్భం', 'ಸಂದರ್ಭ', 'Occasion', 'അവസരം') + '</span><b>' + esc(cat ? cat.name : '—') + '</b></li>' +
           '<li><span>🫧 ' + loc('கழுவும் முறை', 'వాష్ కేర్', 'ವಾಷ್ ಕೇರ್', 'Wash Care', 'വാഷ് കെയർ') + '</span><b>' + esc(p.wash || '—') + '</b></li>' +
@@ -4940,8 +4990,9 @@ function renderProduct(){
     '<div class="sticky-bar sb2 sb3">' +
       '<div class="sb-price"><b id="sbPrice">' + money(p.price) + '</b><small>' +
         loc('முழு UPI • FREE கூரியர்', 'పూర్తి UPI • ఉచిత కొరియర్', 'ಪೂರ್ಣ UPI • ಉಚಿತ ಕೊರಿಯರ್', 'Full UPI • FREE courier', 'പൂർണ്ണ UPI • സൗജന്യ കൊറിയർ') + '</small></div>' +
+      /* 🚫 V89 (owner): the floating bar keeps Price + WhatsApp + Buy Now only —
+         the 🎥 live-video ask lives on the page CTA row, not on the sticky bar. */
       '<a class="btn sb-wa-lbl" id="sbWa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + 'WhatsApp</a>' +
-      '<a class="btn sb-live" id="sbLive" href="' + waLink(waLiveVideoMsg(p)) + '" target="_blank" rel="noopener" title="' + esc(loc('லைவ் வீடியோ கேட்க', 'లైవ్ వీడియో అడగండి', 'ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'Ask for a live video', 'ലൈവ് വീഡിയോ ചോദിക്കൂ')) + '">🎥</a>' +
       '<button type="button" class="btn btn-pd-buy" id="sbBuy" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
     '</div>';
   /* 🔍 V65 — unique title / description / canonical / OG per product.
@@ -5617,7 +5668,10 @@ function coItems(){
       const p = byId(co.buyOnly.id);
       if (!p) return [];
       const off = Math.min(SHARE_MAX, Math.max(0, +(co.buyOnly.off != null ? co.buyOnly.off : ShareDisc.saved(p.id))));
-      return [{ id: p.id, name: p.name, price: Math.max(1, p.price - off), qty: co.buyOnly.qty || 1, colour: co.buyOnly.colour || '' }];
+      /* 🧵 V89 — carry the sleeve too. It was dropped here, so a Buy-Now combo
+         lost its Full Hand / Half Hand pick all the way through checkout, the
+         written order, and the admin order view. */
+      return [{ id: p.id, name: p.name, price: Math.max(1, p.price - off), qty: co.buyOnly.qty || 1, colour: co.buyOnly.colour || '', sleeve: co.buyOnly.sleeve || '' }];
     }
   }catch(e){}
   return Store.cart.slice();
@@ -5953,8 +6007,12 @@ function rvwItemCard(){
         '<div class="rvw-price"><b>' + money(price) + '</b>' +
           (mrp > price ? ' <s>' + money(mrp) + '</s> ' : '') +
           (pct > 0 ? '<em>' + pct + '% Off</em>' : '') + '</div>' +
-        '<small class="rvw-meta">' + loc('அளவு', 'సైజ్', 'ಗಾತ್ರ', 'Size', 'സൈസ്') + ': ' + loc('ஃப்ரீ சைஸ்', 'ఫ్రీ సైజ్', 'ಫ್ರೀ ಸೈಜ್', 'Free Size', 'ഫ്രീ സൈസ്') +
-          ' · ' + loc('எண்ணிக்கை', 'క్యూ', 'ಕ್ವಾ', 'Qty', 'എണ്ണം') + ': ' + (i.qty || 1) + '</small>' +
+        /* 🧵 V89 — show the shopper's real picks. This review line hard-printed
+           "Free Size" even when a colour/sleeve was chosen, so the Full Hand /
+           Half Hand pick vanished before checkout. Now the chosen size/colour
+           and, on combos, the sleeve are shown. */
+        '<small class="rvw-meta">' + loc('அளவு', 'సైజ్', 'ಗಾತ್ರ', 'Size', 'സൈസ്') + ': ' + (i.colour ? esc(String(i.colour)) : loc('ஃப்ரீ சைஸ்', 'ఫ్రీ సైజ్', 'ಫ್ರೀ ಸೈಜ್', 'Free Size', 'ഫ്രീ സൈസ്')) +
+          ' · ' + loc('எண்ணிக்கை', 'క్యూ', 'ಕ್ವಾ', 'Qty', 'എണ്ണം') + ': ' + (i.qty || 1) + (i.sleeve ? ' · 👕 ' + esc(String(i.sleeve)) : '') + '</small>' +
         (off > 0 ? '<small class="rvw-share">🎁 ' + loc('ஷேர் தள்ளுபடி', 'షేర్ డిస్కౌంట్', 'ಶೇರ್ ರಿಯಾಯಿತಿ', 'Share discount', 'ഷെയർ ഡിസ്കൗണ്ട്') + ' −' + money(off) + '</small>' : '') +
       '</div>' +
       '<a class="rvw-go" href="product.html?id=' + encodeURIComponent(i.id) + '" aria-label="View">›</a>' +
@@ -7669,6 +7727,7 @@ document.addEventListener('click', function(e){
     const sel = document.getElementById('pdSelColour');
     if (sel && sel.value) colour = sel.value;
     if (pdSizeGate(add.dataset.add)) return;      /* 🔴 V86: pick a shirt size first */
+    if (pdSleeveGate(add.dataset.add)) return;    /* 🧵 V89: …and the sleeve type */
     const slv = document.getElementById('pdSelSleeve');
     addToCart(add.dataset.add, qty, colour, (slv && slv.value) || '');
     /* 🛒 upsell "add more" on the cart page: refresh totals instantly so the
@@ -7682,7 +7741,7 @@ document.addEventListener('click', function(e){
   }
   /* 💬 V86 — the PDP WhatsApp-order link obeys the size gate too */
   const pwa = e.target.closest('a.pd-wa-big, .pd-wa-outline');
-  if (pwa && pdSizeGate(currentProductId())){ e.preventDefault(); return; }
+  if (pwa && (pdSizeGate(currentProductId()) || pdSleeveGate(currentProductId()))){ e.preventDefault(); return; }
   /* 🎨 colour chip on product page */
   /* 🧵 V83 — combo size + sleeve pickers on the product page */
   const pdz = e.target.closest('[data-pdsize]');
@@ -7698,6 +7757,7 @@ document.addEventListener('click', function(e){
   const psl = e.target.closest('[data-pdsleeve]');
   if (psl){
     __pdPick.sleeve = (__pdPick.sleeve === psl.dataset.pdsleeve ? '' : psl.dataset.pdsleeve);
+    if (__pdPick.sleeve) pdSleeveClearErr();      /* 🧵 V89 */
     const hid = document.getElementById('pdSelSleeve'); if (hid) hid.value = __pdPick.sleeve;
     document.querySelectorAll('#pdSleeves .cmb-size').forEach(b => b.classList.toggle('on', b.dataset.pdsleeve === __pdPick.sleeve));
     return;
@@ -7726,6 +7786,7 @@ document.addEventListener('click', function(e){
     const c = document.getElementById('pdSelColour');
     const sl = document.getElementById('pdSelSleeve');
     if (pdSizeGate(pb.dataset.buynow)) return;    /* 🔴 V86: pick a shirt size first */
+    if (pdSleeveGate(pb.dataset.buynow)) return;  /* 🧵 V89: …and the sleeve type */
     const q = document.getElementById('qtyVal');
     const qty = q ? Math.max(1, Math.min(10, +q.textContent || 1)) : Math.max(1, +pb.dataset.qty || 1);
     buyNowGo(pBn.id, qty, (c && c.value) || '', (sl && sl.value) || '');

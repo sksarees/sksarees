@@ -509,7 +509,10 @@ async function adminInit(){
   try{ purgeOldOrders(30); }catch(e){}   /* auto-delete orders older than 30 days */
   try{ Sync.run(); }catch(e){}
   /* Admin Products: Firestore is the only source. Never merge GitHub catalog or local product cache. */
-  if (document.body && document.body.dataset.page === 'admin'){ try{ PRODUCTS = []; localStorage.removeItem('sk_products'); localStorage.removeItem('sk_products_cloud'); Sync.pullProducts(); }catch(e){} }
+  /* 🚫 V86 — Firestore is the only source here AND the admin no longer touches
+     the customer's device caches (sk_products / sk_products_cloud): they stay
+     intact for the storefront and simply never feed this console. */
+  if (document.body && document.body.dataset.page === 'admin'){ try{ PRODUCTS = []; Sync.pullProducts(); }catch(e){} }
   /* 🔑 V77 — ONE LOGIN, EVER. The V74 local gate is gone; Firebase Auth is the
      only door. It restores a saved session on every visit, so a returning owner
      is asked nothing and a first visit is asked exactly once.
@@ -767,11 +770,16 @@ function adminStartCloud(){
       ordersLoaded = true; ordersCloudErr = '';
       watchNewOrders(fsOrders);                    /* 🔔 new order alert */
       if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
+      /* 🧭 V87 — the business dashboard is fed by these orders, so it repaints
+         the moment Firestore answers (no stale zeros on a cold open). */
+      if (adminTab === 'dashboard'){ try{ renderDashboard(); }catch(e){} }
+      try{ updAlertBadge(); }catch(e){}
     }, err => {
       if (!err){ ordersLoaded = true; ordersCloudErr = ''; return; }
       ordersCloudErr = String((err && err.message) || err).slice(0, 140);
       ordersLoaded = true;
       if (adminTab === 'orders'){ renderFilters(); renderOrderList(); }
+      if (adminTab === 'dashboard'){ try{ renderDashboard(); }catch(e){} }
     });
     /* 💳 V67 — customer payment claims, fetched once (no extra listener) */
     try{ FS.listClaims().then(l => { fsClaims = l || []; ooMergeClaims(fsOrders, fsClaims); if (adminTab === 'orders'){ renderFilters(); renderOrderList(); } }).catch(() => {}); }catch(e){}
@@ -814,62 +822,13 @@ function adminStartCloud(){
    about and no device can be "in the panel but not connected" any more. Kept as a
    function returning '' because older builds referenced it, and an empty string
    leaves the layout exactly as a connected owner always saw it. */
-function adminConnectBanner(){ return ''; }
-
-function renderAdmin(){
-  const app = document.getElementById('adminApp'); if (!app) return;
-  /* 🚚 V77 — NEW SHELL. Three groups, THIRTEEN facilities. The previous bar had
-     nine buttons while switchTab() understood thirteen: Leads, Push, Meta Ads and
-     V78 (owner): the Marketing group is GONE — Leads, Push, Meta Ads and Status
-     Posts were removed from the panel entirely, renderers and helpers included,
-     so NINE facilities remain (Sales 5 + Catalogue 4). The storefront still
-     collects leads and abandoned carts still land in Firestore — only the admin
-     screens are gone. Navigation is ONE delegated listener on #admNav, so
-     re-rendering the shell can never leak duplicate handlers.                */
-  const GROUPS = [
-    ['Sales',     [['orders','📋','Orders'], ['dashboard','📊','Dashboard'], ['manual','📝','Manual Order'], ['coupons','🎟️','Coupons'], ['resellers','💰','Resellers']]],
-    ['Catalogue', [['products','🛍️','Products'], ['bulk','📥','Bulk Edit'], ['feed','📦','Catalog'], ['reviews','⭐','Reviews']]],
-  ];
-  const TABID = { orders:'tabOrders', dashboard:'tabDashboard', manual:'tabManual', coupons:'tabCoupons',
-                  resellers:'tabResellers', products:'tabProducts', bulk:'tabBulk', feed:'tabFeed',
-                  reviews:'tabReviews' };
-  const nav = GROUPS.map(g =>
-    '<div class="adm-grp"><span class="adm-grp-h">' + g[0] + '</span><div class="adm-grp-b">' +
-    g[1].map(t =>
-      '<button type="button" class="admin-tab' + (adminTab === t[0] ? ' on' : '') + '" id="' + TABID[t[0]] +
-      '" data-admtab="' + t[0] + '"><span class="at-ic">' + t[1] + '</span><span class="at-tx">' + t[2] + '</span></button>'
-    ).join('') + '</div></div>').join('');
-  /* header shows WHO is signed in — with one door there is no second identity
-     to reconcile, so the e-mail IS the Firebase account. Escaped: it is data. */
-  const who = String(ADMIN_CONNECT.email() || 'signed in').replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  app.innerHTML =
-    '<div class="admin-top"><div style="display:flex;gap:10px;align-items:center"><span class="admin-logo">' + SK_LOGOIMG + '</span><div><span class="admin-eyebrow">SK SAREES • STORE CONTROL</span><h1>Store Admin</h1>' +
-      '<p class="admin-sub">One login, every tool — orders and catalogue.</p></div></div>' +
-    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-      '<button type="button" class="btn btn-outline btn-sm" id="btnAlerts" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">🔔 Alerts</button>' +
-      /* ☁️ the cloud-sync status pill adminStartCloud() writes into (:689).
-         It shipped in every build since V66; the V77 shell must not drop it. */
-      '<span class="sync-pill online" id="cloudPill">💾 Saved on device</span>' +
-      '<button type="button" class="btn btn-outline btn-sm" id="logoutBtn" style="width:auto;min-width:0;padding:5px 10px;font-size:.72rem">Logout · ' + who + '</button>' +
-    /* ⚠️ that </div> closes .admin-top itself. The banner is
-       position:relative + overflow:hidden in style.css, so if the nav and the tab
-       body end up INSIDE it, the banner covers them and eats every tap. */
-    '</div></div>' +
-    '<nav class="adm-nav" id="admNav" aria-label="Admin sections">' + nav + '</nav>' +
-    '<div id="tabBody"></div>';
-  /* Pull custom Firestore categories once for the admin category manager. */
-  try{ if(FS.enabled()) FS._getDb().then(db=>{ if(!db)return; db.collection('categories').get().then(q=>{ q.forEach(d=>{const c=d.data()||{}; if(c.slug && !CATEGORIES.some(x=>x.slug===c.slug)) CATEGORIES.push(c); }); }); }).catch(()=>{}); }catch(e){}
-  const navEl = document.getElementById('admNav');
-  if (navEl) navEl.addEventListener('click', e => {
-    const b = e.target.closest('[data-admtab]');
-    if (b){ e.preventDefault(); switchTab(b.getAttribute('data-admtab')); }
-  });
-  injectAdminBnav();   /* 📱 V82 — Home · Orders · Products · Menu */
-  /* 🔑 V77 — logout ends the FIREBASE session, which is now the only session.
-     The V74 local cookie had nothing left to clear. */
-  document.getElementById('logoutBtn').addEventListener('click', () => {
-    const lb = document.getElementById('logoutBtn');
-    if (lb){ lb.disabled = true; lb.textContent = 'Signing out\u2026'; }
+/* 🔑 V77 — logout ends the FIREBASE session, which is now the only session.
+   V87: three surfaces can sign out (sidebar, profile menu, welcome card) — one
+   binder, one awaited SDK call. */
+function bindLogout(lb){
+  if (!lb) return;
+  lb.addEventListener('click', () => {
+    lb.disabled = true; lb.textContent = 'Signing out\u2026';
     __adminEntered = false;
     try{ LS.set('sk_admin', '0'); }catch(e){}
     /* ⚠️ ADMIN_CONNECT.signOut() does NOT return its promise, and reloading
@@ -885,8 +844,121 @@ function renderAdmin(){
       if (p && p.then) p.then(finish, finish); else finish();
     }catch(e){ finish(); }
   });
+}
+/* 🔔 V87 — unread count on the bell: alert events newer than the last time the
+   owner opened the panel. Real events only (orders / payments / parcels). */
+function updAlertBadge(){
+  try{
+    const b = document.getElementById('alertBadge'); if (!b) return;
+    const seen = +localStorage.getItem('sk_admin_alerts_seen') || 0;
+    const n = adminAlertEvents().filter(e => (+new Date(e.ago) || 0) > seen).length;
+    b.textContent = n > 99 ? '99+' : String(n);
+    b.hidden = !n;
+  }catch(e){}
+}
+function adminConnectBanner(){ return ''; }
+
+function renderAdmin(){
+  const app = document.getElementById('adminApp'); if (!app) return;
+  /* 🚚 V77 — NEW SHELL. Three groups, THIRTEEN facilities. The previous bar had
+     nine buttons while switchTab() understood thirteen: Leads, Push, Meta Ads and
+     V78 (owner): the Marketing group is GONE — Leads, Push, Meta Ads and Status
+     Posts were removed from the panel entirely, renderers and helpers included,
+     so NINE facilities remain (Sales 5 + Catalogue 4). The storefront still
+     collects leads and abandoned carts still land in Firestore — only the admin
+     screens are gone. Navigation is ONE delegated listener on #admNav, so
+     re-rendering the shell can never leak duplicate handlers.                */
+  const GROUPS = [
+    ['Sales',     [['dashboard','📊','Dashboard'], ['orders','📋','Orders'], ['manual','📝','Manual Order'], ['coupons','🎟️','Coupons'], ['resellers','💰','Resellers']]],
+    ['Catalogue', [['products','🛍️','Products'], ['bulk','📥','Bulk Edit'], ['feed','📦','Catalog'], ['reviews','⭐','Reviews']]],
+    /* 🧭 V87 — the reference console's Customers + Settings, wired to REAL data
+       (buyers derived from orders ∪ Firestore customers; settings = account +
+       every remaining facility, so nothing is buried on a phone). */
+    ['Manage',    [['customers','👥','Customers'], ['settings','⚙️','Settings']]],
+  ];
+  const TABID = { orders:'tabOrders', dashboard:'tabDashboard', manual:'tabManual', coupons:'tabCoupons',
+                  resellers:'tabResellers', products:'tabProducts', bulk:'tabBulk', feed:'tabFeed',
+                  reviews:'tabReviews', customers:'tabCustomers', settings:'tabSettings' };
+  const nav = GROUPS.map(g =>
+    '<div class="adm-grp"><span class="adm-grp-h">' + g[0] + '</span><div class="adm-grp-b">' +
+    g[1].map(t =>
+      '<button type="button" class="admin-tab' + (adminTab === t[0] ? ' on' : '') + '" id="' + TABID[t[0]] +
+      '" data-admtab="' + t[0] + '"><span class="at-ic">' + t[1] + '</span><span class="at-tx">' + t[2] + '</span></button>'
+    ).join('') + '</div></div>').join('');
+  /* header shows WHO is signed in — with one door there is no second identity
+     to reconcile, so the e-mail IS the Firebase account. Escaped: it is data. */
+  const who = String(ADMIN_CONNECT.email() || 'signed in').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const initial = String(who || 'A').charAt(0).toUpperCase();
+  /* 🧭 V87 SHELL — navy sidebar on desktop, navy header + drawer + bottom nav on
+     phones (owner's reference). Same #admNav buttons, same ids, same delegated
+     listener: every V77–V86 test hook keeps working. */
+  app.innerHTML =
+    '<div class="admx">' +
+      '<aside class="admx-side" id="admSide">' +
+        '<div class="admx-brand"><span class="admin-logo">' + SK_LOGOIMG + '</span><div><b>SK Sarees</b><span class="admin-eyebrow">Store Control</span></div></div>' +
+        '<p class="admin-sub admx-tagline">One login, every tool — orders and catalogue.</p>' +
+        '<nav class="adm-nav admx-snav" id="admNav" aria-label="Admin sections">' + nav + '</nav>' +
+        '<div class="admx-side-ft"><div class="admx-user">👤<small id="admWho">' + who + '</small></div>' +
+          '<span class="sync-pill online" id="cloudPill">💾 Saved on device</span>' +
+          '<button type="button" class="admx-sideout" id="logoutBtn">⎋ Logout</button></div>' +
+      '</aside>' +
+      '<div class="admx-main" id="admMain">' +
+        '<header class="admin-top admx-top">' +
+          '<button type="button" class="admx-ham" id="admHam" aria-label="Open menu"><span></span><span></span><span></span></button>' +
+          '<div class="admx-brand-c"><span class="admin-logo">' + SK_LOGOIMG + '</span><b>SK Sarees</b></div>' +
+          '<div class="admx-top-act">' +
+            '<button type="button" class="admx-bell" id="btnAlerts" aria-label="Notifications"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true" style="color:#fff"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm8-5v-1l-1.5-1.5V10a6.5 6.5 0 0 0-5-6.32V3a1.5 1.5 0 0 0-3 0v.68a6.5 6.5 0 0 0-5 6.32v4.5L4 16v1z"/></svg><span class="admx-badge" id="alertBadge" hidden>0</span></button>' +
+            '<button type="button" class="admx-prof" id="admProfile" aria-label="Admin profile">' + esc(initial) + '</button>' +
+          '</div>' +
+        '</header>' +
+        '<div id="tabBody" class="admx-body"></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="admx-scrim" id="admScrim" hidden></div>';
+  /* Pull custom Firestore categories once for the admin category manager. */
+  try{ if(FS.enabled()) FS._getDb().then(db=>{ if(!db)return; db.collection('categories').get().then(q=>{ q.forEach(d=>{const c=d.data()||{}; if(c.slug && !CATEGORIES.some(x=>x.slug===c.slug)) CATEGORIES.push(c); }); }); }).catch(()=>{}); }catch(e){}
+  const navEl = document.getElementById('admNav');
+  if (navEl) navEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-admtab]');
+    if (b){ e.preventDefault(); switchTab(b.getAttribute('data-admtab')); }
+  });
+  injectAdminBnav();   /* 📱 V87 — Dashboard · Orders · Products · Customers · Settings */
+  /* 🍔 V87 drawer + scrim */
+  const ham = document.getElementById('admHam'), scrim = document.getElementById('admScrim'), side = document.getElementById('admSide');
+  if (ham) ham.addEventListener('click', () => {
+    const nv2 = document.getElementById('admNav'); if (!nv2 || !side) return;
+    const open = side.classList.toggle('admx-open');
+    nv2.classList.toggle('adm-nav-open', open);   /* V82 pin: the nav still carries the state */
+    if (scrim) scrim.hidden = !open;
+  });
+  if (scrim) scrim.addEventListener('click', closeDrawer);
+  /* 👤 V87 profile menu: who is signed in + logout (same awaited Firebase signOut) */
+  const prof = document.getElementById('admProfile');
+  if (prof) prof.addEventListener('click', () => {
+    const old = document.getElementById('admProfMenu');
+    if (old){ old.remove(); return; }
+    const rr = prof.getBoundingClientRect();
+    const mn = document.createElement('div');
+    mn.id = 'admProfMenu';
+    mn.setAttribute('style', 'position:fixed;top:' + Math.round(rr.bottom + 8) + 'px;right:' + Math.max(8, Math.round((window.innerWidth || 360) - rr.right)) + 'px;z-index:90;background:#fff;border:1px solid var(--line,#E2ECE9);border-radius:14px;box-shadow:0 14px 38px rgba(7,29,58,.22);min-width:220px;overflow:hidden');
+    mn.innerHTML =
+      '<div style="padding:11px 14px;border-bottom:1px solid var(--line,#E2ECE9);background:#F6F9FC"><b style="font-size:.82rem">Admin</b><br><small class="muted" style="word-break:break-all">' + who + '</small></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="logoutBtn3" style="width:100%;border:0;border-radius:0;justify-content:flex-start;color:#C1191F;font-weight:800">⎋ Logout</button>';
+    document.body.appendChild(mn);
+    bindLogout(document.getElementById('logoutBtn3'));
+    setTimeout(() => {
+      const close = e2 => { if (!mn.contains(e2.target) && e2.target !== prof){ mn.remove(); document.removeEventListener('click', close); } };
+      document.addEventListener('click', close);
+    }, 0);
+  });
+  bindLogout(document.getElementById('logoutBtn'));
   const ab = document.getElementById('btnAlerts');
-  if (ab) ab.addEventListener('click', () => enableAdminAlerts());
+  if (ab) ab.addEventListener('click', () => {
+    try{ localStorage.setItem('sk_admin_alerts_seen', String(Date.now())); }catch(e){}
+    updAlertBadge();
+    enableAdminAlerts();
+  });
+  updAlertBadge();
   /* Firestore: quiet status + live orders/reviews */
   ordersLoaded = !FS.enabled();   /* 💾 device-only mode has nothing to wait for */
   adminStartCloud();   /* ☁️ V72 — restartable cloud listeners */
@@ -897,29 +969,38 @@ function renderAdmin(){
     if (sm) sm.innerHTML = '<b style="color:var(--green)">✅ Database synced — collections created/updated.</b>';
     toast('🗄️ Firestore collections synced');
   });
-  switchTab('orders');
+  switchTab('dashboard');   /* 🧭 V87 — the business dashboard is the landing tab */
 }
 
 /* 📱 V82 (owner spec §10) — fixed mobile bottom navigation for the console:
    Home · Orders · Products · Menu. Orders stays the primary screen; the Menu
    button opens the full section list as a drawer instead of crowding the top. */
+/* 🎨 V89 — solid monochrome bottom-tab glyphs (mock-matched, emoji-free). */
+const NAV_SVG = {
+  home: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 3 3 10.5h2.5V21h5v-6h3v6h5V10.5H21z"/></svg>',
+  clip: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M19 3h-4.18A3 3 0 0 0 12 1a3 3 0 0 0-2.82 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM8 9h8v2H8zm0 4h8v2H8zm0 4h5v2H8z"/></svg>',
+  box:  '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 1.8 2.6 6.9v10.2L12 22.2l9.4-5.1V6.9L12 1.8zm0 2.3 6.6 3.6L12 11.3 5.4 7.7 12 4.1zM4.6 8.9l6.4 3.5v7.1l-6.4-3.5V8.9zm14.8 0v7.1l-6.4 3.5v-7.1l6.4-3.5z"/></svg>',
+  ppl:  '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05A4.6 4.6 0 0 1 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94a7.5 7.5 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.65 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.61.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54a7.3 7.3 0 0 0 1.62-.94l2.39.96c.23.09.47 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>'
+};
 function injectAdminBnav(){
   try{
     if (document.getElementById('admBnav')) return;
     const nv = document.createElement('nav');
     nv.id = 'admBnav'; nv.className = 'adm-bnav'; nv.setAttribute('aria-label', 'Admin sections');
+    /* 🎨 V89 — solid vector tab glyphs like the owner's photo. Emojis showed as
+       blank boxes on some devices and never matched the mock's flat icons;
+       currentColor lets the active-tab blue / idle grey flow through. */
+    /* 📱 V87 (owner reference): FIVE touch tabs — Dashboard · Orders · Products ·
+       Customers · Settings. The old ☰ Menu button lives in the header now. */
     nv.innerHTML =
-      '<button type="button" class="abn" data-admtab="dashboard">🏠<span>Home</span></button>' +
-      '<button type="button" class="abn" data-admtab="orders">📦<span>Orders</span></button>' +
-      '<button type="button" class="abn" data-admtab="products">🛍️<span>Products</span></button>' +
-      '<button type="button" class="abn" id="admBnavMenu">☰<span>Menu</span></button>';
+      '<button type="button" class="abn" data-admtab="dashboard">' + NAV_SVG.home + '<span>Dashboard</span></button>' +
+      '<button type="button" class="abn" data-admtab="orders">' + NAV_SVG.clip + '<span>Orders</span></button>' +
+      '<button type="button" class="abn" data-admtab="products">' + NAV_SVG.box + '<span>Products</span></button>' +
+      '<button type="button" class="abn" data-admtab="customers">' + NAV_SVG.ppl + '<span>Customers</span></button>' +
+      '<button type="button" class="abn" data-admtab="settings">' + NAV_SVG.gear + '<span>Settings</span></button>';
     document.body.appendChild(nv);
     nv.addEventListener('click', e => {
-      if (e.target.closest('#admBnavMenu')){
-        const nav = document.getElementById('admNav');
-        if (nav) nav.classList.toggle('adm-nav-open');
-        return;
-      }
       const b = e.target.closest('[data-admtab]');
       if (b){ switchTab(b.getAttribute('data-admtab')); }
     });
@@ -933,8 +1014,14 @@ function updAdminBnav(){
 }
 function switchTab(t){
   adminTab = t;
-  try{ updAdminBnav(); const nv = document.getElementById('admNav'); if (nv) nv.classList.remove('adm-nav-open'); }catch(e){}
-  ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabResellers','tabFeed','tabCoupons','tabDashboard'].forEach(id => {
+  try{
+    updAdminBnav();
+    const nv = document.getElementById('admNav'); if (nv) nv.classList.remove('adm-nav-open');
+    /* 📱 V87 — choosing a section slides the phone drawer shut */
+    const sd = document.getElementById('admSide'); if (sd) sd.classList.remove('admx-open');
+    const sc = document.getElementById('admScrim'); if (sc) sc.hidden = true;
+  }catch(e){}
+  ['tabOrders','tabManual','tabProducts','tabBulk','tabReviews','tabCustomers','tabSettings','tabResellers','tabFeed','tabCoupons','tabDashboard'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('on', id === 'tab' + t[0].toUpperCase() + t.slice(1));
   });
@@ -948,65 +1035,213 @@ function switchTab(t){
     else if (t === 'coupons') renderCoupons();
     else if (t === 'resellers') renderResellers();
     else if (t === 'feed') renderFeed();
+    else if (t === 'customers') renderCustomers();
+    else if (t === 'settings') renderSettings();
     else if (t === 'dashboard') renderDashboard();
   }catch(e){ body.innerHTML = '<div class="empty"><div class="e-ic">⚠️</div><b>Could not load</b></div>'; }
 }
 
-function renderDashboard(){
-  const all = adminAllOrders();
-  const o = all;
-  const sales = o.reduce((s2, x) => s2 + ((x.totals || {}).grand || 0), 0);
-  const dayMap = {}; const weekMap = {};
-  o.forEach(x => {
-    const d = new Date(x.date || x.createdAt || 0);
-    if (isNaN(d.getTime())) return;
-    const dayKey = d.toISOString().slice(0, 10);
-    dayMap[dayKey] = (dayMap[dayKey] || 0) + ((x.totals || {}).grand || 0);
-    const wk = new Date(d.getFullYear(), 0, 1);
-    const weekNo = Math.ceil((((d - wk) / 864e5) + wk.getDay() + 1) / 7);
-    const wkKey = d.getFullYear() + '-W' + String(weekNo).padStart(2, '0');
-    weekMap[wkKey] = (weekMap[wkKey] || 0) + ((x.totals || {}).grand || 0);
+/* ══════════════════════ 🧭 V87 BUSINESS DASHBOARD ══════════════════════
+   Premium mobile-first console (owner's reference): welcome head, four real
+   KPI cards, ranged sales chart, top sellers, quick actions — then every
+   pre-V87 dashboard block (pipeline chips, engagement rankings, resellers,
+   Firestore sync, run-book) kept below, so no capability is lost.
+   EVERY number comes from Firestore orders / customers / counters — never a
+   demo value. Growth % appears ONLY when a previous period really has data. */
+function admOrderDate(o){
+  const d = new Date(o.paidAt || o.confirmedAt || o.createdAt || o.date || 0);
+  return isNaN(d.getTime()) ? null : d;
+}
+function admIsSale(o){   /* ✅ successful payment, parcel not cancelled/returned */
+  const k = ooStatusKey(o);
+  return !!o.paidConfirmed && k !== 'cancelled' && k !== 'returned';
+}
+/* growth vs the previous window of the same length; null when history is empty */
+function admGrowth(all, days, pick){
+  const now = Date.now(), cur0 = now - days * 864e5, prev0 = cur0 - days * 864e5;
+  let cur = 0, prev = 0;
+  (all || []).forEach(o => {
+    const d = admOrderDate(o); if (!d) return;
+    const v = pick(o); const ts = d.getTime();
+    if (ts >= cur0) cur += v; else if (ts >= prev0) prev += v;
   });
-  const dayKeys = Object.keys(dayMap).sort().slice(-14);
-  const weekKeys = Object.keys(weekMap).sort().slice(-8);
-  const barChart = (keys, map) => {
-    const vals = keys.map(k => map[k] || 0);
-    const max = Math.max.apply(null, vals.concat([1]));
-    return '<div style="display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:8px">' + keys.map((k, i) => {
-      const h = Math.max(3, Math.round((vals[i] / max) * 110));
-      return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0"><div style="width:100%;background:linear-gradient(180deg,var(--maroon),var(--maroon-d));border-radius:6px 6px 0 0;height:' + h + 'px" title="' + esc(k) + ': ' + money(vals[i]) + '"></div><span style="font-size:.58rem;color:var(--muted);white-space:nowrap;overflow:hidden;max-width:100%">' + esc(k.slice(5)) + '</span></div>';
-    }).join('') + '</div>';
+  if (!prev) return null;
+  return Math.round(((cur - prev) / prev) * 100);
+}
+/* ranged sales series — verified payments only, bucketed by range */
+function admSeries(all, range){
+  const now = new Date(); now.setHours(23, 59, 59, 999);
+  const buckets = [], labels = [];
+  const add = (key, label) => { buckets.push(key); labels.push(label); };
+  if (range === '90'){
+    for (let w = 12; w >= 0; w--){ const d = new Date(now - w * 7 * 864e5); add(d.toISOString().slice(0, 10) + '/W', 'W' + (13 - w)); }
+  } else if (range === '365'){
+    for (let m = 11; m >= 0; m--){ const d = new Date(now.getFullYear(), now.getMonth() - m, 1); add(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), d.toLocaleString('en', { month: 'short' })); }
+  } else {
+    const n = range === '7' ? 7 : 30;
+    for (let d0 = n - 1; d0 >= 0; d0--){ const d = new Date(now - d0 * 864e5); add(d.toISOString().slice(0, 10), d.toLocaleString('en', { day: '2-digit', month: 'short' })); }
+  }
+  const val = {}; buckets.forEach(k => { val[k] = 0; });
+  (all || []).forEach(o => {
+    if (!admIsSale(o)) return;
+    const d = admOrderDate(o); if (!d) return;
+    let key = null;
+    if (range === '90'){
+      const diff = Math.floor((now - d) / 864e5);
+      const w = Math.floor(diff / 7);
+      if (w >= 0 && w <= 12) key = buckets[12 - w];
+    } else if (range === '365'){
+      const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      if (val[k] !== undefined) key = k;
+    } else {
+      const k = d.toISOString().slice(0, 10);
+      if (val[k] !== undefined) key = k;
+    }
+    if (key) val[key] += ooGrand(o);
+  });
+  return { labels: labels, vals: buckets.map(k => Math.round(val[k])), total: buckets.reduce((s, k) => s + val[k], 0) };
+}
+/* clean inline-SVG area chart — no library, no network, crisp on any phone */
+function admChartSVG(s){
+  const W = 640, H = 250, L = 46, R = 18, T = 26, B = 34;
+  const vals = s.vals, n = vals.length;
+  const max = Math.max.apply(null, vals.concat([1]));
+  const niceMax = (function(){ const p = Math.pow(10, Math.floor(Math.log10(max))); const u = max / p; return (u <= 1 ? 1 : u <= 2 ? 2 : u <= 5 ? 5 : 10) * p; })();
+  const x = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const y = v => T + (1 - v / niceMax) * (H - T - B);
+  const pts = vals.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
+  const area = 'M' + x(0).toFixed(1) + ',' + y(0).toFixed(1) + ' L' + pts.split(' ').join(' L') + ' L' + x(n - 1).toFixed(1) + ',' + y(0).toFixed(1) + ' Z';
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => {
+    const v = Math.round(niceMax * f);
+    return '<line x1="' + L + '" y1="' + y(v).toFixed(1) + '" x2="' + (W - R) + '" y2="' + y(v).toFixed(1) + '" stroke="#E6EDF5" stroke-width="1"/>' +
+      '<text x="' + (L - 8) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#8AA0B8">' + (v >= 1000 ? (v / 1000) + 'k' : v) + '</text>';
+  }).join('');
+  const lx = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i).map(i =>
+    '<text x="' + x(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="#8AA0B8">' + esc(s.labels[i]) + '</text>').join('');
+  const last = vals[n - 1] || 0;
+  const bx = Math.min(W - R - 96, Math.max(L, x(n - 1) - 48));
+  const by = Math.max(2, y(last) - 30);
+  const bubble = '<g><rect x="' + bx + '" y="' + by + '" width="96" height="22" rx="11" fill="#2563EB"/>' +
+    '<text x="' + (bx + 48) + '" y="' + (by + 15) + '" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">₹' + last.toLocaleString('en-IN') + '</text></g>';
+  const dots = vals.map((v, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="' + (n > 40 ? 2 : 3.2) + '" fill="#fff" stroke="#2563EB" stroke-width="2"><title>' + esc(s.labels[i]) + ': ₹' + v.toLocaleString('en-IN') + '</title></circle>').join('');
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="Sales chart">' +
+    '<defs><linearGradient id="admGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563EB" stop-opacity=".22"/><stop offset="1" stop-color="#2563EB" stop-opacity="0"/></linearGradient></defs>' +
+    ticks + '<path d="' + area + '" fill="url(#admGrad)"/>' +
+    '<polyline points="' + pts + '" fill="none" stroke="#2563EB" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>' +
+    dots + bubble + lx + '</svg>';
+}
+function admTopProds(all){
+  const map = {};
+  (all || []).forEach(o => {
+    const k = ooStatusKey(o);
+    if (k === 'cancelled' || k === 'returned') return;
+    (o.items || []).forEach(i => {
+      const id = String(i.id || i.sku || i.name || '');
+      if (!id) return;
+      map[id] = map[id] || { id: id, name: i.name || id, qty: 0, rev: 0 };
+      map[id].qty += (+i.qty || 1);
+      map[id].rev += ((+i.price || 0) * (+i.qty || 1));
+    });
+  });
+  return Object.values(map).sort((a, b) => b.qty - a.qty);
+}
+function admGrowthChip(g){
+  if (g === null || g === undefined) return '<span class="dstat-sub">no earlier period yet</span>';
+  const up = g >= 0;
+  return '<span class="dstat-g" style="color:' + (up ? '#0E7D46' : '#C1191F') + '">' + (up ? '↑ +' : '↓ ') + g + '% vs prev period</span>';
+}
+function renderDashboard(){
+  /* 🧭 V87 — real product images/prices need the Firestore catalogue */
+  try{ if (FS.enabled() && !__adminProductsLoaded && !__adminProductsLoading) loadAdminProducts(); }catch(e){}
+  const all = adminAllOrders(true);   /* lifetime — the KPI cards say "Total" */
+  const kpi = ooKpiCounts(all);
+  const range0 = window.__dashRange || '30';
+  const ser = admSeries(all, range0);
+  const tops = admTopProds(all).slice(0, 5);
+  const topsAll = admTopProds(all);
+  const who = String(ADMIN_CONNECT.email() || 'Admin').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const initial = String(ADMIN_CONNECT.email() || 'A').charAt(0).toUpperCase();
+  const gOrders = admGrowth(all, 30, () => 1);
+  const gSales = admGrowth(all, 30, o => admIsSale(o) ? ooGrand(o) : 0);
+  const money0 = v => '₹' + Math.round(v || 0).toLocaleString('en-IN');
+  /* ── the four KPI cards: orders + sales are synchronous (orders already
+       loaded); customers + visitors resolve from Firestore with a skeleton ── */
+  /* 📱 V89 (owner reference photo): white vector glyphs on solid circles + a
+     pastel card tint per KPI — no emoji, so the icons render on every device. */
+  /* 🎨 V89 — solid monochrome quick-action glyphs (mock-matched, emoji-free). */
+const QA_SVG = {
+  box:  '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 1.8 2.6 6.9v10.2L12 22.2l9.4-5.1V6.9L12 1.8zm0 2.3 6.6 3.6L12 11.3 5.4 7.7 12 4.1zM4.6 8.9l6.4 3.5v7.1l-6.4-3.5V8.9zm14.8 0v7.1l-6.4 3.5v-7.1l6.4-3.5z"/></svg>',
+  cart: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 18c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm10 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.6-1.35 2.44C5.09 14.32 5 14.65 5 15c0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1z"/></svg>',
+  tag:  '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21.41 11.58l-9-9A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .55.22 1.05.59 1.42l9 9a2 2 0 0 0 2.82 0l7-7a2 2 0 0 0 0-2.84zM5.5 7A1.5 1.5 0 1 1 7 5.5 1.5 1.5 0 0 1 5.5 7z"/></svg>',
+  bars: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="4" y="11" width="4.4" height="9" rx="1.6"/><rect x="9.8" y="4" width="4.4" height="16" rx="1.6"/><rect x="15.6" y="13.5" width="4.4" height="6.5" rx="1.6"/></svg>'
+};
+const IC = {
+    bag:  '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7.5h12l1.2 12.5H4.8L6 7.5z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></svg>',
+    rupee:'<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M7 4.5h10M7 9h10M9 4.5c4.6 0 6.8 1.5 6.8 4.5S13.6 13.5 9 13.5H7.5L16 20"/></svg>',
+    ppl:  '<svg viewBox="0 0 24 24" width="21" height="21" fill="#fff" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><circle cx="16.6" cy="9.2" r="2.5"/><path d="M3.6 19.5c0-3 2.4-5 5.4-5s5.4 2 5.4 5v.5H3.6v-.5z"/><path d="M15.9 14.6c2.7.3 4.6 2.1 4.6 4.5v.9h-3.6v-.9c0-1.7-.5-3.2-1.4-4.5h.4z"/></svg>',
+    eye:  '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M2.5 12S6 6.2 12 6.2 21.5 12 21.5 12 18 17.8 12 17.8 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6" fill="#fff" stroke="none"/></svg>'
   };
-  const prodMap = {};
-  o.forEach(x => (x.items || []).forEach(i => {
-    prodMap[i.id] = prodMap[i.id] || { name: i.name, qty: 0, rev: 0 };
-    prodMap[i.id].qty += (i.qty || 1);
-    prodMap[i.id].rev += ((i.price || 0) * (i.qty || 1));
-  }));
-  const topProds = Object.values(prodMap).sort((a, b) => b.rev - a.rev).slice(0, 8);
-  const rsMap = {};
-  o.forEach(x => { if (x.reseller && x.reseller.code){ rsMap[x.reseller.code] = rsMap[x.reseller.code] || { name: x.reseller.name, phone: x.reseller.phone, orders: 0, margin: 0 }; rsMap[x.reseller.code].orders += 1; rsMap[x.reseller.code].margin += (x.margin || 0); } });
-  const topRs = Object.values(rsMap).sort((a, b) => b.margin - a.margin).slice(0, 8);
+  const card = (ic, bg, tint, label, id, sub) =>
+    '<div class="dstat" style="--dc:' + bg + ';--dcbg:' + tint + '"><span class="dstat-ic">' + ic + '</span>' +
+    '<div class="dstat-tx"><small>' + label + '</small><b id="' + id + '">—</b>' + (sub || '') + '</div></div>';
   document.getElementById('tabBody').innerHTML =
-    '<div class="stat-row">' +
-      '<div class="stat-chip"><b>' + o.length + '</b><small>Orders</small></div>' +
-      '<div class="stat-chip"><b>₹' + sales.toLocaleString('en-IN') + '</b><small>Sales</small></div>' +
-      '<div class="stat-chip"><b>' + o.filter(x => (x.status || 'placed') === 'placed').length + '</b><small>New</small></div>' +
-      '<div class="stat-chip"><b>' + o.filter(x => (x.status || 'placed') === 'pending').length + '</b><small>Pending</small></div>' +
-      '<div class="stat-chip"><b>' + o.filter(x => (x.status || 'placed') === 'confirmed').length + '</b><small>Confirmed</small></div>' +
-      '<div class="stat-chip"><b>' + o.filter(x => (x.status || 'placed') === 'shipped').length + '</b><small>Shipped</small></div>' +
-      '<div class="stat-chip"><b>' + o.filter(x => (x.status || 'placed') === 'delivered').length + '</b><small>Delivered</small></div>' +
+    '<div class="dash-welcome"><span class="dw-av">' + esc(initial) + '</span>' +
+      '<div class="dw-tx"><b>Welcome, Admin!</b><small>Admin Panel</small></div>' +
+      '<button type="button" class="btn btn-outline btn-sm dw-out" id="logoutBtn2">⎋ Logout</button></div>' +
+    '<div class="dash-stats">' +
+      card(IC.bag,   '#2563EB', '#E8F1FE', 'Total Orders',    'dsOrders', admGrowthChip(gOrders)) +
+      card(IC.rupee, '#0E925A', '#E7F7EE', 'Total Sales',     'dsSales',  admGrowthChip(gSales)) +
+      card(IC.ppl,   '#7C3AED', '#F1EBFE', 'Total Customers', 'dsCust',   '<span class="dstat-sub">real customer records</span>') +
+      card(IC.eye,   '#F59E0B', '#FFF3E0', 'Website Visitors','dsVis',    '<span class="dstat-sub">Firestore counters</span>') +
     '</div>' +
-    '<div class="form-card" style="margin-top:14px"><h3>📈 Revenue — last 14 days</h3>' + barChart(dayKeys, dayMap) + '</div>' +
-    '<div class="form-card" style="margin-top:14px"><h3>📊 Revenue — last 8 weeks</h3>' + barChart(weekKeys, weekMap) + '</div>' +
+    '<div class="form-card dash-card"><div class="dc-head"><h3><span style="color:#2563EB;display:inline-flex;vertical-align:-3px"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4.2" height="8" rx="1.2"/><rect x="9.9" y="7.5" width="4.2" height="12.5" rx="1.2"/><rect x="16.8" y="3" width="4.2" height="17" rx="1.2"/></svg></span> Sales Overview</h3>' +
+      '<div class="dc-range" id="dashRange">' + [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']].map(r =>
+        '<button type="button" class="dcr' + (r[0] === range0 ? ' on' : '') + '" data-range="' + r[0] + '">' + r[1] + '</button>').join('') + '</div></div>' +
+      '<p class="small muted" id="dashRangeNote"></p>' +
+      '<div id="dashChart">' + admChartSVG(ser) + '</div></div>' +
+    '<div class="dash-grid">' +
+      '<div class="form-card dash-card"><div class="dc-head"><h3><span style="color:#F59E0B;display:inline-flex;vertical-align:-3px"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M6 2h12v2h4v4a6 6 0 0 1-6 6h-.34A7 7 0 0 1 13 16.58V19h4v3H7v-3h4v-2.42A7 7 0 0 1 8.34 14H8a6 6 0 0 1-6-6V4h4zm-2 4v2a4 4 0 0 0 4 4V6zm16 0h-4v6a4 4 0 0 0 4-4z"/></svg></span> Top Selling Products</h3>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="dashViewAll" style="width:auto">View All →</button></div>' +
+        '<div id="dashTops">' + (tops.length ? tops.map(tp => {
+          const pr = (typeof byId === 'function') ? byId(tp.id) : null;
+          const img = (pr && (pr.img || pr.image)) || '';
+          const price = pr ? pr.price : Math.round(tp.rev / Math.max(1, tp.qty));
+          const maxQ = tops[0].qty || 1;
+          return '<div class="tprod"><span class="tprod-im">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="imgSafe(this)">' : '🪡') + '</span>' +
+            '<div class="tprod-tx"><b>' + esc(tp.name) + '</b><small>' + tp.qty + ' sales</small>' +
+            '<span class="tprod-bar"><i style="width:' + Math.max(4, Math.round(tp.qty / maxQ * 100)) + '%"></i></span></div>' +
+            '<b class="tprod-pr">' + money0(price) + '</b></div>';
+        }).join('') : '<p class="small muted">No sales yet — top sellers appear here after the first paid orders.</p>') + '</div></div>' +
+      '<div class="form-card dash-card"><h3><span style="color:#F59E0B;display:inline-flex;vertical-align:-3px"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg></span> Quick Actions</h3><div class="qacts">' +
+        /* 🎨 V89 — solid vector glyphs like the owner's reference photo (the
+           emojis could render as blank boxes on some phones). Icon colour +
+           pastel tile mirror the mock: blue cube, green cart, orange tag,
+           pink bars. */
+        '<button type="button" class="qact" data-qa="add" style="--qcbg:#DCEBFD"><span style="color:#2563EB;display:flex">' + QA_SVG.box + '</span><span>Add Product</span></button>' +
+        '<button type="button" class="qact" data-qa="orders" style="--qcbg:#DCF5E6"><span style="color:#0E925A;display:flex">' + QA_SVG.cart + '</span><span>Manage Orders</span></button>' +
+        '<button type="button" class="qact" data-qa="coupon" style="--qcbg:#FDEED3"><span style="color:#F59E0B;display:flex">' + QA_SVG.tag + '</span><span>Apply Coupon</span></button>' +
+        '<button type="button" class="qact" data-qa="analytics" style="--qcbg:#EBE4FB"><span style="color:#DB2777;display:flex">' + QA_SVG.bars + '</span><span>View Analytics</span></button>' +
+      '</div></div>' +
+    '</div>' +
+    /* ── pre-V87 dashboard blocks, kept: pipeline chips, revenue bars,
+       engagement rankings, best resellers, Firestore sync, run-book ── */
+    '<div class="stat-row" style="margin-top:14px">' +
+      '<div class="stat-chip"><b>' + all.length + '</b><small>Orders</small></div>' +
+      '<div class="stat-chip"><b>' + kpi.paid + '</b><small>Paid</small></div>' +
+      '<div class="stat-chip"><b>' + kpi.unpaid + '</b><small>Unpaid</small></div>' +
+      '<div class="stat-chip"><b>' + (kpi.byStatus.placed || 0) + '</b><small>New</small></div>' +
+      '<div class="stat-chip"><b>' + (kpi.byStatus.confirmed || 0) + '</b><small>Confirmed</small></div>' +
+      '<div class="stat-chip"><b>' + ((kpi.byStatus.shipped || 0) + (kpi.byStatus.out_for_delivery || 0)) + '</b><small>Shipped</small></div>' +
+      '<div class="stat-chip"><b>' + (kpi.byStatus.delivered || 0) + '</b><small>Delivered</small></div>' +
+    '</div>' +
     '<div style="display:grid;gap:14px;grid-template-columns:1fr;margin-top:14px">' +
       '<div class="form-card"><h3>📊 Saree Engagement Rankings — Likes • Views • Time Spent</h3><div id="rankBox"><p class="muted small">Loading rankings…</p></div></div>' +
-      '<div class="form-card"><h3>🏆 Top Products</h3>' + (topProds.length
-        ? topProds.map((p, i) => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.82rem;padding:7px 0;border-bottom:1px dashed var(--line)"><span><b>' + (i + 1) + '.</b> ' + esc(p.name) + ' <span class="muted">×' + p.qty + '</span></span><b>' + money(p.rev) + '</b></div>').join('')
-        : '<p class="small muted">No sales yet.</p>') + '</div>' +
-      '<div class="form-card"><h3>💰 Best Resellers</h3>' + (topRs.length
-        ? topRs.map((r, i) => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.82rem;padding:7px 0;border-bottom:1px dashed var(--line)"><span><b>' + (i + 1) + '.</b> ' + esc(r.name) + ' <span class="muted">' + esc(r.phone) + ' • ' + r.orders + ' orders</span></span><b style="color:var(--green)">' + money(r.margin) + '</b></div>').join('')
-        : '<p class="small muted">No reseller sales yet.</p>') + '</div>' +
+      '<div class="form-card"><h3>💰 Best Resellers</h3>' + (function(){
+        const rsMap = {};
+        all.forEach(x => { if (x.reseller && x.reseller.code){ rsMap[x.reseller.code] = rsMap[x.reseller.code] || { name: x.reseller.name, phone: x.reseller.phone, orders: 0, margin: 0 }; rsMap[x.reseller.code].orders += 1; rsMap[x.reseller.code].margin += (x.margin || 0); } });
+        const topRs = Object.values(rsMap).sort((a, b) => b.margin - a.margin).slice(0, 8);
+        return topRs.length ? topRs.map((r, i) => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.82rem;padding:7px 0;border-bottom:1px dashed var(--line)"><span><b>' + (i + 1) + '.</b> ' + esc(r.name) + ' <span class="muted">' + esc(r.phone) + ' • ' + r.orders + ' orders</span></span><b style="color:var(--green)">' + money(r.margin) + '</b></div>').join('') : '<p class="small muted">No reseller sales yet.</p>';
+      })() + '</div>' +
     '</div>' +
     '<div class="form-card" style="margin-top:14px"><h3>🗄️ Firestore Collections</h3>' +
       '<p class="small muted">Collections in your project: <b>admins • cart • categories • counters • customers • inventory • orders • products • promos • reviews • resellers • settings</b></p>' +
@@ -1017,7 +1252,175 @@ function renderDashboard(){
       '2. Update status → WhatsApp the customer confirmation / delivery reminder.<br>' +
       '3. When shipped, dispatch date + ETA (7 days) auto-capture; auto-Delivered after ETA.<br>' +
       '4. Manage products (add / bulk / XML feed), coupons, resellers &amp; reviews.</p></div>';
+  /* synchronous half of the KPI row */
+  const setT = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setT('dsOrders', all.length.toLocaleString('en-IN'));
+  setT('dsSales', money0(kpi.revenue));
+  const note = document.getElementById('dashRangeNote');
+  if (note) note.textContent = 'Verified payments in this range: ' + money0(ser.total) + (ser.total ? '' : ' — sales appear once payments are confirmed.');
+  /* 🔥 async half: customers (Firestore customers ∪ order buyers) + visitors
+     (Firestore counters/site). Loading skeleton → value → error + retry. */
+  admFillKpis(all);
+  /* ── wiring ── */
+  bindLogout(document.getElementById('logoutBtn2'));
+  const rg = document.getElementById('dashRange');
+  if (rg) rg.addEventListener('click', e => {
+    const b = e.target.closest('[data-range]'); if (!b) return;
+    window.__dashRange = b.dataset.range;
+    rg.querySelectorAll('.dcr').forEach(x => x.classList.toggle('on', x === b));
+    const s2 = admSeries(all, b.dataset.range);
+    const box = document.getElementById('dashChart');
+    if (box) box.innerHTML = admChartSVG(s2);
+    const n2 = document.getElementById('dashRangeNote');
+    if (n2) n2.textContent = 'Verified payments in this range: ' + money0(s2.total) + (s2.total ? '' : ' — sales appear once payments are confirmed.');
+  });
+  const qa = document.querySelector('.qacts');
+  if (qa) qa.addEventListener('click', e => {
+    const b = e.target.closest('[data-qa]'); if (!b) return;
+    const k = b.dataset.qa;
+    if (k === 'add') openAddProduct();
+    else if (k === 'orders') switchTab('orders');
+    else if (k === 'coupon') switchTab('coupons');
+    else if (k === 'analytics') admAnalyticsModal(all, kpi);
+  });
+  const va = document.getElementById('dashViewAll');
+  if (va) va.addEventListener('click', () => admTopProdsModal(topsAll));
+  /* 🛠️ the sync button re-renders with the dashboard, so bind it HERE (the old
+     shell-time binding could never see it) */
+  const seedBtn = document.getElementById('seedDb');
+  if (seedBtn) seedBtn.addEventListener('click', () => {
+    seedFirestoreCollections();
+    const sm = document.getElementById('seedMsg');
+    if (sm) sm.innerHTML = '<b style="color:var(--green)">✅ Database synced — collections created/updated.</b>';
+    toast('🗄️ Firestore collections synced');
+  });
   try{ renderEngagementRankings(); }catch(e){}
+}
+/* KPI async fill: customers + visitors, with loading and error states */
+function admFillKpis(all){
+  const setV = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  const setErr = (id, label) => {
+    const e = document.getElementById(id);
+    if (e) e.innerHTML = '<span style="font-size:.72rem;color:#C1191F;font-weight:800">⚠️ ' + label + ' </span><button type="button" class="btn btn-ghost btn-sm" data-kpiretry="' + id + '" style="width:auto;padding:2px 8px;min-height:0">retry</button>';
+  };
+  const buyers = {};
+  (all || []).forEach(o => { const ph = ooPhone(o.customer); if (ph) buyers[ph] = 1; });
+  const buyerN = Object.keys(buyers).length;
+  if (!FS.enabled()){ setV('dsCust', buyerN.toLocaleString('en-IN')); setV('dsVis', '—'); return; }
+  FS._getDb().then(db => {
+    if (!db) throw new Error('no db');
+    return db.collection('customers').get().then(q => {
+      let profiles = 0;
+      q.forEach(d => { const c = d.data() || {}; const ph = ooPhone(c); if (ph || c.name || c.email) { profiles++; if (ph) buyers[ph] = 1; } });
+      setV('dsCust', Object.keys(buyers).length.toLocaleString('en-IN'));
+      return db.collection('counters').doc('site').get();
+    }).then(cs => {
+      const v = cs && cs.exists ? (+((cs.data() || {}).visitors) || 0) : 0;
+      setV('dsVis', v ? v.toLocaleString('en-IN') : '—');
+    });
+  }).catch(() => { setErr('dsCust', 'customers'); setErr('dsVis', 'visitors'); });
+  const tb = document.getElementById('tabBody');
+  if (tb) tb.addEventListener('click', e => {
+    const r = e.target.closest('[data-kpiretry]'); if (!r) return;
+    const id = r.dataset.kpiretry;
+    setV(id, '…');
+    admFillKpis(all);
+  }, { once: true });
+}
+function admAnalyticsModal(all, kpi){
+  const dayMap = {};
+  all.forEach(o => { if (!admIsSale(o)) return; const d = admOrderDate(o); if (!d) return; const k = d.toISOString().slice(0, 10); dayMap[k] = (dayMap[k] || 0) + ooGrand(o); });
+  const days = Object.keys(dayMap).sort();
+  const best = days.slice(-30).sort((a, b) => dayMap[b] - dayMap[a])[0];
+  const aov = kpi.paid ? Math.round(kpi.revenue / kpi.paid) : 0;
+  openModal('<div class="np-card"><b class="orr-h">📊 Store analytics — real orders only</b>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">' +
+      [['Paid orders', kpi.paid], ['Unpaid / pending', kpi.unpaid], ['Verified revenue', money(kpi.revenue)], ['Avg order value', money(aov)],
+       ['Cancelled', kpi.byStatus.cancelled || 0], ['Returned', kpi.byStatus.returned || 0], ['Best day (30d)', best ? best.slice(5) + ' · ' + money(dayMap[best]) : '—'], ['Selling days', days.length]]
+        .map(r => '<div style="background:var(--bg,#F7FAF9);border:1px solid var(--line,#E2ECE9);border-radius:10px;padding:8px"><small class="muted">' + r[0] + '</small><br><b style="font-size:.9rem">' + r[1] + '</b></div>').join('') +
+    '</div>' +
+    '<p class="small muted">Status split: ' + ORDER_STATUSES.filter(s => kpi.byStatus[s[0]]).map(s => s[1] + ' ' + kpi.byStatus[s[0]]).join(' • ') + '</p>' +
+    '<button type="button" class="btn btn-maroon" onclick="closeModal()">Close</button></div>');
+}
+function admTopProdsModal(list){
+  const maxQ = (list[0] && list[0].qty) || 1;
+  openModal('<div class="np-card"><b class="orr-h">🏆 All selling products (' + list.length + ')</b>' +
+    '<div style="max-height:60vh;overflow:auto;margin-top:8px">' +
+    (list.length ? list.map((tp, i) => {
+      const pr = (typeof byId === 'function') ? byId(tp.id) : null;
+      return '<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line,#E2ECE9);font-size:.8rem">' +
+        '<b style="width:22px">' + (i + 1) + '</b><span style="flex:1;min-width:0">' + esc(tp.name) + '<br><small class="muted">' + tp.qty + ' sold · ' + money(tp.rev) + '</small></span>' +
+        '<span class="tprod-bar" style="width:70px"><i style="width:' + Math.max(4, Math.round(tp.qty / maxQ * 100)) + '%"></i></span></div>';
+    }).join('') : '<p class="small muted">No sales yet.</p>') +
+    '</div><button type="button" class="btn btn-maroon" style="margin-top:10px" onclick="closeModal()">Close</button></div>');
+}
+/* ══════════════════════ 👥 V87 CUSTOMERS ══════════════════════
+   Real customer records: Firestore `customers` profiles ∪ buyers derived from
+   actual orders. Read-only, searchable, no new collections. */
+function renderCustomers(){
+  const body = document.getElementById('tabBody');
+  body.innerHTML = '<div class="form-card dash-card"><h3>👥 Customers</h3><p class="small muted" id="custNote">Loading customer records…</p><div id="custBox"></div></div>';
+  const draw = (rows, q) => {
+    const s = String(q || '').trim().toLowerCase();
+    const list = rows.filter(r => !s || (r.name + ' ' + r.phone).toLowerCase().includes(s));
+    const box = document.getElementById('custBox');
+    const note = document.getElementById('custNote');
+    if (note) note.textContent = rows.length + ' real customer record(s) — Firestore profiles ∪ buyers from actual orders.';
+    if (!box) return;
+    box.innerHTML = '<input id="custQ" type="search" value="' + esc(q || '') + '" placeholder="🔍 Search name or phone…" style="width:100%;margin:8px 0 10px;border:1.5px solid var(--line,#E2ECE9);border-radius:10px;padding:10px 12px;background:#fff">' +
+      (list.length ? list.slice(0, 200).map(r =>
+        '<div class="cust-row"><span class="dw-av" style="width:38px;height:38px;font-size:.9rem">' + esc((r.name || r.phone || '?').charAt(0).toUpperCase()) + '</span>' +
+        '<div style="flex:1;min-width:0"><b style="font-size:.86rem">' + esc(r.name || 'Customer') + '</b><br><small class="muted">' + esc(r.phone || '—') + (r.last ? ' · last ' + esc(r.last) : '') + '</small></div>' +
+        '<div style="text-align:right"><b style="font-size:.86rem;color:var(--green,#0E7D46)">' + money(r.spend) + '</b><br><small class="muted">' + r.orders + ' order(s)</small></div></div>').join('')
+        : '<p class="small muted">No customers match' + (s ? ' “' + esc(q) + '”' : '') + ' yet.</p>');
+    const qi = document.getElementById('custQ');
+    if (qi) qi.addEventListener('input', () => draw(rows, qi.value));
+  };
+  const rows = {};
+  const bump = (phone, name, o) => {
+    const k = phone || ('n:' + (name || '?'));
+    const r = rows[k] = rows[k] || { name: name || '', phone: phone || '', orders: 0, spend: 0, last: '' };
+    if (name && !r.name) r.name = name;
+    if (o){ r.orders += 1; if (admIsSale(o)) r.spend += ooGrand(o); const d = admOrderDate(o); if (d){ const s = d.toISOString().slice(0, 10); if (s > r.last) r.last = s; } }
+  };
+  adminAllOrders(true).forEach(o => { const c = o.customer || {}; bump(ooPhone(c), c.name || c.fullName || '', o); });
+  const finish = () => draw(Object.values(rows).sort((a, b) => b.spend - a.spend || b.orders - a.orders), '');
+  if (!FS.enabled()){ finish(); return; }
+  FS._getDb().then(db => db && db.collection('customers').get()).then(q => {
+    if (q) q.forEach(d => { const c = d.data() || {}; const ph = ooPhone(c); const nm = c.name || c.fullName || c.email || ''; if (ph || nm) bump(ph, nm, null); });
+    finish();
+  }).catch(() => {
+    const note = document.getElementById('custNote');
+    if (note) note.innerHTML = '<span style="color:#C1191F;font-weight:800">⚠️ Could not read Firestore customers — showing buyers from orders on this device.</span>';
+    finish();
+  });
+}
+/* ══════════════════════ ⚙️ V87 SETTINGS ══════════════════════
+   Account + every remaining facility in one thumb-reachable place, so the
+   five-tab bottom nav never buries a tool. */
+function renderSettings(){
+  const who = String(ADMIN_CONNECT.email() || 'signed in').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const F = [['coupons', '🎟️', 'Coupons', 'Create & manage discount codes'],
+             ['reviews', '⭐', 'Reviews', 'Moderate customer reviews'],
+             ['resellers', '💰', 'Resellers', 'Margins & payout ledger'],
+             ['bulk', '📥', 'Bulk Edit', 'One-line & CSV bulk updates'],
+             ['feed', '📦', 'Catalog Feed', 'catalog.json / XML / Merchant feeds'],
+             ['manual', '📝', 'Manual Order', 'Phone / WhatsApp order entry']];
+  document.getElementById('tabBody').innerHTML =
+    '<div class="dash-welcome"><span class="dw-av">' + esc(String(ADMIN_CONNECT.email() || 'A').charAt(0).toUpperCase()) + '</span>' +
+      '<div class="dw-tx"><b>Settings</b><small>Signed in as ' + who + ' · Firebase Auth</small></div>' +
+      '<button type="button" class="btn btn-outline btn-sm dw-out" id="logoutBtn4">⎋ Logout</button></div>' +
+    '<div class="form-card dash-card"><h3>🧰 Console tools</h3><div class="set-grid">' +
+      F.map(f => '<button type="button" class="set-item" data-goto="' + f[0] + '"><span>' + f[1] + '</span><div><b>' + f[2] + '</b><small class="muted">' + f[3] + '</small></div></button>').join('') +
+    '</div></div>' +
+    '<div class="form-card dash-card"><h3>☁️ Data & sync</h3>' +
+      '<p class="small muted">Cloud status: <span class="sync-pill online" id="cloudPill2">…</span></p>' +
+      '<p class="small muted">Products, orders, reviews and coupons all live in Firestore project <b>sksareesapp</b>. The admin never caches the catalogue in localStorage — what you see is what Firestore holds.</p></div>' +
+    '<div class="form-card dash-card"><h3>ℹ️ About</h3><p class="small muted">SK Sarees Store Control · V87 mobile-first console. Auth: Firebase Auth (single owner door). Rules: firestore.rules live revision.</p></div>';
+  bindLogout(document.getElementById('logoutBtn4'));
+  document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.goto)));
+  const cp = document.getElementById('cloudPill'), cp2 = document.getElementById('cloudPill2');
+  if (cp && cp2) cp2.textContent = cp.textContent;
 }
 
 /* 🚚 AUTO-DELIVERY (admin): any shipped order whose 7-day window has passed is
@@ -1098,11 +1501,14 @@ function adminAutoDeliver(){
 }
 function adminDeletedOrder(id){ try{ return JSON.parse(localStorage.getItem('sk_deleted_orders') || '[]').map(String).includes(String(id)); }catch(e){ return false; } }
 function rememberAdminDeletedOrder(id){ try{ const a=JSON.parse(localStorage.getItem('sk_deleted_orders') || '[]'); if(!a.map(String).includes(String(id))) a.push(String(id)); localStorage.setItem('sk_deleted_orders',JSON.stringify(a.slice(-1000))); }catch(e){} }
-function adminAllOrders(){
+function adminAllOrders(allTime){
   /* 🔎 V66 — 30 days is the DEFAULT window, but a date-range filter must be
      able to reach older orders, so orderAgeCap() widens it to whatever the
-     owner actually asked for (and never beyond 3 years). */
-  const ageCap = orderAgeCap();
+     owner actually asked for (and never beyond 3 years).
+     🧭 V87 — allTime=true (business dashboard only) reports true lifetime
+     totals instead of the Orders tab's 30-day working window; still capped at
+     3 years so a huge collection can never hang a phone. */
+  const ageCap = allTime ? 1095 : orderAgeCap();
   const localMap = {};
   try{ Store.orders.forEach(o => { if (o && o.id && !adminDeletedOrder(o.id)) localMap[o.id] = o; }); }catch(e){}
   const merged = [];
@@ -1757,7 +2163,7 @@ function orderCard(o){
       '</a>' +
       '<div class="oi-info oo-item-info">' +
         '<b class="oo-item-n" title="' + esc(i.name || '') + '">' + esc(i.name || 'Product') + '</b>' +
-        '<small class="oo-item-s">SKU ' + esc(sku) + (i.colour ? ' · 🎨 ' + esc(i.colour) : '') + (i.size ? ' · 📏 ' + esc(i.size) : '') + '</small>' +
+        '<small class="oo-item-s">SKU ' + esc(sku) + (i.colour ? ' · 🎨 ' + esc(i.colour) : '') + (i.size ? ' · 📏 ' + esc(i.size) : '') + (i.sleeve ? ' · 👕 ' + esc(i.sleeve) : '') + '</small>' +
         '<small class="oo-item-q">' + money(rate) + ' × ' + qty + '</small>' +
       '</div>' +
       '<div class="oo-item-r">' +
@@ -1920,7 +2326,7 @@ function orderDetailsHtml(o){
     const qty = +i.qty || 1, rate = +i.price || 0;
     return '<tr><td class="oo-ti"><img src="' + esc(pic) + '" alt="" loading="lazy" onerror="imgSafe(this)">' +
       '<span><b>' + esc(i.name || '') + '</b><small>' + esc(p.sku || i.sku || i.id || '') +
-      (i.colour ? ' · ' + esc(i.colour) : '') + (i.size ? ' · ' + esc(i.size) : '') + '</small></span></td>' +
+      (i.colour ? ' · ' + esc(i.colour) : '') + (i.size ? ' · ' + esc(i.size) : '') + (i.sleeve ? ' · 👕 ' + esc(i.sleeve) : '') + '</small></span></td>' +
       '<td class="n">' + qty + '</td><td class="n">' + money(rate) + '</td><td class="n"><b>' + money(rate * qty) + '</b></td></tr>';
   }).join('');
   return '<div class="oo-modal">' +
@@ -1992,7 +2398,7 @@ function ooInvoiceHtml(o){
     const qty = +i.qty || 1, rate = +i.price || 0;
     return '<tr><td class="n">' + (n + 1) + '</td>' +
       '<td><b>' + esc(i.name || '') + '</b><br><small>SKU: ' + esc(i.sku || byId(i.id) && byId(i.id).sku || i.id || '') +
-        (i.colour ? ' · Colour: ' + esc(i.colour) : '') + (i.size ? ' · Size: ' + esc(i.size) : '') + '</small></td>' +
+        (i.colour ? ' · Colour: ' + esc(i.colour) : '') + (i.size ? ' · Size: ' + esc(i.size) : '') + (i.sleeve ? ' · Sleeve: ' + esc(i.sleeve) : '') + '</small></td>' +
       '<td class="n">' + qty + '</td><td class="n">' + money(rate) + '</td><td class="n"><b>' + money(rate * qty) + '</b></td></tr>';
   }).join('');
   const invNo = 'INV-' + String(o.id || '').replace(/[^A-Za-z0-9]/g, '');
@@ -2558,6 +2964,9 @@ function loadAdminProducts(force){
     PRODUCTS=list; __adminProductsLoaded=true; __adminProductsLoading=false;
     if (adminTab==='products') renderProducts();
     else if (adminTab==='bulk') renderBulkManager();
+    /* 🧭 V87 — top sellers join their Firestore image + price once the
+       catalogue lands (the dashboard asked for it, so repaint it). */
+    else if (adminTab==='dashboard'){ try{ renderDashboard(); }catch(e){} }
   }).catch(err => { __adminProductsLoading=false; toast('⚠️ Products load failed: ' + String((err&&err.message)||'check Firestore rules').slice(0,65)); });
 }
 /* ══════════════════════════════════════════════════════════════════════════
@@ -3038,7 +3447,7 @@ function openAddProduct(){
     });
     /* Firestore-first add: do not claim success until the document is saved. */
     const saveBtn = document.getElementById('apSave'); if (saveBtn){ saveBtn.disabled=true; saveBtn.textContent='⏳ Saving…'; }
-    const done = () => { PRODUCTS.unshift(np); try{ localStorage.removeItem('sk_products'); }catch(e){} refreshFeedCache(); closeModal(); prodPage=1; renderProdBody(); toast('✅ Product added to Firestore'); };
+    const done = () => { PRODUCTS.unshift(np); refreshFeedCache(); closeModal(); prodPage=1; renderProdBody(); toast('✅ Product added to Firestore'); };
     try{
       if (!FS.enabled()){ if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='💾 Add Product';} toast('⚠️ Firestore is not connected'); return; }
       FS._getDb().then(db => {
@@ -3366,7 +3775,8 @@ function bulkSnapshot(ids){
    but caps at 60, so above that we fall back to the full push. Either way:
    exactly one write per changed document. */
 function bulkPersist(ids){
-  try{ LS.set('sk_products', PRODUCTS); }catch(e){}
+  /* 🚫 V86: Firestore push only — the device catalogue cache is not written
+     from the admin any more (owner: no localStorage on the admin page). */
   try{ if (window.REC) REC.invalidate(); }catch(e){}   /* recompute similarity on change */
   if (!FS.enabled()) return;
   const list = (ids || []).filter(Boolean);
