@@ -25,5 +25,29 @@
 <script src="data.js"></script>
 <script src="rec.js"></script>
 <script src="app.js"></script>
+<script>
+/* 🚪 V90 (owner) — the "⏳ Loading your secure payment…" frame must never be a
+   dead end. If app.js has not painted over it within 7s (slow network, blocked
+   script, ancient phone), replace it with an honest fallback + WhatsApp.
+   (Every closing tag inside these strings is written <\/ so the HTML tokenizer
+   can never mistake page markup for the end of this script.) */
+setTimeout(function(){
+  try{
+    var a = document.getElementById('app');
+    if (!a || /Loading your secure payment/.test(a.textContent || '') === false) return;
+    a.innerHTML =
+      '<div class="wrap" style="padding:44px 18px;text-align:center;color:#334155">' +
+      '<div style="font-size:2rem">💬<\/div>' +
+      '<b style="display:block;margin:8px 0 4px;font-size:1.05rem">Network a bit slow?<\/b>' +
+      '<p style="margin:0 0 16px;font-size:.86rem;color:#5C6B64">Your payment page is taking longer than usual to open. ' +
+      'Tap below and we will finish it with you on WhatsApp — your order is saved either way.<\/p>' +
+      '<a class="btn btn-wa" style="width:100%;min-height:50px" href="https://wa.me/917867915699?text=' +
+      encodeURIComponent('Hi SK Sarees! My payment page is not opening. Please help me pay.') +
+      '" target="_blank" rel="noopener">💬 WhatsApp SK Sarees<\/a>' +
+      '<p style="margin:12px 0 0"><button type="button" style="border:0;background:none;color:#2563EB;font-size:.84rem;font-weight:700;cursor:pointer" onclick="location.reload()">↻ Try again<\/button><\/p>' +
+      '<\/div>';
+  }catch(e){}
+}, 7000);
+</script>
 </body>
 </html>

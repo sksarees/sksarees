@@ -52,9 +52,8 @@ body[data-page="admin"] .adm-grp-b .admin-tab{
   box-shadow:var(--a-sh,0 1px 3px rgba(15,23,42,.06));transition:.16s}
 body[data-page="admin"] .adm-grp-b .admin-tab .at-ic{font-size:1.2rem;line-height:1}
 body[data-page="admin"] .adm-grp-b .admin-tab .at-tx{line-height:1.2}
-body[data-page="admin"] .adm-grp-b .admin-tab.on{
-  background:linear-gradient(135deg,var(--a-acc2,#60A5FA),var(--a-acc-d,#2563EB));
-  border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.28)}
+body[data-page="admin"] .adm-grp-b .admin-tab.on{ background:#1e293b; color:#fff;
+  border-color:transparent; border-left:3px solid #3b82f6; box-shadow:none; }
 body[data-page="admin"] .adm-grp-b .admin-tab:not(.on):hover{border-color:var(--a-acc,#3B82F6);color:var(--a-acc,#3B82F6)}
 body[data-page="admin"] .adm-grp-b .admin-tab:active{transform:scale(.97)}
 body[data-page="admin"] .adm-grp-b .admin-tab:focus-visible{outline:3px solid var(--a-acc,#3B82F6);outline-offset:2px}
@@ -201,6 +200,59 @@ body[data-page="admin"] .adm-bnav .abn span{ font-size:.66rem; }
 /* 🧭 V89: the tab glyphs are now inline SVGs (mock-matched) — size + center them */
 body[data-page="admin"] .adm-bnav .abn svg{ display:block; width:22px; height:22px; }
 body[data-page="admin"] .admx-bell svg{ display:block; }
+/* ═══ 📋 V90 (owner's attachment) — the Orders page look ═══════════════════
+   The owner sent a reference Orders screen: slate page, white 10px cards in a
+   two-up grid (one-up on phones), pill statuses, 42px product thumbs and small
+   solid action buttons. Everything below re-skins the EXISTING order card —
+   no markup, no feature and no Firestore touch.                              */
+/* sidebar like the mock: near-black slate, idle grey links, active = darker
+   row + 3px blue left bar */
+body[data-page="admin"] .admx-side{ background:#0f172a; }
+body[data-page="admin"] .adm-nav .admin-tab{ color:#94a3b8; background:transparent;
+  border-left:3px solid transparent; border-radius:0; justify-content:flex-start; }
+body[data-page="admin"] .adm-nav .admin-tab:hover{ background:#1e293b; color:#fff; }
+body[data-page="admin"] .adm-nav .admin-tab.on{ background:#1e293b; color:#fff; border-left-color:#3b82f6; }
+/* page canvas */
+body[data-page="admin"] .admx-body{ background:#f1f5f9; }
+/* order cards: one column on phones, two from 800px — exactly like the file */
+body[data-page="admin"] .oo-list{ display:grid; grid-template-columns:1fr; gap:14px; }
+@media(min-width:800px){ body[data-page="admin"] .oo-list{ grid-template-columns:1fr 1fr; } }
+body[data-page="admin"] .oo-card{ background:#fff; border:1px solid #e2e8f0; border-radius:10px;
+  box-shadow:0 1px 3px rgba(0,0,0,.06); padding:14px; }
+/* header row: id 15/600, time 12 grey */
+body[data-page="admin"] .oo-id{ font-size:15px; font-weight:600; color:#1e293b; }
+body[data-page="admin"] .oo-when{ font-size:12px; color:#64748b; }
+/* status + payment pills */
+body[data-page="admin"] .oo-badge, body[data-page="admin"] .status-pill{
+  font-size:11px; font-weight:600; padding:3px 8px; border-radius:20px; border:0; }
+body[data-page="admin"] .oo-b-placed,  body[data-page="admin"] .oo-b-pending,
+body[data-page="admin"] .oo-p-wait,   body[data-page="admin"] .oo-p-claim{ background:#ffedd5; color:#c2410c; }
+body[data-page="admin"] .oo-b-confirmed, body[data-page="admin"] .oo-b-delivered,
+body[data-page="admin"] .oo-p-paid{ background:#dcfce7; color:#15803d; }
+body[data-page="admin"] .oo-b-shipped{ background:#e0e7ff; color:#4338ca; }
+body[data-page="admin"] .oo-b-cancelled, body[data-page="admin"] .oo-b-returned,
+body[data-page="admin"] .oo-p-bad{ background:#fee2e2; color:#b91c1c; }
+body[data-page="admin"] .oo-p-cod{ background:#f1f5f9; color:#334155; }
+/* product row: 42px thumb, 13px name, 11px grey sub, 14/600 amount */
+body[data-page="admin"] .oo-item{ display:flex; gap:10px; align-items:center;
+  padding:10px 0; border-bottom:1px solid #f1f5f9; }
+body[data-page="admin"] .oo-item-img{ width:42px; height:42px; flex:0 0 auto; border-radius:6px; overflow:hidden; }
+body[data-page="admin"] .oo-item-img img{ width:42px; height:42px; border-radius:6px; object-fit:cover; }
+body[data-page="admin"] .oo-item-n{ font-size:13px; font-weight:500; color:#1e293b; }
+body[data-page="admin"] .oo-item-s, body[data-page="admin"] .oo-item-q{ font-size:11px; color:#64748b; }
+body[data-page="admin"] .oo-item-t{ font-size:14px; font-weight:600; color:#1e293b; }
+/* action buttons: the mock's small solid pills */
+body[data-page="admin"] .oo-btns{ display:flex; gap:6px; flex-wrap:wrap; }
+body[data-page="admin"] .oo-btns .oo-b{ padding:5px 9px; border-radius:6px; border:0;
+  font-size:11px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; gap:3px;
+  background:#f1f5f9; color:#334155; min-height:0; }
+body[data-page="admin"] .oo-btns .oo-b:hover{ opacity:.85; }
+body[data-page="admin"] .oo-btns [data-markpaid]{ background:#16a34a; color:#fff; }
+body[data-page="admin"] .oo-btns [data-ooprint]{ background:#2563eb; color:#fff; }
+body[data-page="admin"] .oo-btns [data-label]{ background:#7c3aed; color:#fff; }
+body[data-page="admin"] .oo-btns a.oo-b.wa{ background:#16a34a; color:#fff; }
+body[data-page="admin"] .oo-btns a.oo-b[href^="https://wa.me"]:not(.wa){ background:#ea580c; color:#fff; }
+body[data-page="admin"] .oo-btns [data-oocancel], body[data-page="admin"] .oo-btns [data-delorder]{ background:#fee2e2; color:#b91c1c; }
 /* 🧭 V89: active tab = blue icon+label with a blue underline bar (mock), no pill */
 body[data-page="admin"] .adm-bnav .abn{ position:relative; background:transparent; }
 body[data-page="admin"] .adm-bnav .abn.on{ color:#2563EB; background:transparent; }
@@ -271,8 +323,8 @@ body[data-page="admin"] .set-item small{ display:block; }
   body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab{ flex-direction:row; justify-content:flex-start; gap:10px; min-height:44px;
     background:transparent; border-color:transparent; color:rgba(255,255,255,.86); box-shadow:none;
     padding:8px 12px; border-radius:10px; font-size:.84rem; }
-  body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab.on{ background:var(--admx-acc); color:#fff;
-    border-color:transparent; box-shadow:0 4px 14px rgba(37,99,235,.4); }
+  body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab.on{ background:#1e293b; color:#fff;
+    border-color:transparent; border-left:3px solid #3b82f6; box-shadow:none; }
   body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab:not(.on):hover{ background:rgba(255,255,255,.08); color:#fff; border-color:transparent; }
   body[data-page="admin"] .admx-ham{ display:none; }
   body[data-page="admin"] .adm-bnav{ display:none; }

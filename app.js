@@ -4986,13 +4986,12 @@ function renderProduct(){
     '</div>' +
     '<div class="wrap" id="recSection"></div>' +
     /* 📌 sticky mobile purchase bar — WHATSAPP + BUY NOW (spec) */
-    /* 📌 V88 (owner) — sticky bar: PRICE first, then WhatsApp + live video + Buy Now */
+    /* 📌 V88 (owner) — sticky bar started as PRICE + WhatsApp + Buy Now.
+       🚫 V90 (owner): the PRICE is gone from the floating bar and the
+       WhatsApp button sits properly aligned beside Buy Now — two even,
+       vertically-centred buttons, label always visible. */
     '<div class="sticky-bar sb2 sb3">' +
-      '<div class="sb-price"><b id="sbPrice">' + money(p.price) + '</b><small>' +
-        loc('முழு UPI • FREE கூரியர்', 'పూర్తి UPI • ఉచిత కొరియర్', 'ಪೂರ್ಣ UPI • ಉಚಿತ ಕೊರಿಯರ್', 'Full UPI • FREE courier', 'പൂർണ്ണ UPI • സൗജന്യ കൊറിയർ') + '</small></div>' +
-      /* 🚫 V89 (owner): the floating bar keeps Price + WhatsApp + Buy Now only —
-         the 🎥 live-video ask lives on the page CTA row, not on the sticky bar. */
-      '<a class="btn sb-wa-lbl" id="sbWa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + 'WhatsApp</a>' +
+      '<a class="btn sb-wa-lbl" id="sbWa" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + '<span>WhatsApp</span></a>' +
       '<button type="button" class="btn btn-pd-buy" id="sbBuy" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
     '</div>';
   /* 🔍 V65 — unique title / description / canonical / OG per product.
@@ -5032,15 +5031,7 @@ function renderProduct(){
     const n = Math.max(1, Math.min(10, +v.textContent || 1));
     const dyn = document.getElementById('qtyTotal');
     if (dyn) dyn.textContent = money(p.price * n);
-    /* 📌 sticky bar — price + BUY NOW stay live as qty changes */
-    /* 📌 V88 — the sticky bar price IS the <b id="sbPrice"> now (older surfaces
-       wrap it in one), so accept both shapes and keep it live with the stepper. */
-    const sbPrice = document.getElementById('sbPrice');
-    if (sbPrice){
-      const b = sbPrice.querySelector('b');
-      if (b) b.textContent = money(p.price * n);
-      else sbPrice.textContent = money(p.price * n);
-    }
+    /* 📌 sticky bar — BUY NOW stays live as qty changes (🚫 V90: no price here) */
     const sbBuy = document.getElementById('sbBuy');
     if (sbBuy){ sbBuy.dataset.qty = n; sbBuy.innerHTML = SVG_FF2 + '<span>' + L_BUYNOW() + '</span>'; }
     const addB = document.querySelector('.pd-btns [data-add]');
@@ -9117,6 +9108,7 @@ function payDoClaim(o, due, ref){
    WhatsApp Support. Nothing here ever marks anything paid. */
 let __payPendView = false;
 let __pendGuardOn = false;
+let __payPendBacks = 0;
 function skGuardPendingBack(){
   if (__pendGuardOn) return; __pendGuardOn = true;
   try{ history.pushState({ skPend: 1 }, ''); }catch(e){}
@@ -9124,8 +9116,20 @@ function skGuardPendingBack(){
     try{
       const o = __payOrder; if (!o) return;
       if (o.paidConfirmed || payIsClaimedByCustomer(o)) return;   /* V80 owns success */
-      history.pushState({ skPend: 1 }, '');
-      __payPendView = true; payPaint();
+      __payPendBacks++;
+      if (__payPendBacks === 1){
+        /* V82 (owner): first Back without paying = the payment-waiting view */
+        history.pushState({ skPend: 1 }, '');
+        __payPendView = true; payPaint();
+      }else{
+        /* 🚪 V90 (owner: "2 time back vantha loading screen kamikuthu") — the
+           second Back means she really wants out. Re-anchoring again trapped
+           her on this page, and a raced double-back could even reload the
+           document into the static "Loading your secure payment…" frame.
+           Leave cleanly instead: replace() so Back from the shop does not
+           drag her straight back into the payment screen. */
+        try{ location.replace('shop.html'); }catch(e){}
+      }
     }catch(e){}
   });
 }
