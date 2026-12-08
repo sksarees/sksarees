@@ -1628,11 +1628,11 @@ function ooUpiRef(o){
 }
 function ooPayState(o){
   const upi = String((o && o.payment) || '') === 'upi';
-  if (!upi) return { k: 'cod', cls: 'oo-p-cod', txt: '💵 COD (legacy)' };
-  if (o.paidConfirmed) return { k: 'paid', cls: 'oo-p-paid', txt: '✅ Paid — verified' };
-  if (o.paymentRejected) return { k: 'unpaid', cls: 'oo-p-bad', txt: '❌ Payment failed' };
-  if (o.paidClaimed || o.paymentClaimed) return { k: 'unpaid', cls: 'oo-p-claim', txt: '🔔 Customer says paid — VERIFY' };
-  return { k: 'unpaid', cls: 'oo-p-wait', txt: '💳 Payment not done' };
+  if (!upi) return { k: 'cod', cls: 'oo-p-cod', txt: 'COD (legacy)' };
+  if (o.paidConfirmed) return { k: 'paid', cls: 'oo-p-paid', txt: 'Paid — verified' };
+  if (o.paymentRejected) return { k: 'unpaid', cls: 'oo-p-bad', txt: 'Payment failed' };
+  if (o.paidClaimed || o.paymentClaimed) return { k: 'unpaid', cls: 'oo-p-claim', txt: 'Customer says paid — VERIFY' };
+  return { k: 'unpaid', cls: 'oo-p-wait', txt: 'Payment not done' };
 }
 function ooFullAddress(c){
   c = c || {};
@@ -2012,6 +2012,39 @@ function ooMobileBindings(){
    Returns null when there is nothing sensible to offer (cancelled, returned,
    already delivered) — the row then simply shows no primary button rather than
    a dead one. */
+/* ── 🎨 V92 — order-card glyphs are inline vector SVG (standing rule: never emoji
+   in admin UI — headless prints tofu and the owner asked for a pro dashboard).
+   14px stroke icons, currentColor so every button tint keeps working. ── */
+const OO_IC = (() => {
+  const s = (d, extra) => '<svg class="oi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + d + '</svg>';
+  return {
+    check: s('<path d="M20 6 9 17l-5-5"/>'),
+    x:     s('<path d="M18 6 6 18M6 6l12 12"/>'),
+    arrow: s('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+    link:  s('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>'),
+    chat:  s('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+    phone: s('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z"/>'),
+    chevD: s('<path d="m6 9 6 6 6-6"/>'),
+    chevU: s('<path d="m18 15-6-6-6 6"/>'),
+    eye:   s('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+    print: s('<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
+    dl:    s('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'),
+    pen:   s('<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>'),
+    tag:   s('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/>'),
+    ban:   s('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'),
+    trash: s('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+    pin:   s('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>'),
+    clock: s('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+    copy:  s('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+    truck: s('<path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'),
+    ext:   s('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>'),
+    bell:  s('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
+    card:  s('<rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/>'),
+    share: s('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
+    user:  s('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+    users: s('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>')
+  };
+})();
 function ooNextStep(card, id){
   try{
     const cls = String((card && card.className) || '');
@@ -2021,12 +2054,12 @@ function ooNextStep(card, id){
       !!card.querySelector('[data-markpaid]');
     /* money first: an unverified UPI order is worth more than any status move */
     if (upiUnpaid && st !== 'cancelled' && st !== 'returned' && st !== 'delivered')
-      return { act: 'paid', label: '✅ Received', status: '' };
+      return { act: 'paid', label: 'Received', ic: 'check', status: '' };
     const i = ORDER_FLOW.indexOf(st);
     if (i < 0 || i >= ORDER_FLOW.length - 1) return null;
     const next = ORDER_FLOW[i + 1];
     const meta = (ORDER_STATUSES.find(x => x[0] === next) || ['', next, '▸']);
-    return { act: 'status', label: meta[2] + ' ' + meta[1], status: next };
+    return { act: 'status', label: meta[1], ic: 'arrow', status: next };
   }catch(e){ return null; }
 }
 function ooMobileize(){
@@ -2061,10 +2094,10 @@ function ooMobileize(){
       const mob = document.createElement('div');
       mob.className = 'oo-mob';
       mob.innerHTML = (pill ? '<span class="oo-mob-s">' + esc(pill) + '</span>' : '') +
-        '<span class="oo-mob-n">👤 ' + esc(name) + '</span>' +
-        (digits ? '<span class="oo-mob-p">📞 ' + esc(digits) + '</span>' : '') +
+        '<span class="oo-mob-n">' + OO_IC.user + ' ' + esc(name) + '</span>' +
+        (digits ? '<span class="oo-mob-p">' + OO_IC.phone + ' ' + esc(digits) + '</span>' : '') +
         (amt ? '<span class="oo-mob-a">' + esc(amt) + '</span>' : '') +
-        (ago ? '<span class="oo-mob-w">🕒 ' + esc(ago) + '</span>' : '');
+        (ago ? '<span class="oo-mob-w">' + OO_IC.clock + ' ' + esc(ago) + '</span>' : '');
       const alertBox = card.querySelector('.oo-alert');
       (alertBox || fold).parentNode.insertBefore(mob, alertBox || fold);
       /* the three thumb actions — real links the card already had */
@@ -2078,13 +2111,13 @@ function ooMobileize(){
          target, and losing either would cost him a trip into the fold. */
       const nx = ooNextStep(card, id);
       const nxBtn = !nx ? '' : (nx.act === 'paid'
-        ? '<button type="button" class="oo-q oo-q-go" data-markpaid="' + esc(id) + '"' + (statusBusy.has(String(id)) ? ' disabled' : '') + '>' + esc(nx.label) + '</button>'
-        : '<button type="button" class="oo-q oo-q-go" data-oonext="' + esc(id) + '|' + esc(nx.status) + '"' + (statusBusy.has(String(id)) ? ' disabled' : '') + '>' + esc(nx.label) + '</button>');
+        ? '<button type="button" class="oo-q oo-q-go" data-markpaid="' + esc(id) + '"' + (statusBusy.has(String(id)) ? ' disabled' : '') + '>' + (OO_IC[nx.ic] || '') + esc(nx.label) + '</button>'
+        : '<button type="button" class="oo-q oo-q-go" data-oonext="' + esc(id) + '|' + esc(nx.status) + '"' + (statusBusy.has(String(id)) ? ' disabled' : '') + '>' + (OO_IC[nx.ic] || '') + esc(nx.label) + '</button>');
       quick.innerHTML = nxBtn +
-        (wa && wa.getAttribute('href') ? '<a class="oo-q oo-q-wa" href="' + esc(wa.getAttribute('href')) + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '') +
-        (call && call.getAttribute('href') ? '<a class="oo-q oo-q-call" href="' + esc(call.getAttribute('href')) + '">📞 Call</a>' : '') +
+        (wa && wa.getAttribute('href') ? '<a class="oo-q oo-q-wa" href="' + esc(wa.getAttribute('href')) + '" target="_blank" rel="noopener">' + OO_IC.chat + ' WhatsApp</a>' : '') +
+        (call && call.getAttribute('href') ? '<a class="oo-q oo-q-call" href="' + esc(call.getAttribute('href')) + '">' + OO_IC.phone + ' Call</a>' : '') +
         '<button type="button" class="oo-q oo-q-det" data-oofold="' + esc(id) + '" aria-expanded="' + (ooOpenCards.has(id) ? 'true' : 'false') + '">' +
-          (ooOpenCards.has(id) ? '▴ Hide' : '▾ Details') + '</button>';
+          (ooOpenCards.has(id) ? OO_IC.chevU + ' Hide' : OO_IC.chevD + ' Details') + '</button>';
       fold.parentNode.insertBefore(quick, fold);
       if (ooOpenCards.has(id)) card.classList.add('oo-open');
     });
@@ -2163,12 +2196,12 @@ function orderCard(o){
       '</a>' +
       '<div class="oi-info oo-item-info">' +
         '<b class="oo-item-n" title="' + esc(i.name || '') + '">' + esc(i.name || 'Product') + '</b>' +
-        '<small class="oo-item-s">SKU ' + esc(sku) + (i.colour ? ' · 🎨 ' + esc(i.colour) : '') + (i.size ? ' · 📏 ' + esc(i.size) : '') + (i.sleeve ? ' · 👕 ' + esc(i.sleeve) : '') + '</small>' +
+        '<small class="oo-item-s">SKU ' + esc(sku) + (i.colour ? ' · ' + esc(i.colour) : '') + (i.size ? ' · ' + esc(i.size) : '') + (i.sleeve ? ' · ' + esc(i.sleeve) : '') + '</small>' +
         '<small class="oo-item-q">' + money(rate) + ' × ' + qty + '</small>' +
       '</div>' +
       '<div class="oo-item-r">' +
         '<b class="oo-item-t">' + money(rate * qty) + '</b>' +
-        '<a class="oo-share" href="' + shareMsg + '" target="_blank" rel="noopener" title="Share this saree on WhatsApp">📤</a>' +
+        '<a class="oo-share" href="' + shareMsg + '" target="_blank" rel="noopener" title="Share this saree on WhatsApp">' + OO_IC.share + '</a>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -2194,13 +2227,13 @@ function orderCard(o){
     /* ── header ── */
     '<header class="oo-hd">' +
       '<div class="oo-hd-l">' +
-        '<div class="oo-id">#' + esc(o.id) + '<button type="button" class="oo-copy" data-copy="' + esc(o.id) + '" title="Copy order ID" aria-label="Copy order ID">⧉</button></div>' +
-        '<div class="oo-when">🕒 ' + esc(fmtDT(o.date || o.createdAt) || '—') + '<span class="oo-ago">' + esc(ooAgo(o)) + '</span></div>' +
+        '<div class="oo-id">#' + esc(o.id) + '<button type="button" class="oo-copy" data-copy="' + esc(o.id) + '" title="Copy order ID" aria-label="Copy order ID">' + OO_IC.copy + '</button></div>' +
+        '<div class="oo-when">' + OO_IC.clock + ' ' + esc(fmtDT(o.date || o.createdAt) || '—') + '<span class="oo-ago">' + esc(ooAgo(o)) + '</span></div>' +
       '</div>' +
       '<div class="oo-hd-r">' +
-        '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + meta.ic + ' ' + esc(meta.n) + '</span>' +
+        '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + '<span class="oo-dot" aria-hidden="true"></span> ' + esc(meta.n) + '</span>' +
         '<span class="oo-badge ' + pay.cls + '">' + esc(pay.txt) + '</span>' +
-        (ooUpiRef(o) ? '<span class="oo-badge oo-b-ref" title="UPI / UTR reference given by the customer">🧾 ' + esc(ooUpiRef(o)) + '</span>' : '') +
+        (ooUpiRef(o) ? '<span class="oo-badge oo-b-ref" title="UPI / UTR reference given by the customer">' + OO_IC.tag + ' ' + esc(ooUpiRef(o)) + '</span>' : '') +
       '</div>' +
     '</header>' +
 
@@ -2208,12 +2241,12 @@ function orderCard(o){
     (pay.k === 'paid' ? '' :
       '<div class="oo-alert ' + (pay.cls === 'oo-p-claim' ? 'warn' : 'idle') + '">' +
         (pay.cls === 'oo-p-claim'
-          ? '<b>🔔 ' + esc(c.name || 'Customer') + ' "I have paid" அழுத்திட்டாங்க — UPI-ல பணம் வந்துச்சான்னு பாருங்க.</b>'
-          : '<b>💳 இந்த order-க்கு இன்னும் payment confirm ஆகல.</b>') +
+          ? '<b>' + OO_IC.bell + ' ' + esc(c.name || 'Customer') + ' "I have paid" அழுத்திட்டாங்க — UPI-ல பணம் வந்துச்சான்னு பாருங்க.</b>'
+          : '<b>' + OO_IC.card + ' இந்த order-க்கு இன்னும் payment confirm ஆகல.</b>') +
         '<div class="oo-alert-b">' +
-          '<button type="button" class="btn btn-buy btn-sm" data-markpaid="' + esc(o.id) + '" style="width:auto">✅ Payment Received</button>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-markunpaid="' + esc(o.id) + '" style="width:auto;color:var(--red)">❌ Not Received</button>' +
-          '<button type="button" class="btn btn-outline btn-sm" data-paylink="' + esc(o.id) + '" style="width:auto">🔗 Payment Link</button>' +
+          '<button type="button" class="btn btn-buy btn-sm" data-markpaid="' + esc(o.id) + '">' + OO_IC.check + ' Payment Received</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-markunpaid="' + esc(o.id) + '">' + OO_IC.x + ' Not Received</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-paylink="' + esc(o.id) + '">' + OO_IC.link + ' Payment Link</button>' +
         '</div>' +
       '</div>') +
 
@@ -2222,16 +2255,16 @@ function orderCard(o){
       '<div class="oo-cust-t">' +
         '<span class="oo-av" aria-hidden="true">' + esc(String(c.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
         '<div class="oo-cust-n"><b>' + esc(c.name || '—') + '</b>' +
-          '<span class="oo-cust-p">📞 ' + esc(c.phone || '—') +
-            '<button type="button" class="oo-copy" data-copy="' + esc(c.phone || '') + '" title="Copy mobile" aria-label="Copy mobile">⧉</button></span>' +
+          '<span class="oo-cust-p">' + OO_IC.phone + ' ' + esc(c.phone || '—') +
+            '<button type="button" class="oo-copy" data-copy="' + esc(c.phone || '') + '" title="Copy mobile" aria-label="Copy mobile">' + OO_IC.copy + '</button></span>' +
         '</div>' +
       '</div>' +
-      '<p class="oo-addr">📍 ' + esc(ooFullAddress(c) || '—') +
-        '<button type="button" class="oo-copy" data-copy="' + esc(ooFullAddress(c)) + '" title="Copy full address" aria-label="Copy address">⧉</button></p>' +
+      '<p class="oo-addr">' + OO_IC.pin + ' ' + esc(ooFullAddress(c) || '—') +
+        '<button type="button" class="oo-copy" data-copy="' + esc(ooFullAddress(c)) + '" title="Copy full address" aria-label="Copy address">' + OO_IC.copy + '</button></p>' +
       '<div class="oo-cust-b">' +
-        (waOk ? '<a class="oo-mini wa" href="' + esc(waLink('Hi ' + (c.name || '') + '! — SK Sarees 🪡', phone)) + '" target="_blank" rel="noopener" title="WhatsApp this customer">💬 WhatsApp</a>' : '') +
-        (waOk ? '<a class="oo-mini call" href="tel:+91' + esc(phone) + '" title="Call this customer">📞 Call</a>' : '') +
-        '<a class="oo-mini" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ooFullAddress(c)) + '" target="_blank" rel="noopener" title="Open the address in Maps">🗺️ Map</a>' +
+        (waOk ? '<a class="oo-mini wa" href="' + esc(waLink('Hi ' + (c.name || '') + '! — SK Sarees 🪡', phone)) + '" target="_blank" rel="noopener" title="WhatsApp this customer">' + OO_IC.chat + ' WhatsApp</a>' : '') +
+        (waOk ? '<a class="oo-mini call" href="tel:+91' + esc(phone) + '" title="Call this customer">' + OO_IC.phone + ' Call</a>' : '') +
+        '<a class="oo-mini" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ooFullAddress(c)) + '" target="_blank" rel="noopener" title="Open the address in Maps">' + OO_IC.pin + ' Map</a>' +
       '</div>' +
     '</div>' +
 
@@ -2245,8 +2278,8 @@ function orderCard(o){
       '<div class="oo-sum-r"><span>Shipping</span><b>' + ((+t.shipping || 0) > 0 ? money(+t.shipping) : 'FREE') + '</b></div>' +
       '<div class="oo-sum-r oo-sum-t"><span>Total</span><b>' + money(+t.grand || 0) + '</b></div>' +
       '<div class="oo-sum-m"><span>' + (String(o.payment || '').toUpperCase() || '—') + '</span>' +
-        (ooCoupon(o) ? '<span>🎟️ ' + esc(ooCoupon(o)) + '</span>' : '') +
-        (o.reseller ? '<span>🤝 ' + esc(o.reseller.code || '') + '</span>' : '') +
+        (ooCoupon(o) ? '<span>' + OO_IC.tag + ' ' + esc(ooCoupon(o)) + '</span>' : '') +
+        (o.reseller ? '<span>' + OO_IC.users + ' ' + esc(o.reseller.code || '') + '</span>' : '') +
       '</div>' +
     '</div>' +
 
@@ -2257,24 +2290,24 @@ function orderCard(o){
         (busy ? '<span class="oo-spin" aria-hidden="true"></span>' : '') +
       '</label>' +
       '<div class="oo-ship" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 2px">' +
-        '<span style="font-size:12px;opacity:.85">🚚 ' + esc(cNameNow) + '</span>' +
+        '<span class="oo-ship-n">' + OO_IC.truck + ' ' + esc(cNameNow) + '</span>' +
         '<input data-awb="' + esc(o.id) + '" value="' + esc(o.trackingNo || '') + '"' + (busy ? ' disabled' : '') +
           ' placeholder="' + esc((cNow && cNow.awbHint) || 'AWB / tracking number') + '"' +
           ' aria-label="AWB for order ' + esc(o.id) + '"' +
           ' style="flex:1;min-width:150px;max-width:260px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;background:var(--card)">' +
-        (tUrlNow ? '<a class="oo-b" href="' + esc(tUrlNow) + '" target="_blank" rel="noopener" style="width:auto">↗ Track</a>' : '') +
-        (awbNow ? '<button type="button" class="oo-b" data-copy="' + esc(awbNow) + '" style="width:auto" title="Copy AWB" aria-label="Copy AWB">⧉ Copy</button>' : '') +
+        (tUrlNow ? '<a class="oo-b" href="' + esc(tUrlNow) + '" target="_blank" rel="noopener" >' + OO_IC.ext + ' Track</a>' : '') +
+        (awbNow ? '<button type="button" class="oo-b" data-copy="' + esc(awbNow) + '" style="width:auto" title="Copy AWB" aria-label="Copy AWB">' + OO_IC.copy + ' Copy</button>' : '') +
       '</div>' +
       '<div class="oc-btns oo-btns">' +
-        '<button type="button" class="oo-b pri" data-ooview="' + esc(o.id) + '">👁 View details</button>' +
-        '<button type="button" class="oo-b" data-ooprint="' + esc(o.id) + '">🖨 Print invoice</button>' +
-        '<button type="button" class="oo-b" data-oodl="' + esc(o.id) + '">⬇ Download</button>' +
-        '<button type="button" class="oo-b" data-ooedit="' + esc(o.id) + '">✏️ Edit</button>' +
-        '<button type="button" class="oo-b" data-label="' + esc(o.id) + '">🧾 Courier label</button>' +
-        (waOk ? '<a class="oo-b wa" href="' + esc(waLink(TPL_CONFIRM(o), phone)) + '" target="_blank" rel="noopener">💬 Confirmation</a>' : '') +
-        (waOk ? '<a class="oo-b" href="' + esc(waLink(TPL_DELIVERY(o), phone)) + '" target="_blank" rel="noopener">🚚 Delivery reminder</a>' : '') +
-        (st === 'cancelled' ? '' : '<button type="button" class="oo-b danger" data-oocancel="' + esc(o.id) + '">🚫 Cancel order</button>') +
-        '<button type="button" class="oo-b ghost" data-delorder="' + esc(o.id) + '">🗑 Delete</button>' +
+        '<button type="button" class="oo-b pri" data-ooview="' + esc(o.id) + '">' + OO_IC.eye + ' View details</button>' +
+        '<button type="button" class="oo-b" data-ooprint="' + esc(o.id) + '">' + OO_IC.print + ' Print invoice</button>' +
+        '<button type="button" class="oo-b" data-oodl="' + esc(o.id) + '">' + OO_IC.dl + ' Download</button>' +
+        '<button type="button" class="oo-b" data-ooedit="' + esc(o.id) + '">' + OO_IC.pen + ' Edit</button>' +
+        '<button type="button" class="oo-b" data-label="' + esc(o.id) + '">' + OO_IC.tag + ' Courier label</button>' +
+        (waOk ? '<a class="oo-b wa" href="' + esc(waLink(TPL_CONFIRM(o), phone)) + '" target="_blank" rel="noopener">' + OO_IC.chat + ' Confirmation</a>' : '') +
+        (waOk ? '<a class="oo-b" href="' + esc(waLink(TPL_DELIVERY(o), phone)) + '" target="_blank" rel="noopener">' + OO_IC.truck + ' Delivery reminder</a>' : '') +
+        (st === 'cancelled' ? '' : '<button type="button" class="oo-b danger" data-oocancel="' + esc(o.id) + '">' + OO_IC.ban + ' Cancel order</button>') +
+        '<button type="button" class="oo-b ghost" data-delorder="' + esc(o.id) + '">' + OO_IC.trash + ' Delete</button>' +
       '</div>' +
     '</div>' +
   '</article>';
@@ -2333,7 +2366,7 @@ function orderDetailsHtml(o){
     '<div class="oo-m-hd">' +
       '<div><b class="oo-m-id">#' + esc(o.id) + '</b>' +
         '<span class="oo-m-when">' + esc(fmtDT(o.date || o.createdAt) || '') + ' · ' + esc(ooAgo(o)) + '</span></div>' +
-      '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + meta.ic + ' ' + esc(meta.n) + '</span>' +
+      '<span class="status-pill status-' + esc(st) + ' oo-badge oo-b-' + esc(st) + '">' + '<span class="oo-dot" aria-hidden="true"></span> ' + esc(meta.n) + '</span>' +
     '</div>' +
     '<div class="oo-m-pay ' + pay.cls + '">' + esc(pay.txt) + ' · ' + esc(String(o.payment || '').toUpperCase()) +
       ' · Total <b>' + money(+t.grand || 0) + '</b></div>' +
@@ -2364,10 +2397,10 @@ function orderDetailsHtml(o){
     (o.note ? '<h4 class="oo-m-h">📝 Note</h4><p class="oo-m-note">' + esc(o.note) + '</p>' : '') +
 
     '<div class="oo-m-act">' +
-      '<button type="button" class="oo-b pri" data-ooprint="' + esc(o.id) + '">🖨 Print invoice</button>' +
-      '<button type="button" class="oo-b" data-oodl="' + esc(o.id) + '">⬇ Download invoice</button>' +
+      '<button type="button" class="oo-b pri" data-ooprint="' + esc(o.id) + '">' + OO_IC.print + ' Print invoice</button>' +
+      '<button type="button" class="oo-b" data-oodl="' + esc(o.id) + '">' + OO_IC.dl + ' Download invoice</button>' +
       '<button type="button" class="oo-b" data-ooedit="' + esc(o.id) + '">✏️ Edit order</button>' +
-      '<button type="button" class="oo-b" data-label="' + esc(o.id) + '">🧾 Courier label</button>' +
+      '<button type="button" class="oo-b" data-label="' + esc(o.id) + '">' + OO_IC.tag + ' Courier label</button>' +
       '<button type="button" class="oo-b ghost" data-close>Close</button>' +
     '</div>' +
   '</div>';
@@ -3348,7 +3381,7 @@ function renderProdBody(){
     '<td>' + money(p.price) + '</td>' +
     '<td class="' + (p.stock <= 5 ? 'low' : '') + '">' + (p.stock <= 5 ? '🔥 ' + p.stock : p.stock) + '</td>' +
     '<td>' + (p.badge ? esc(p.badge) : '—') + '</td>' +
-    '<td><div style="display:flex;gap:6px"><button type="button" class="btn btn-outline btn-sm" data-editprod="' + p.id + '">✏️ Edit</button>' +
+    '<td><div style="display:flex;gap:6px"><button type="button" class="btn btn-outline btn-sm" data-editprod="' + p.id + '">' + OO_IC.pen + ' Edit</button>' +
     '<button type="button" class="btn btn-ghost btn-sm" data-delprod="' + p.id + '">✕</button></div></td></tr>').join('');
   const mo = document.getElementById('moreProds');
   if (mo){
@@ -3410,7 +3443,7 @@ function updateDelSelCount(){
 }
 function openAddProduct(){
   const catOpts = CATEGORIES.map(c => '<option value="' + c.slug + '">' + c.name + '</option>').join('');
-  openModal('<h2 style="font-size:1.1rem;font-weight:800;margin-bottom:10px">➕ Add New Product</h2>' +
+  openModal('<h2 style="font-size:1.1rem;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px">' + OO_IC.pen + ' Add New Product</h2>' +
     '<div class="field"><label>Product Name *</label><input id="apName"></div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
       '<div class="field"><label>Price (₹) *</label><input id="apPrice" type="number"></div>' +
@@ -3430,7 +3463,7 @@ function openAddProduct(){
     '<div class="field"><label>🎨 Colours (comma separated)</label><input id="apColors" placeholder="e.g. Red, Gold — or tap Auto-detect"></div>' +
     '<div class="field"><label>Colour-wise stock (optional — auto-deduct on order)</label><input id="apColStock" placeholder="e.g. Red:3, Blue:2 — leave empty to use single stock"></div>' +
     '<div class="field"><label>Stock</label><input id="apStock" type="number" value="10"></div>' +
-    '<button type="button" class="btn btn-maroon" id="apSave">💾 Add Product</button>');
+    '<button type="button" class="btn btn-maroon" id="apSave">' + OO_IC.check + ' Add Product</button>');
   document.getElementById('apSave').addEventListener('click', () => {
     const name = document.getElementById('apName').value.trim();
     const price = +document.getElementById('apPrice').value;
@@ -3449,12 +3482,12 @@ function openAddProduct(){
     const saveBtn = document.getElementById('apSave'); if (saveBtn){ saveBtn.disabled=true; saveBtn.textContent='⏳ Saving…'; }
     const done = () => { PRODUCTS.unshift(np); refreshFeedCache(); closeModal(); prodPage=1; renderProdBody(); toast('✅ Product added to Firestore'); };
     try{
-      if (!FS.enabled()){ if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='💾 Add Product';} toast('⚠️ Firestore is not connected'); return; }
+      if (!FS.enabled()){ if(saveBtn){saveBtn.disabled=false;saveBtn.innerHTML=OO_IC.check+' Add Product';} toast('⚠️ Firestore is not connected'); return; }
       FS._getDb().then(db => {
         if (!db) throw new Error('Firestore unavailable');
         return db.collection('products').doc(String(np.id)).set(Object.assign({}, np, { status:'Active', createdAt:Date.now(), updatedAt:Date.now() }), { merge:false });
-      }).then(done).catch(err => { if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='💾 Add Product';} toast('⚠️ Product not saved: ' + String((err&&err.message)||'Firestore permission / image size error').slice(0,60)); });
-    }catch(err){ if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='💾 Add Product';} toast('⚠️ Product not saved'); }
+      }).then(done).catch(err => { if(saveBtn){saveBtn.disabled=false;saveBtn.innerHTML=OO_IC.check+' Add Product';} toast('⚠️ Product not saved: ' + String((err&&err.message)||'Firestore permission / image size error').slice(0,60)); });
+    }catch(err){ if(saveBtn){saveBtn.disabled=false;saveBtn.innerHTML=OO_IC.check+' Add Product';} toast('⚠️ Product not saved'); }
   });
   wireAutoColour('apImg', 'apColors', 'apAutoCol');
   wirePhotoUpload('apImg', 'apPhoto', 'apPhotoHint');

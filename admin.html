@@ -242,10 +242,12 @@ body[data-page="admin"] .oo-item-n{ font-size:13px; font-weight:500; color:#1e29
 body[data-page="admin"] .oo-item-s, body[data-page="admin"] .oo-item-q{ font-size:11px; color:#64748b; }
 body[data-page="admin"] .oo-item-t{ font-size:14px; font-weight:600; color:#1e293b; }
 /* action buttons: the mock's small solid pills */
-body[data-page="admin"] .oo-btns{ display:flex; gap:6px; flex-wrap:wrap; }
-body[data-page="admin"] .oo-btns .oo-b{ padding:5px 9px; border-radius:6px; border:0;
-  font-size:11px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; gap:3px;
-  background:#f1f5f9; color:#334155; min-height:0; }
+/* V92: management actions = even 2-col grid of 40px pills (owner redesign) */
+body[data-page="admin"] .oo-btns{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+body[data-page="admin"] .oo-btns .oo-b{ padding:6px 8px; border-radius:10px; border:0;
+  font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center;
+  justify-content:center; gap:6px; background:#f1f5f9; color:#334155; min-height:40px; }
+body[data-page="admin"] .oo-btns [data-delorder]{ grid-column:1 / -1; }
 body[data-page="admin"] .oo-btns .oo-b:hover{ opacity:.85; }
 body[data-page="admin"] .oo-btns [data-markpaid]{ background:#16a34a; color:#fff; }
 body[data-page="admin"] .oo-btns [data-ooprint]{ background:#2563eb; color:#fff; }

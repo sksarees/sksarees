@@ -523,7 +523,7 @@ function applyLocal(p, remove){
         : Object.assign({}, p);
       if (remove){ if (j >= 0) PRODUCTS.splice(j, 1); }
       else if (j >= 0) PRODUCTS[j] = np; else PRODUCTS.unshift(np);
-      try{ LS.set('sk_products', PRODUCTS); }catch(e){}
+      /* 🚫 V86: the admin never writes the device catalogue cache */
       try{ if (window.REC && REC.invalidate) REC.invalidate(); }catch(e){}
     }
     S.sales = salesFromOrders();
@@ -772,27 +772,47 @@ function paint(){
   paintList();           /* fills #pmsBody + #pmsPager    */
   wireShell();           /* now every button exists       */
 }
+/* ── 🎨 V92 — Products page glyphs: inline vector SVG (standing rule: never emoji
+   in admin UI). 14-18px stroke icons, currentColor. ── */
+const PMS_IC = (() => {
+  const s = (d, w) => '<svg class="oi" viewBox="0 0 24 24" width="' + (w || 14) + '" height="' + (w || 14) + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  return {
+    bag:    s('<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>', 18),
+    plus:   s('<path d="M12 5v14M5 12h14"/>', 16),
+    refresh:s('<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>'),
+    clock:  s('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+    pen:    s('<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>'),
+    eye:    s('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+    eyeoff: s('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/>'),
+    trash:  s('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+    x:      s('<path d="M18 6 6 18M6 6l12 12"/>'),
+    warn:   s('<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>'),
+    cloud:  s('<path d="M17.5 19a4.5 4.5 0 1 0-.4-9A7 7 0 1 0 6 19z"/>'),
+    lock:   s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+    wrench: s('<path d="M14.7 6.3a4.5 4.5 0 0 0 6 6L18 15l-9-9 2.7-2.7a4.5 4.5 0 0 0 3 3z"/><path d="M3 21l9-9"/>')
+  };
+})();
 function shellHtml(){
   const cats = (typeof CATEGORIES !== 'undefined' ? CATEGORIES : []);
   return '' +
   /* ---- cloud / load banners ---- */
-  (S.loading ? '<div class="pms-banner pms-b-load">\u23F3 Products load ஆகுது\u2026</div>' : '') +
-  (S.loadError ? '<div class="pms-banner pms-b-warn">\u26A0\uFE0F Firestore products load ஆகல: ' + E(S.loadError.slice(0, 90)) +
+  (S.loading ? '<div class="pms-banner pms-b-load">' + PMS_IC.refresh + ' Products load ஆகுது\u2026</div>' : '') +
+  (S.loadError ? '<div class="pms-banner pms-b-warn">' + PMS_IC.warn + ' Firestore products load ஆகல: ' + E(S.loadError.slice(0, 90)) +
     ' <button type="button" class="pms-mini" data-pmsretry>Retry</button></div>' : '') +
-  (!currentUser() && !S.loading ? '<div class="pms-banner pms-b-info">\u2601\uFE0F Cloud save-க்கு ஒரு தடவை connect ஆகணும் ' +
+  (!currentUser() && !S.loading ? '<div class="pms-banner pms-b-info">' + PMS_IC.cloud + ' Cloud save-க்கு ஒரு தடவை connect ஆகணும் ' +
     '<button type="button" class="pms-mini" data-pmsconnect>Connect</button></div>' : '') +
-  (S.cloud === 'denied' ? '<div class="pms-banner pms-b-warn">\uD83D\uDD12 Firestore rules இந்த uid-ஐ அனுமதிக்கல ' +
+  (S.cloud === 'denied' ? '<div class="pms-banner pms-b-warn">' + PMS_IC.lock + ' Firestore rules இந்த uid-ஐ அனுமதிக்கல ' +
     '<button type="button" class="pms-mini" data-pmsrules>Fix rules</button></div>' : '') +
-  (bakedCount() ? '<div class="pms-banner pms-b-warn">\u26A0\uFE0F ' + bakedCount() + ' product(s)-ல பழைய save-ல +10% markup சேர்ந்தே store ஆகிருக்கு (V85-க்கு முந்தையது). ' +
-    '<button type="button" class="pms-mini" data-pmsfixbaked>\uD83E\uDE7A Fix ' + bakedCount() + ' docs</button></div>' : '') +
+  (bakedCount() ? '<div class="pms-banner pms-b-warn">' + PMS_IC.warn + ' ' + bakedCount() + ' product(s)-ல பழைய save-ல +10% markup சேர்ந்தே store ஆகிருக்கு (V85-க்கு முந்தையது). ' +
+    '<button type="button" class="pms-mini" data-pmsfixbaked>' + PMS_IC.wrench + ' Fix ' + bakedCount() + ' docs</button></div>' : '') +
 
   /* ---- 1. dashboard stats ---- */
   '<div class="pms-head">' +
-    '<div><h2 class="pms-h">\uD83D\uDECD\uFE0F Product Management</h2>' +
+    '<div><h2 class="pms-h">' + PMS_IC.bag + 'Products</h2>' +
       '<p class="pms-sub" id="pmsSub">\u2026</p></div>' +
     '<div class="pms-head-btns">' +
-      '<button type="button" class="btn btn-outline btn-sm" id="pmsRefresh" title="Reload from Firestore">\uD83D\uDD04</button>' +
-      '<button type="button" class="btn btn-maroon pms-add" id="pmsAdd">\uFF0B Add New Product</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="pmsRefresh" title="Reload from Firestore">' + PMS_IC.refresh + '</button>' +
+      '<button type="button" class="btn btn-maroon pms-add" id="pmsAdd">' + PMS_IC.plus + ' Add New Product</button>' +
     '</div>' +
   '</div>' +
   '<div class="pms-stats" id="pmsStats"></div>' +
@@ -822,7 +842,7 @@ function shellHtml(){
       '<option value="stockasc"' + (S.sort === 'stockasc' ? ' selected' : '') + '>Stock: low \u2192 high</option>' +
       '<option value="name"' + (S.sort === 'name' ? ' selected' : '') + '>Name A\u2192Z</option>' +
     '</select>' +
-    '<button type="button" class="btn btn-ghost btn-sm pms-clear" id="pmsClear">\u2715 Clear</button>' +
+    '<button type="button" class="btn btn-ghost btn-sm pms-clear" id="pmsClear">' + PMS_IC.x + ' Clear</button>' +
   '</div>' +
 
   /* ---- 5. bulk bar ---- */
@@ -848,21 +868,21 @@ function paintStats(){
   box.innerHTML =
     card(st.total, 'Total products', '', 'all') +
     card(st.active, 'Active', 'ok', 'active') +
-    card(st.draft, 'Draft', 'warn', 'draft') +
-    card(st.inactive, 'Inactive', '', 'inactive') +
+    card(st.archived, 'Hidden', '', 'archived') +
     card(st.out, 'Out of stock', 'bad', 'out') +
     card(st.low, 'Low stock', 'warn', 'low') +
-    card(st.archived, 'Hidden', '', 'archived');
+    card(st.draft, 'Draft', 'warn', 'draft') +
+    card(st.inactive, 'Inactive', '', 'inactive');
   const sub = $('pmsSub');
   if (sub) sub.textContent = S.loaded
-    ? (currentUser() ? '\u2601\uFE0F Firestore connected' : '\uD83D\uDCF1 Device mode \u2014 connect to save to cloud') +
-      ' \u00B7 ' + st.total + ' products'
-    : 'Loading\u2026';
+    ? 'Manage your saree collection \u00B7 ' + st.total + ' products \u00B7 ' +
+      (currentUser() ? 'cloud synced' : 'device mode \u2014 connect to save')
+    : 'Manage your saree collection \u00B7 loading\u2026';
   /* recently added */
   const rc = $('pmsRecent');
   if (rc){
     rc.innerHTML = st.recent.length
-      ? '<div class="pms-recent-h">🕒 Recently added</div><div class="pms-recent-row">' +
+      ? '<div class="pms-recent-h">' + PMS_IC.clock + ' Recently added</div><div class="pms-recent-row">' +
         st.recent.map(p =>
           '<button type="button" class="pms-rc" data-pmsedit="' + E(p.id) + '">' +
             '<img src="' + E(p.img) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' +
@@ -880,7 +900,7 @@ function paintList(){
   const view = list.slice((S.page - 1) * S.per, S.page * S.per);
   if (!view.length){
     body.innerHTML = '<tr><td colspan="6" class="pms-empty">' +
-      (S.list.length ? '🔍 இந்த filter-ல product இல்ல.' : '⏳ Products இல்ல — "＋ Add New Product" அழுத்துங்க.') + '</td></tr>';
+      (S.list.length ? 'இந்த filter-ல product இல்ல.' : 'Products இல்ல — "＋ Add New Product" அழுத்துங்க.') + '</td></tr>';
   }else{
     body.innerHTML = view.map(p => {
       const disc = p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0;
@@ -890,7 +910,7 @@ function paintList(){
             '<img src="' + E(p.img) + '" alt="" loading="lazy" decoding="async" onerror="this.className=\'pms-noimg\'">' +
             '<div class="pms-cell-txt"><button type="button" class="pms-name" data-pmsedit="' + E(p.id) + '">' + E(p.name) + '</button>' +
             '<small class="pms-muted">SKU ' + E(p.sku || p.id) + ' · ' + E(p.cat) + (p.sub ? ' / ' + E(p.sub) : '') +
-              (p.images.length > 1 ? ' · 🖼 ' + p.images.length : '') + (p.sales ? ' · 🛒 ' + p.sales + ' sold' : '') + '</small></div>' +
+              (p.images.length > 1 ? ' · ' + p.images.length + ' photos' : '') + (p.sales ? ' · ' + p.sales + ' sold' : '') + '</small></div>' +
           '</div></td>' +
         /* 💯 V64 — the admin cell shows ONLY the rate that is stored in
            Firestore. The customer-side +10% is never displayed here. */
@@ -900,19 +920,18 @@ function paintList(){
         '<td data-label="Stock"><button type="button" class="pms-quick' + (p.stock <= 0 ? ' pms-q-bad' : p.stock <= 5 ? ' pms-q-low' : '') + '" data-pmsq="stock" data-pmsid="' + E(p.id) + '">' +
             (p.stock <= 0 ? 'Out' : p.stock) + '</button></td>' +
         '<td data-label="Status"><button type="button" class="pms-quick pms-st-' + p.status + '" data-pmsq="status" data-pmsid="' + E(p.id) + '">' +
-            stEmoji(p.status) + ' ' + stName(p.status) + '</button></td>' +
+            '<span class="pms-dot pms-d-' + p.status + '"></span> ' + stName(p.status) + '</button></td>' +
         '<td class="pms-c-act" data-label="">' +
           '<div class="pms-acts">' +
-            '<button type="button" class="btn btn-outline btn-sm" data-pmsedit="' + E(p.id) + '">✏️ Edit</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-pmsedit="' + E(p.id) + '">' + PMS_IC.pen + ' Edit</button>' +
             /* 🗑 V72 — this button used to be rendered ONLY on rows that were
                already hidden, so on a live product there was nothing to tap and
                delete looked completely broken. askDeleteForever() already hides
                first with its own confirmation, so it is safe on every row. */
             (isHiddenRow(p)
-              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">👁 Show</button>'
-              : '<button type="button" class="btn btn-outline btn-sm pms-hidebtn" data-pmshide="' + E(p.id) + '" title="Hide from site">🙈 Hide</button>') +
-            '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">🗑 Delete</button>' +
-            '<a class="btn btn-ghost btn-sm" href="' + E((typeof productUrl === 'function') ? productUrl(p) : 'product.html?id=' + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener" title="View on site">🔗</a>' +
+              ? '<button type="button" class="btn btn-outline btn-sm" data-pmsunhide="' + E(p.id) + '" title="Show on site">' + PMS_IC.eye + ' Show</button>'
+              : '<button type="button" class="btn btn-outline btn-sm pms-hidebtn" data-pmshide="' + E(p.id) + '" title="Hide from site">' + PMS_IC.eyeoff + ' Hide</button>') +
+            '<button type="button" class="btn btn-outline btn-sm pms-purgebtn" data-pmspurge="' + E(p.id) + '" title="Delete forever (typed confirmation)">' + PMS_IC.trash + ' Delete</button>' +
           '</div></td>' +
       '</tr>';
     }).join('');
@@ -1157,7 +1176,7 @@ function openForm(id){
   '<div class="pms-sheet">' +
     '<div class="pms-sheet-top">' +
       '<button type="button" class="pms-ov-x" data-pmsclose>✕</button>' +
-      '<h3>' + (isNew ? '➕ Add New Product' : '✏️ Edit Product') + '</h3>' +
+      '<h3>' + (isNew ? PMS_IC.plus + ' Add New Product' : PMS_IC.pen + ' Edit Product') + '</h3>' +
       '<p class="pms-muted pms-small" id="pmsFormMeta">' + (isNew ? 'New product' : 'SKU ' + E(base.sku || base.id)) + '</p>' +
     '</div>' +
     '<div class="pms-sheet-body">' +
