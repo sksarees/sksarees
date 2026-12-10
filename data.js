@@ -793,10 +793,44 @@ async function preloadCatalog(wantId){
       }catch(e){}
       return false;
     };
-    try{ await tryLoad('catalog.json'); }catch(e){}
+    /* 🚨 V93 — a truncated / half-uploaded catalog.json used to blank the whole
+       shop silently (r.json() throws, nothing retries, customers see an empty
+       grid). The first attempt stays FAST (never delays first paint); a
+       background self-heal then retries once and falls back to a one-time
+       Firestore read of `products`, re-rendering the page when it lands. */
+    let __catOk = false;
+    try{ __catOk = await tryLoad('catalog.json'); }catch(e){}
     window.__catalogLoaded = true;
     try{ window.dispatchEvent(new Event('skcatalogready')); }catch(e){}
     if (PRODUCTS.length && !SK_IS_ADMIN()){ try{ LS.set('sk_products_cloud', PRODUCTS); }catch(e){} }
+    if (!__catOk && !PRODUCTS.length && !SK_IS_ADMIN()){
+      setTimeout(() => { (async () => {
+        try{
+          let ok2 = false;
+          try{ await new Promise(r => setTimeout(r, 1200)); ok2 = await tryLoad('catalog.json'); }catch(e){}
+          if (!ok2 && !PRODUCTS.length){
+            const fb = (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : null;
+            if (fb && typeof fb.collection === 'function'){
+              const snap = await fb.collection('products').limit(600).get();
+              const del = (function(){ try{ return JSON.parse(localStorage.getItem('sk_deleted_products') || '[]').map(String); }catch(e){ return []; } })();
+              snap.forEach(d => {
+                try{
+                  const row = Object.assign({ id: d.id }, d.data ? d.data() : {});
+                  if (!row.id || isSampleId(row.id) || del.includes(String(row.id)) || isLocallyHidden(row.id)) return;
+                  if (!isAdminDevice() && row.hidden) return;
+                  const np = normalizeProduct(row);
+                  if (!PRODUCTS.some(x => x.id === np.id)) PRODUCTS.push(np);
+                }catch(e){}
+              });
+            }
+          }
+          if (PRODUCTS.length){
+            try{ LS.set('sk_products_cloud', PRODUCTS); }catch(e){}
+            try{ window.dispatchEvent(new Event('skcatalogready')); }catch(e){}
+          }
+        }catch(e){}
+      })(); }, 250);
+    }
   }
   try{ return have(wantId); }catch(e){ return false; }
 }
