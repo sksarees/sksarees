@@ -10,6 +10,8 @@
   Product pages are reachable as product.html?id=<ID> and are now
   self-canonical + carry Product JSON-LD, so Google can index them from the
   internal links without them being listed here.
+  V94 (SEO): + /elampillai-sarees.html (Elampillai/Ilampillai landing page)
+  and three Elampillai blog guides — all real files, all internally linked.
   Regenerate any time: Admin panel → 📡 Feed tab → ⬇️ sitemap.xml
 -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -18,6 +20,7 @@
   <url><loc>https://www.sksaree.shop/fancy-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.sksaree.shop/silk-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.sksaree.shop/soft-silk-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://www.sksaree.shop/elampillai-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.sksaree.shop/gayathri-silk-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.sksaree.shop/cotton-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.sksaree.shop/daily-wear-sarees.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
@@ -25,6 +28,9 @@
   <url><loc>https://www.sksaree.shop/combo.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://www.sksaree.shop/reels.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://www.sksaree.shop/blog.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.sksaree.shop/blog-elampillai-vs-kanchipuram.html</loc><lastmod>2026-08-16</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.sksaree.shop/blog-original-soft-silk-identify.html</loc><lastmod>2026-08-16</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.sksaree.shop/blog-elampillai-saree-price.html</loc><lastmod>2026-08-16</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://www.sksaree.shop/diwali-sale.html</loc><lastmod>2026-08-16</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://www.sksaree.shop/share-earn.html</loc><lastmod>2026-08-16</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
   <url><loc>https://www.sksaree.shop/return-policy.html</loc><lastmod>2026-08-16</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>

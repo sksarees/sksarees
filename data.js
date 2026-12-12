@@ -3983,6 +3983,14 @@ const COLLECTIONS = {
     intro: 'Soft silk sarees are the ones customers come back for: light on the body, easy to pleat, and comfortable through a long function. Each listing shows the real saree, its product ID and its price.',
     shop: 'shop.html?cat=soft-silk'
   },
+  'elampillai-sarees': {
+    file: 'elampillai-sarees.html', emoji: '🧵', h1: 'Elampillai Sarees',
+    match: { name: 'elampillai' },
+    title: 'Elampillai (Ilampillai) Sarees Online — Soft Silk & Silk Cotton | SK Sarees Salem',
+    desc: 'Buy original Elampillai sarees online direct from our Edanganasalai (Elampillai), Salem shop: soft silk & silk-cotton sarees with real stock photos, product IDs, MRP and discount. FREE courier, secure UPI, 7-day replacement.',
+    intro: 'We ARE from Elampillai: our shop SK Sarees Collection sits in Edanganasalai, right in the Elampillai weaving belt of Salem district — the town famous across Tamil Nadu for soft silk and silk-cotton sarees that look festive but feel light. Every saree below is a real photo of the actual piece in our stock, sold at mill-town prices with no middlemen.',
+    shop: 'shop.html?q=Elampillai'
+  },
   'gayathri-silk-sarees': {
     file: 'gayathri-silk-sarees.html', emoji: '🦚', h1: 'Gayathri Silk Sarees',
     match: { cat: 'gayathri-silk' },

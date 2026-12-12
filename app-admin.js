@@ -4225,6 +4225,10 @@ function sitemapUrls(){
     { u: '/combo.html',         freq: 'weekly',  pri: '0.7' },
     { u: '/reels.html',         freq: 'weekly',  pri: '0.7' },
     { u: '/blog.html',          freq: 'weekly',  pri: '0.6' },
+    /* 🧵 V94 — Elampillai SEO guides (real files, linked from blog.html) */
+    { u: '/blog-elampillai-vs-kanchipuram.html',   freq: 'monthly', pri: '0.6' },
+    { u: '/blog-original-soft-silk-identify.html', freq: 'monthly', pri: '0.6' },
+    { u: '/blog-elampillai-saree-price.html',      freq: 'monthly', pri: '0.6' },
     { u: '/diwali-sale.html',   freq: 'weekly',  pri: '0.6' },
     { u: '/share-earn.html',    freq: 'monthly', pri: '0.5' },
     { u: '/return-policy.html', freq: 'yearly',  pri: '0.3' },
