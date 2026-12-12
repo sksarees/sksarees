@@ -198,6 +198,9 @@ function courierTrackUrl(id, awb){
 
 /* ============================ 3. CATEGORIES (16) ============================ */
 const CATEGORIES = [
+  /* 🧵 V95 (owner): Elampillai leads every category surface — it is our own
+     weaving town and the V94 landing page backs it with 40 real sarees. */
+  { slug:'elampillai',  name:'Elampillai Sarees',  emoji:'🧵', cls:'c-elampillai',  blurb:'Soft silk from our town' },
   { slug:'kanchipuram', name:'Kanchipuram Sarees', emoji:'👑', cls:'c-kanchipuram', blurb:'Heritage zari silks' },
   { slug:'soft-silk',   name:'Soft Silk Sarees',   emoji:'✨', cls:'c-soft-silk',   blurb:'Feather-light silk' },
   { slug:'cotton',      name:'Cotton Sarees',      emoji:'🌿', cls:'c-cotton',      blurb:'Handloom & pure cotton' },
@@ -2039,6 +2042,7 @@ function shareUrl(p){
    LIVE 200: kanchipuram cotton georgette designer office-wear daily-wear fancy
              bridal gayathri-silk  (+ combo.html as a page, not a folder)      */
 const CAT_FOLDERS = {
+  elampillai:'elampillai-sarees.html',
   kanchipuram:'kanchipuram', cotton:'cotton', georgette:'georgette', designer:'designer',
   office:'office-wear', daily:'daily-wear', fancy:'fancy',
   'bridal-sarees':'bridal', 'gayathri-silk':'gayathri-silk', combo:'combo.html',
@@ -3775,7 +3779,15 @@ function renderHeader(){
       <a href="#" data-login="1" data-authhide="1">🔑 Login</a>
       <a href="#" data-logout="1" data-authonly="1">🔓 Sign Out</a>
       <div class="sub">${t('shopByCategory')}</div>
-      ${CATEGORIES.slice(0, 8).map(c => `<a href="${catUrl(c.slug)}">${c.emoji} ${catName(c)}</a>`).join('')}
+      <span id="drawerCats">${(() => { try{
+        /* 🧺 V95 (owner): the drawer must never advertise an empty category.
+           Elampillai first, then every category that has ≥1 live product. */
+        const cnt = s => (typeof PRODUCTS !== 'undefined' ? PRODUCTS : [])
+          .filter(p => p && !p.hidden && (s === 'elampillai' ? /elampillai/i.test(String(p.name || '')) : p.cat === s)).length;
+        const seen = {}; const out = [];
+        CATEGORIES.forEach(c => { if (!seen[c.slug] && cnt(c.slug) >= 1){ seen[c.slug] = 1; out.push(c); } });
+        return out.slice(0, 10).map(c => `<a href="${catUrl(c.slug)}">${c.emoji} ${catName(c)}</a>`).join('');
+      }catch(e){ return CATEGORIES.slice(0, 8).map(c => `<a href="${catUrl(c.slug)}">${c.emoji} ${catName(c)}</a>`).join(''); } })()}</span>
       <div class="sub">Help</div>
       <a href="share-earn.html">💰 Share &amp; Earn</a>
       <a href="blog.html">📖 Blog</a>
@@ -3876,6 +3888,21 @@ function renderFooter(){
     f.querySelectorAll('[data-authhide]').forEach(el => { el.style.display = au ? 'none' : 'flex'; });
   }catch(e){}
 }
+/* 🧺 V95 — drawer category list: only categories with live products,
+   Elampillai first. Re-filled when the catalogue lands (header renders
+   before the fetch resolves on a cold cache). */
+function fillDrawerCats(){
+  try{
+    const host = document.getElementById('drawerCats'); if (!host) return;
+    const cnt = s => (typeof PRODUCTS !== 'undefined' ? PRODUCTS : [])
+      .filter(p => p && !p.hidden && (s === 'elampillai' ? /elampillai/i.test(String(p.name || '')) : p.cat === s)).length;
+    const seen = {}; const out = [];
+    CATEGORIES.forEach(c => { if (!seen[c.slug] && cnt(c.slug) >= 1){ seen[c.slug] = 1; out.push(c); } });
+    if (!out.length) return;   /* cold cache: keep the server-rendered list */
+    host.innerHTML = out.slice(0, 10).map(c => `<a href="${catUrl(c.slug)}">${c.emoji} ${catName(c)}</a>`).join('');
+  }catch(e){}
+}
+try{ window.addEventListener('skcatalogready', fillDrawerCats); }catch(e){}
 function openDrawer(){ document.getElementById('drawer').classList.add('show'); document.getElementById('overlay').classList.add('show'); }
 function closeDrawer(){ document.getElementById('drawer').classList.remove('show'); document.getElementById('overlay').classList.remove('show'); }
 /* ============================ MICROSOFT CLARITY ============================

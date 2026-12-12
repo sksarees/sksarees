@@ -69,7 +69,7 @@ const REC = (function(){
   };
 
   function firstMatch(text, map){
-    for (const [re, val] of map) if (re.test(text)) return val;
+    for (const [re, val] of (map || [])) if (re.test(text)) return val;   /* 🛡 V95: never iterate undefined */
     return '';
   }
   function fam(p, map, keys){

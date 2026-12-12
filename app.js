@@ -1673,7 +1673,7 @@ function trustSectionHTML(){
       '<div class="trust-item"><span class="ti-ic">' + it.ic + '</span><div><b>' + it.t() + '</b><small>' + it.s() + '</small></div></div>').join('') +
     '</div>' +
     '<div class="trust-cta">' +
-      '<a class="btn btn-wa" style="display:inline-flex;min-height:46px" href="' + waLink('Hi SK Sarees! I want to see a live video of a saree before ordering.') + '" target="_blank" rel="noopener">' + SVG_WA + loc('நேரடி வீடியோ கேளுங்கள்', 'లైవ్ వీడియో అడగండి', 'ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'Ask for a live video', 'ലൈവ് വീഡിയോ ചോദിക്കൂ') + '</a>' +
+      '<a class="btn btn-wa" style="display:inline-flex;min-height:46px" href="' + waLink('Hi SK Sarees! I want to place an order. Please share today\'s best offers and help me choose a saree. 🙏') + '" target="_blank" rel="noopener">' + SVG_WA + loc('WhatsApp-ல் ஆர்டர் செய்யுங்க', 'WhatsApp లో ఆర్డర్ చేయండి', 'WhatsApp ನಲ್ಲಿ ಆರ್ಡರ್ ಮಾಡಿ', 'Order on WhatsApp', 'WhatsApp-ൽ ഓർഡർ ചെയ്യൂ') + '</a>' +
       '<a class="btn btn-outline" style="display:inline-flex;min-height:46px" href="return-policy.html">' + loc('மாற்று விதிமுறை', 'రీప్లేస్ పాలసీ', 'ಬದಲಿ ನೀತಿ', 'Replacement policy', 'റീപ്ലേസ്മെന്റ് പോളിസി') + ' →</a>' +
     '</div></div></div>';
 }
@@ -2380,7 +2380,7 @@ function shopGuardState(){
     if (!has(f.fabrics, shopState.fabric)) shopState.fabric = '';
     if (!has(f.colours, shopState.colour)) shopState.colour = '';
     if (shopState.occ && !f.cats.length) shopState.occ = '';
-    if (shopState.cat && !liveCategories().some(c => c.slug === shopState.cat)) shopState.cat = '';
+    if (shopState.cat && shopState.cat !== 'elampillai' && !liveCategories().some(c => c.slug === shopState.cat)) shopState.cat = '';
     shopState.max = Math.min(Math.max(+shopState.max || f.max, f.min || 0), f.max || 3000);
     shopState.min = Math.min(Math.max(+shopState.min || 0, 0), shopState.max);
   }catch(e){}
@@ -2777,7 +2777,7 @@ function renderShop(){
   const app = document.getElementById('app'); if (!app) return;
   const params = safeParams();
   const cq = params.get('cat');
-  if (cq && CATEGORIES.some(c => c.slug === cq)) shopState.cat = cq;  /* ignore unknown/festival slugs */
+  if (cq && (cq === 'elampillai' || CATEGORIES.some(c => c.slug === cq))) shopState.cat = cq;  /* ignore unknown/festival slugs */
   /* 📁 category-folder pages (e.g. /kanchipuram-sarees/) preset the filter */
   else if (window.__CAT_PRESET && CATEGORIES.some(c => c.slug === window.__CAT_PRESET)) shopState.cat = window.__CAT_PRESET;
   const sq = params.get('q');
@@ -2819,25 +2819,30 @@ function renderShop(){
       /* 🛍️ V68 — Phase 4 banner. Compact on mobile, and only on the main shop
          view: a category folder keeps its own photo hero. */
       (presetCat ? '' :
-        '<section class="sv-banner">' +
+        '<section class="sv-banner v95-ban">' +
+          '<div class="sv-b-txt">' +
           '<h2>' + loc('உங்களுக்கு பொருத்தமான சேலையை கண்டுபிடியுங்க', 'మీకు సరిపోయే చీరను కనుగొనండి', 'ನಿಮಗೆ ಸರಿಹೊಂದುವ ಸೀರೆ ಹುಡುಕಿ', 'Discover Your Perfect Saree', 'നിങ്ങൾക്ക് അനുയോജ്യമായ സാരി കണ്ടെത്തൂ') + '</h2>' +
-          '<p>' + loc('ஒவ்வொரு விழாவுக்கும் அழகான சேலைகள்', 'ప్రతి సందర్భానికి అందమైన చీరలు', 'ಪ್ರತಿ ಸಂದರ್ಭಕ್ಕೂ ಸುಂದರ ಸೀರೆಗಳು', 'Explore Beautiful Sarees for Every Occasion', 'ഓരോ അവസരത്തിനും മനോഹരമായ സാരികൾ') + '</p>' +
+          '<p>' + loc('ஒவ்வொரு விழாவுக்கும் அழகான சேலைகள்', 'ప్రతి సందర్భానికి అందమైన చீరలు', 'ಪ್ರತಿ ಸಂದರ್ಭಕ್ಕೂ ಸುಂದರ ಸೀರೆಗಳು', 'Explore Beautiful Sarees for Every Occasion', 'ഓരോ അവസരത്തിനും മനോഹരമായ സാരികൾ') + '</p>' +
           '<a class="sv-b-cta" href="#grid">🛍️ ' + loc('இப்போதே பாருங்க', 'ఇప్పుడే చూడండి', 'ಈಗಲೇ ನೋಡಿ', 'Shop Now', 'ഇപ്പോൾ കാണൂ') + ' ↓</a>' +
-          '<span class="sv-b-note">🔒 Secure UPI · 🚚 FREE courier · 🪡 ' + (PRODUCTS || []).filter(p => p && !p.hidden).length + ' ' + loc('சேலைகள் இருப்பில்', 'చీరలు అందుబాటులో', 'ಸೀರೆಗಳು ಲಭ್ಯ', 'sarees in stock', 'സാരികൾ സ്റ്റോക്കിൽ') + '</span>' +
+          '</div>' +
+          '<img class="sv-b-img" width="158" height="132" src="' + esc(((PRODUCTS || []).find(x => x && !x.hidden && x.cat === 'soft-silk' && x.img) || {}).img || '') + '" alt="Premium soft silk sarees from SK Sarees, Salem" fetchpriority="high" decoding="async" onload="imgLoaded(this)" onerror="this.style.display=\'none\'">' +
+          '<div class="sv-b-note"><span>🔒 Secure UPI</span><i></i><span>🚚 FREE courier</span><i></i><span>📦 ' + (PRODUCTS || []).filter(p => p && !p.hidden).length + ' ' + loc('சேலைகள் இருப்பில்', 'చీరలు అందుబాటులో', 'ಸೀರೆಗಳು ಲಭ್ಯ', 'sarees in stock', 'സാരികൾ സ്റ്റോക്കിൽ') + '</span></div>' +
         '</section>') +
       (presetCat
         ? '<div class="cat-hero"><img class="cat-hero-img" src="' + esc(catHeroImage(presetCat.slug)) + '" alt="' + esc(presetCat.name) + '" fetchpriority="high" decoding="async" onload="imgLoaded(this)" onerror="imgSafe(this)">' +
             '<div class="cat-hero-over"><span class="ch-kick">' + presetCat.emoji + ' SK Sarees</span>' +
             '<h1>' + esc(presetCat.name) + '</h1>' +
             '<p>🔒 Secure UPI • 🚚 Fast Delivery • ↩️ Easy Returns</p></div></div>'
-        : '<h1>🛍️ Shop All Sarees</h1>' +
-      '<div style="display:flex;gap:8px">' +
-        '<input id="shopSearch" list="searchSuggest" type="search" placeholder="🔍 Search sarees, fabric, colour… (suggestions as you type)" style="flex:1;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:13px 14px;background:#fff;outline:none">' +
+        : '<div class="v95-h1row"><span class="v95-h1-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1.2 13H4.8L6 7z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg></span><h1>Shop All Sarees</h1></div>' +
+        '<div class="v95-h1-div" aria-hidden="true"></div>' +
+      '<div class="v95-search">' +
+        '<svg class="v95-s-ic" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>' +
+        '<input id="shopSearch" list="searchSuggest" type="search" placeholder="Search sarees, fabric, colour… (suggestions as you type)">' +
       '</div>' + datalist +
       '<div class="cat-chips" id="catChips" style="margin-top:12px"></div>' +
       mshopBarHTML() +
       (presetCat ? '' :
-      '<details class="pd-block shop-tools shop-filters" style="margin-top:10px"><summary>⚙ ' + loc('துணி · நிறம் · விலை · வகை', 'ఫ్యాబ్రిక్ · రంగు · ధర · రకం', 'ಬಟ್ಟೆ · ಬಣ್ಣ · ಬೆಲೆ · ವಿಧ', 'Fabric · Colour · Price · Type', 'തുണി · നിറം · വില · തരം') + '</summary><div><div style="display:grid;gap:8px;grid-template-columns:1fr 1fr">' +
+      '<details class="pd-block shop-tools shop-filters v95-fp" style="margin-top:10px"><summary><span class="v95-fp-ic" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.6" cy="8.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.6" cy="13.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="10.4" cy="14.6" r="1.15" fill="currentColor" stroke="none"/></svg></span><span class="v95-fp-t">' + loc('துணி · நிறம் · விலை · வகை', 'ఫ్యాబ్రిక్ · రంగు · ధర · రకం', 'ಬಟ್ಟೆ · ಬಣ್ಣ · ಬೆಲೆ · ವಿಧ', 'Fabric · Colour · Price · Type', 'തുണി · നിറം · വില · തരം') + '</span><span class="v95-fp-c" aria-hidden="true">▾</span></summary><div><div class="v95-fp-grid">' +
         '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">Fabric</label>' +
         '<select id="fFilter" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff"><option value="">All fabrics</option>' + fabricOptionsHTML() + '</select></div>' +
         '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">🎨 Colour</label>' +
@@ -2861,7 +2866,7 @@ function renderShop(){
         '<option value="price-asc">Price: Low → High</option><option value="price-desc">Price: High → Low</option><option value="discount">Biggest Discount</option></select></div>' +
       '</div></div>' +
       '</div></details>' +
-      '<div style="display:flex;justify-content:flex-end;margin-top:6px"><button type="button" class="btn btn-outline btn-sm" id="clearFilters" style="width:auto;min-height:38px;padding:6px 16px;font-size:.78rem">✕ Clear Filters</button></div>')) +
+      '<div class="v95-clear"><span class="v95-clear-div" aria-hidden="true"></span><button type="button" class="btn btn-outline btn-sm" id="clearFilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 5h18l-7 8v5.5l-4 2V13L3 5z"/></svg>' + loc('பில்டர்களை அழி', 'ఫిల్టర్లు తీసివేయి', 'ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ', 'Clear Filters', 'ഫിൽട്ടറുകൾ മായ്ക്കൂ') + '</button></div>')) +
       '<div id="priceBands" class="sv-bands">' + shopFacets().bands.map(b =>
         '<button type="button" class="sv-band' + ((+shopState.min === b[0] && +shopState.max === b[1]) ? ' on' : '') + '" data-band="' + b[0] + '-' + b[1] + '">' +
         money(b[0]) + ' – ' + money(b[1]) + ' <em>(' + b[2] + ')</em></button>').join('') + '</div>' +
@@ -2928,12 +2933,12 @@ function shopRailsHTML(){
         picks = uniq((REC.recommendFor(seedP, 12) || []).map(o => byId(o && o.id)));
       }
     }catch(e){}
-    const rail = (icon, title, list, trackName) => {
+    const rail = (icon, title, list, trackName, max) => {
       if (list.length < 2) return '';   /* a rail of one is not a rail */
       return '<section class="sv-rail-sec" data-rail="' + trackName + '">' +
         '<h3 class="sv-rail-h">' + icon + ' ' + title +
           '<a class="sv-rail-all" href="shop.html">' + loc('எல்லாம்', 'అన్నీ', 'ಎಲ್ಲಾ', 'View all', 'എല്ലാം') + ' →</a></h3>' +
-        '<div class="sv-rail">' + list.slice(0, 10).map(p =>
+        '<div class="sv-rail">' + list.slice(0, max || 10).map(p =>
           '<div class="sv-rc">' + mscCardHTML(p) + '</div>').join('') + '</div>' +
       '</section>';
     };
@@ -2949,7 +2954,7 @@ function shopRailsHTML(){
     const bests = uniq(PRODUCTS.filter(p => p && !p.hidden && (+p.reviews || 0) > 0).sort((a, b) => (b.reviews || 0) - (a.reviews || 0)));
     return rail('🔥', loc('இப்போது ட்ரெண்டிங்', 'ఇప్పుడు ట్రెండింగ్', 'ಈಗ ಟ್ರೆಂಡಿಂಗ್', 'Trending Now', 'ഇപ്പോൾ ട്രെൻഡിംഗ്'), trend, 'trending') +
            rail('🆕', loc('புதிய வரவுகள்', 'కొత్త రాకలు', 'ಹೊಸ ಆಗಮನಗಳು', 'New Arrivals', 'ಹೊಸ ಆಗಮನಗಳು', 'പുതിയ വരവുകൾ'), fresh, 'new') +
-           rail('🏆', loc('பெஸ்ட் செல்லர்கள்', 'బెస్ట్ సెల్లర్లు', 'ಬೆಸ್ಟ್ ಸೆಲ್ಲರ್‌ಗಳು', 'Best Sellers', 'ബെസ്റ്റ് സെല്ലറുകൾ'), bests, 'best') +
+           rail('🏆', loc('பெஸ்ட் செல்லர்கள்', 'బెస్ట్ సెల్లర్లు', 'ಬೆಸ್ಟ್ ಸೆಲ್ಲರ್‌ಗಳು', 'Best Sellers', 'ബെസ്റ്റ് സെല്ലറുകൾ'), bests, 'best', 12) +
            rail('👀', viewedSareesTitle(), viewed, 'viewed') +
            rail('❤️', likedSareesTitle(), wish, 'wish') +
            rail('✨', loc('உனக்காக தேர்ந்தெடுத்தவை', 'మీ కోసం ఎంపిక చేసినవి', 'ನಿಮಗಾಗಿ ಆಯ್ಕೆ ಮಾಡಿದವು', 'Picked For You', 'നിനക്കായി തിരഞ്ഞെടുത്തവ'), picks, 'picks');
@@ -3057,7 +3062,7 @@ function bindShop(){
 function shopList(){
     let l = PRODUCTS.filter(p =>
     !p.hidden &&
-    (!shopState.cat || p.cat === shopState.cat) &&
+    (!shopState.cat || (shopState.cat === 'elampillai' ? /elampillai/i.test(String(p.name || '')) : p.cat === shopState.cat)) &&
     (!shopState.q || (p.name + ' ' + p.fabric + ' ' + p.color + ' ' + (p.sku || '')).toLowerCase().includes(shopState.q.toLowerCase())) &&
     (!shopState.fabric || p.fabric.toLowerCase().includes(shopState.fabric.toLowerCase())) &&
     (!shopState.colour || (p.colors || []).indexOf(shopState.colour) !== -1 || String(p.color || '').toLowerCase().includes(shopState.colour.toLowerCase())) &&
@@ -4647,10 +4652,11 @@ function pdBtnsHTML(p){
     : '<button type="button" class="btn btn-atc btn-xl" data-add="' + esc(p.id) + '">' + SVG_CART2 + '<span>' + L_ADDCART() + '</span></button>' +
       '<button type="button" class="btn btn-pd-buy btn-xl" id="pdBuyBtn" data-buynow="' + esc(p.id) + '" data-qty="1">' + SVG_FF2 + '<span>' + L_BUYNOW() + '</span></button>' +
       '<a class="btn btn-wa btn-xl pd-wa-big pd-wa-outline" href="' + waLink(waProductMsg(p)) + '" target="_blank" rel="noopener">' + SVG_WA + loc('WHATSAPP-ல் ஆர்டர் செய்யுங்கள்', 'WHATSAPP లో ఆర్డర్', 'WHATSAPP ನಲ್ಲಿ ಆರ್ಡರ್', 'ORDER ON WHATSAPP', 'WHATSAPP-ൽ ഓർഡർ') + '</a>' +
-      /* 🎥 V88 (owner): the second CTA — a real live video of THIS saree,
-         pre-filled with its name + SKU so she does not have to type anything. */
-      '<a class="btn btn-xl pd-live" href="' + waLink(waLiveVideoMsg(p)) + '" target="_blank" rel="noopener">🎥 ' +
-        loc('லைவ் வீடியோ கேட்க', 'లైవ్ వీడియో అడగండి', 'ಲೈವ್ ವೀಡಿಯೊ ಕೇಳಿ', 'Ask for Live Video on WhatsApp', 'ലൈവ് വീഡിയോ ചോദിക്കൂ') + '</a>') +
+      /* 🏷️ V95 (owner): the old "ask for live video" second CTA did not bring
+         orders — replaced with the offers rail, the page that converts browsers
+         into buyers (real discounted stock, deep-linked). */
+      '<a class="btn btn-xl pd-live" href="shop.html?off=1">🏷️ ' +
+        loc('இன்றைய ஆஃபர்கள் பாருங்க', 'నేటి ఆఫర్లు చూడండి', 'ಇಂದಿನ ಆಫರ್‌ಗಳು ನೋಡಿ', 'See Today’s Offers', 'ഇന്നത്തെ ഓഫറുകൾ കാണൂ') + ' →</a>') +
 '</div>';
 }
 
