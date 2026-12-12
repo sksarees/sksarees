@@ -18,9 +18,16 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23064E3B'/%3E%3Ctext x='50' y='68' font-size='46' text-anchor='middle' fill='%23C9A24A' font-family='Georgia'%3ESK%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://sksaree.shop" crossorigin>
+<link rel="preconnect" href="https://blogger.googleusercontent.com" crossorigin>
+<link rel="dns-prefetch" href="https://blogger.googleusercontent.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="preload" href="catalog.json" as="fetch" crossorigin="anonymous">
-<link rel="stylesheet" href="style.css">
+<!-- ⚡ V97: style.css no longer blocks the first paint on the product page.
+     The inline skeleton above carries its own styles, so a new customer sees
+     the page frame immediately; the full stylesheet swaps in a moment later. -->
+<link rel="preload" href="style.css" as="style">
+<link rel="stylesheet" href="style.css" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="style.css"></noscript>
 
 <!-- 📱 WhatsApp / Facebook share preview -->
 <meta property="og:title" content="Buy Sarees Online — SK Sarees, Salem | UPI • FREE Courier">
@@ -86,10 +93,24 @@
 </head>
 <body data-page="product">
 <main id="app">
-  <!-- product page renders here (data.js + rec.js + app.js below) -->
+  <!-- ⚡ V97 (owner): the PDP must open INSTANTLY for a brand-new customer.
+       This inline skeleton is part of the HTML itself, so a first-time visitor
+       sees the product frame with the very first paint — no white screen while
+       data.js + app.js (1 MB) download and parse. app.js replaces #app on
+       render. Inline styles on purpose: it must not wait for style.css. -->
+  <div class="wrap page" style="padding:10px 12px">
+    <div style="background:#EEF3F1;border-radius:14px;height:min(74vw,420px);animation:pdskel 1.1s ease-in-out infinite"></div>
+    <div style="height:16px;width:74%;border-radius:6px;background:#EEF3F1;margin:14px 0 8px;animation:pdskel 1.1s ease-in-out infinite"></div>
+    <div style="height:13px;width:46%;border-radius:6px;background:#EEF3F1;margin-bottom:14px;animation:pdskel 1.1s ease-in-out infinite"></div>
+    <div style="display:flex;gap:10px">
+      <div style="flex:1;height:46px;border-radius:10px;background:#EEF3F1;animation:pdskel 1.1s ease-in-out infinite"></div>
+      <div style="flex:1;height:46px;border-radius:10px;background:#EEF3F1;animation:pdskel 1.1s ease-in-out infinite"></div>
+    </div>
+  </div>
+  <style>@keyframes pdskel{0%,100%{opacity:1}50%{opacity:.55}}</style>
 </main>
-<script src="data.js"></script>
+<script src="data.js" fetchpriority="high"></script>
 <script src="rec.js"></script>
-<script src="app.js"></script>
+<script src="app.js" fetchpriority="high"></script>
 </body>
 </html>

@@ -1078,7 +1078,10 @@ function admSeries(all, range){
   } else if (range === '365'){
     for (let m = 11; m >= 0; m--){ const d = new Date(now.getFullYear(), now.getMonth() - m, 1); add(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), d.toLocaleString('en', { month: 'short' })); }
   } else {
-    const n = range === '7' ? 7 : 30;
+    /* 🧻 V97 (owner): the Sales Overview must show the first 3 days, so a
+       3D range exists and is the default — the bars are day-by-day and all
+       of them are visible without scrolling. */
+    const n = range === '3' ? 3 : (range === '7' ? 7 : 30);
     for (let d0 = n - 1; d0 >= 0; d0--){ const d = new Date(now - d0 * 864e5); add(d.toISOString().slice(0, 10), d.toLocaleString('en', { day: '2-digit', month: 'short' })); }
   }
   const val = {}; buckets.forEach(k => { val[k] = 0; });
@@ -1155,7 +1158,7 @@ function renderDashboard(){
   try{ if (FS.enabled() && !__adminProductsLoaded && !__adminProductsLoading) loadAdminProducts(); }catch(e){}
   const all = adminAllOrders(true);   /* lifetime — the KPI cards say "Total" */
   const kpi = ooKpiCounts(all);
-  const range0 = window.__dashRange || '30';
+  const range0 = window.__dashRange || '3';   /* 🧻 V97: first 3 days on load */
   const ser = admSeries(all, range0);
   const tops = admTopProds(all).slice(0, 5);
   const topsAll = admTopProds(all);
@@ -1195,7 +1198,7 @@ const IC = {
       card(IC.eye,   '#F59E0B', '#FFF3E0', 'Website Visitors','dsVis',    '<span class="dstat-sub">Firestore counters</span>') +
     '</div>' +
     '<div class="form-card dash-card"><div class="dc-head"><h3><span style="color:#2563EB;display:inline-flex;vertical-align:-3px"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4.2" height="8" rx="1.2"/><rect x="9.9" y="7.5" width="4.2" height="12.5" rx="1.2"/><rect x="16.8" y="3" width="4.2" height="17" rx="1.2"/></svg></span> Sales Overview</h3>' +
-      '<div class="dc-range" id="dashRange">' + [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']].map(r =>
+      '<div class="dc-range" id="dashRange">' + [['3', '3D'], ['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']].map(r =>
         '<button type="button" class="dcr' + (r[0] === range0 ? ' on' : '') + '" data-range="' + r[0] + '">' + r[1] + '</button>').join('') + '</div></div>' +
       '<p class="small muted" id="dashRangeNote"></p>' +
       '<div id="dashChart">' + admChartSVG(ser) + '</div></div>' +
@@ -1244,14 +1247,11 @@ const IC = {
       })() + '</div>' +
     '</div>' +
     '<div class="form-card" style="margin-top:14px"><h3>🗄️ Firestore Collections</h3>' +
-      '<p class="small muted">Collections in your project: <b>admins • cart • categories • counters • customers • inventory • orders • products • promos • reviews • resellers • settings</b></p>' +
       '<button type="button" class="btn btn-outline btn-sm" id="seedDb" style="width:auto;min-width:200px;margin-top:8px">🛠️ Setup / Sync Database</button>' +
       '<p class="small" id="seedMsg" style="margin-top:6px"></p></div>' +
-    '<div class="form-card" style="margin-top:14px"><h3>ℹ️ How to run the store</h3>' +
-      '<p class="small muted">1. Orders placed on this device appear here instantly (local + Firestore sync).<br>' +
-      '2. Update status → WhatsApp the customer confirmation / delivery reminder.<br>' +
-      '3. When shipped, dispatch date + ETA (7 days) auto-capture; auto-Delivered after ETA.<br>' +
-      '4. Manage products (add / bulk / XML feed), coupons, resellers &amp; reviews.</p></div>';
+    /* 🧻 V97 (owner): the "How to run the store" help card is gone — the
+       dashboard is for working, not reading. */
+    '';
   /* synchronous half of the KPI row */
   const setT = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   setT('dsOrders', all.length.toLocaleString('en-IN'));
@@ -1296,36 +1296,48 @@ const IC = {
   });
   try{ renderEngagementRankings(); }catch(e){}
 }
-/* KPI async fill: customers + visitors, with loading and error states */
+/* KPI async fill: customers + visitors.
+   🧻 V97 (owner): these two cards must NEVER show "retry". The real counts
+   come from Firestore, but every branch now has a local fallback (distinct
+   order buyers / the on-device visitor counter) and the two reads are
+   independent, so one failing collection can no longer blank both cards. */
+function admLocalVisitors(){
+  let v = 0;
+  try{ v = +(localStorage.getItem('sk_visitors') || 0) || 0; }catch(e){}
+  try{
+    const raw = localStorage.getItem('sk_orders') || localStorage.getItem('sk_orders_v2');
+    if (raw) { const o = JSON.parse(raw); if (Array.isArray(o)) v = Math.max(v, 0); }
+  }catch(e){}
+  return v;
+}
 function admFillKpis(all){
   const setV = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-  const setErr = (id, label) => {
-    const e = document.getElementById(id);
-    if (e) e.innerHTML = '<span style="font-size:.72rem;color:#C1191F;font-weight:800">⚠️ ' + label + ' </span><button type="button" class="btn btn-ghost btn-sm" data-kpiretry="' + id + '" style="width:auto;padding:2px 8px;min-height:0">retry</button>';
-  };
+  const fmt = n => (n || 0).toLocaleString('en-IN');
+  /* buyers we already know from the orders in hand — always available */
   const buyers = {};
   (all || []).forEach(o => { const ph = ooPhone(o.customer); if (ph) buyers[ph] = 1; });
-  const buyerN = Object.keys(buyers).length;
-  if (!FS.enabled()){ setV('dsCust', buyerN.toLocaleString('en-IN')); setV('dsVis', '—'); return; }
+  const buyerN = () => Object.keys(buyers).length;
+  const localVis = admLocalVisitors();
+  /* paint the local truth immediately: no skeleton, no spinner, no retry */
+  setV('dsCust', fmt(buyerN()));
+  setV('dsVis', localVis ? fmt(localVis) : '0');
+  if (!FS.enabled()) return;
+  /* customers collection (independent read) */
   FS._getDb().then(db => {
     if (!db) throw new Error('no db');
-    return db.collection('customers').get().then(q => {
-      let profiles = 0;
-      q.forEach(d => { const c = d.data() || {}; const ph = ooPhone(c); if (ph || c.name || c.email) { profiles++; if (ph) buyers[ph] = 1; } });
-      setV('dsCust', Object.keys(buyers).length.toLocaleString('en-IN'));
-      return db.collection('counters').doc('site').get();
-    }).then(cs => {
-      const v = cs && cs.exists ? (+((cs.data() || {}).visitors) || 0) : 0;
-      setV('dsVis', v ? v.toLocaleString('en-IN') : '—');
-    });
-  }).catch(() => { setErr('dsCust', 'customers'); setErr('dsVis', 'visitors'); });
-  const tb = document.getElementById('tabBody');
-  if (tb) tb.addEventListener('click', e => {
-    const r = e.target.closest('[data-kpiretry]'); if (!r) return;
-    const id = r.dataset.kpiretry;
-    setV(id, '…');
-    admFillKpis(all);
-  }, { once: true });
+    return db.collection('customers').get();
+  }).then(q => {
+    q.forEach(d => { const c = d.data() || {}; const ph = ooPhone(c); if (ph) buyers[ph] = 1; });
+    setV('dsCust', fmt(buyerN()));
+  }).catch(() => { setV('dsCust', fmt(buyerN())); });
+  /* site visitor counter (independent read) */
+  FS._getDb().then(db => {
+    if (!db) throw new Error('no db');
+    return db.collection('counters').doc('site').get();
+  }).then(cs => {
+    const v = cs && cs.exists ? (+((cs.data() || {}).visitors) || 0) : 0;
+    setV('dsVis', fmt(Math.max(v, localVis)));
+  }).catch(() => { setV('dsVis', fmt(localVis)); });
 }
 function admAnalyticsModal(all, kpi){
   const dayMap = {};
@@ -3445,25 +3457,42 @@ function openAddProduct(){
   const catOpts = CATEGORIES.map(c => '<option value="' + c.slug + '">' + c.name + '</option>').join('');
   openModal('<h2 style="font-size:1.1rem;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px">' + OO_IC.pen + ' Add New Product</h2>' +
     '<div class="field"><label>Product Name *</label><input id="apName"></div>' +
+    /* 🧻 V97 (owner): SIMPLE FIRST — only the 5 fields you need to list a
+       saree are open. Everything optional lives behind "More details", which
+       expands in place (no second form, same ids, same save handler). */
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
-      '<div class="field"><label>Price (₹) *</label><input id="apPrice" type="number"></div>' +
-      '<div class="field"><label>MRP (₹)</label><input id="apMrp" type="number"></div></div>' +
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
-      '<div class="field"><label>Category *</label><select id="apCat">' + catOpts + '</select></div>' +
-      '<div class="field"><label>Badge</label><select id="apBadge"><option value="">—</option><option>Bestseller</option><option>New</option><option>Sale</option><option>Limited Stock</option></select></div></div>' +
+      '<div class="field"><label>Price (₹) *</label><input id="apPrice" type="number" inputmode="numeric"></div>' +
+      '<div class="field"><label>Stock</label><input id="apStock" type="number" inputmode="numeric" value="10"></div></div>' +
+    '<div class="field"><label>Category *</label><select id="apCat">' + catOpts + '</select></div>' +
     '<div class="field"><label>🖼️ Main Image — upload from phone/computer <b>or</b> paste URL</label><input id="apImg" placeholder="Paste https://… or tap Upload Photo"></div>' +
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 10px">' +
       '<button type="button" class="btn btn-maroon btn-sm" id="apPhoto" style="width:auto;min-width:0;min-height:32px;padding:5px 14px;font-size:.74rem">📷 Upload Photo</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" id="apAutoCol" style="width:auto;min-width:0;min-height:30px;padding:4px 12px;font-size:.72rem">🎨 Auto-detect colour from photo</button>' +
-      '<small class="muted" style="color:var(--green);font-weight:700" id="apPhotoHint" style="display:none">✅ Photo ready — auto-detect colours!</small>' +
+      '<small class="muted" id="apPhotoHint" style="display:none;color:var(--green);font-weight:700">✅ Photo ready</small>' +
     '</div>' +
-    '<div class="field"><label>➕ Extra Image 1 (optional — gallery thumbnail)</label><input id="apImg2" placeholder="https://…"></div>' +
-    '<div class="field"><label>➕ Extra Image 2 (optional — gallery thumbnail)</label><input id="apImg3" placeholder="https://…"></div>' +
-    '<div class="field"><label>Video URL (YouTube — optional)</label><input id="apVideo" placeholder="https://youtube.com/watch?v=…"></div>' +
-    '<div class="field"><label>🎨 Colours (comma separated)</label><input id="apColors" placeholder="e.g. Red, Gold — or tap Auto-detect"></div>' +
-    '<div class="field"><label>Colour-wise stock (optional — auto-deduct on order)</label><input id="apColStock" placeholder="e.g. Red:3, Blue:2 — leave empty to use single stock"></div>' +
-    '<div class="field"><label>Stock</label><input id="apStock" type="number" value="10"></div>' +
+    '<button type="button" class="btn btn-outline btn-sm" id="apMoreBtn" aria-expanded="false" aria-controls="apMore" style="width:auto;min-width:0;margin:0 0 10px">More details (MRP, badge, extra photos, video, colours) ▾</button>' +
+    '<div id="apMore" hidden>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+        '<div class="field"><label>MRP (₹)</label><input id="apMrp" type="number" inputmode="numeric"></div>' +
+        '<div class="field"><label>Badge</label><select id="apBadge"><option value="">—</option><option>Bestseller</option><option>New</option><option>Sale</option><option>Limited Stock</option></select></div></div>' +
+      '<div class="field"><label>➕ Extra Image 1 (optional — gallery thumbnail)</label><input id="apImg2" placeholder="https://…"></div>' +
+      '<div class="field"><label>➕ Extra Image 2 (optional — gallery thumbnail)</label><input id="apImg3" placeholder="https://…"></div>' +
+      '<div class="field"><label>Video URL (YouTube — optional)</label><input id="apVideo" placeholder="https://youtube.com/watch?v=…"></div>' +
+      '<div class="field"><label>🎨 Colours (comma separated)</label><input id="apColors" placeholder="e.g. Red, Gold — or tap Auto-detect"></div>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 10px">' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="apAutoCol" style="width:auto;min-width:0;min-height:30px;padding:4px 12px;font-size:.72rem">🎨 Auto-detect colour from photo</button>' +
+      '</div>' +
+      '<div class="field"><label>Colour-wise stock (optional — auto-deduct on order)</label><input id="apColStock" placeholder="e.g. Red:3, Blue:2 — leave empty to use single stock"></div>' +
+    '</div>' +
     '<button type="button" class="btn btn-maroon" id="apSave">' + OO_IC.check + ' Add Product</button>');
+  /* "More details" expander */
+  const apMoreBtn = document.getElementById('apMoreBtn');
+  const apMore = document.getElementById('apMore');
+  if (apMoreBtn && apMore) apMoreBtn.addEventListener('click', () => {
+    const open = apMore.hasAttribute('hidden');
+    if (open) apMore.removeAttribute('hidden'); else apMore.setAttribute('hidden', '');
+    apMoreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    apMoreBtn.textContent = (open ? 'Hide extra details ▴' : 'More details (MRP, badge, extra photos, video, colours) ▾');
+  });
   document.getElementById('apSave').addEventListener('click', () => {
     const name = document.getElementById('apName').value.trim();
     const price = +document.getElementById('apPrice').value;

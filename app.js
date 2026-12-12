@@ -2816,57 +2816,21 @@ function renderShop(){
       /* 🧭 V81 (CRO spec) — a visible breadcrumb, matching the JSON-LD one */
       '<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">🏠 ' + loc('ஹோம்', 'హోమ్', 'ಹೋಮ್', 'Home', 'ഹോം') + '</a><span>›</span><a href="shop.html">' + loc('கடை', 'షాప్', 'ಶಾಪ್', 'Shop', 'കട') + '</a>' +
       (crumbCat ? '<span>›</span><b id="crumbCat">' + esc(crumbCat.name) + '</b>' : '<b id="crumbCat" hidden></b>') + '</nav>' +
-      /* 🛍️ V68 — Phase 4 banner. Compact on mobile, and only on the main shop
-         view: a category folder keeps its own photo hero. */
-      (presetCat ? '' :
-        '<section class="sv-banner v95-ban">' +
-          '<div class="sv-b-txt">' +
-          '<h2>' + loc('உங்களுக்கு பொருத்தமான சேலையை கண்டுபிடியுங்க', 'మీకు సరిపోయే చీరను కనుగొనండి', 'ನಿಮಗೆ ಸರಿಹೊಂದುವ ಸೀರೆ ಹುಡುಕಿ', 'Discover Your Perfect Saree', 'നിങ്ങൾക്ക് അനുയോജ്യമായ സാരി കണ്ടെത്തൂ') + '</h2>' +
-          '<p>' + loc('ஒவ்வொரு விழாவுக்கும் அழகான சேலைகள்', 'ప్రతి సందర్భానికి అందమైన చீరలు', 'ಪ್ರತಿ ಸಂದರ್ಭಕ್ಕೂ ಸುಂದರ ಸೀರೆಗಳು', 'Explore Beautiful Sarees for Every Occasion', 'ഓരോ അവസരത്തിനും മനോഹരമായ സാരികൾ') + '</p>' +
-          '<a class="sv-b-cta" href="#grid">🛍️ ' + loc('இப்போதே பாருங்க', 'ఇప్పుడే చూడండి', 'ಈಗಲೇ ನೋಡಿ', 'Shop Now', 'ഇപ്പോൾ കാണൂ') + ' ↓</a>' +
-          '</div>' +
-          '<img class="sv-b-img" width="158" height="132" src="' + esc(((PRODUCTS || []).find(x => x && !x.hidden && x.cat === 'soft-silk' && x.img) || {}).img || '') + '" alt="Premium soft silk sarees from SK Sarees, Salem" fetchpriority="high" decoding="async" onload="imgLoaded(this)" onerror="this.style.display=\'none\'">' +
-          '<div class="sv-b-note"><span>🔒 Secure UPI</span><i></i><span>🚚 FREE courier</span><i></i><span>📦 ' + (PRODUCTS || []).filter(p => p && !p.hidden).length + ' ' + loc('சேலைகள் இருப்பில்', 'చీరలు అందుబాటులో', 'ಸೀರೆಗಳು ಲಭ್ಯ', 'sarees in stock', 'സാരികൾ സ്റ്റോക്കിൽ') + '</span></div>' +
-        '</section>') +
+      /* 🧻 V97 (owner): the shop hero banner is gone — the page opens with
+         the Shop All Sarees heading + search. A category folder keeps its
+         own photo hero. */
       (presetCat
         ? '<div class="cat-hero"><img class="cat-hero-img" src="' + esc(catHeroImage(presetCat.slug)) + '" alt="' + esc(presetCat.name) + '" fetchpriority="high" decoding="async" onload="imgLoaded(this)" onerror="imgSafe(this)">' +
             '<div class="cat-hero-over"><span class="ch-kick">' + presetCat.emoji + ' SK Sarees</span>' +
             '<h1>' + esc(presetCat.name) + '</h1>' +
             '<p>🔒 Secure UPI • 🚚 Fast Delivery • ↩️ Easy Returns</p></div></div>'
         : '<div class="v95-h1row"><span class="v95-h1-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1.2 13H4.8L6 7z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg></span><h1>Shop All Sarees</h1></div>' +
-        '<div class="v95-h1-div" aria-hidden="true"></div>' +
+          '<div class="v95-h1-div" aria-hidden="true"></div>') +
       '<div class="v95-search">' +
         '<svg class="v95-s-ic" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>' +
         '<input id="shopSearch" list="searchSuggest" type="search" placeholder="Search sarees, fabric, colour… (suggestions as you type)">' +
       '</div>' + datalist +
-      '<div class="cat-chips" id="catChips" style="margin-top:12px"></div>' +
       mshopBarHTML() +
-      (presetCat ? '' :
-      '<details class="pd-block shop-tools shop-filters v95-fp" style="margin-top:10px"><summary><span class="v95-fp-ic" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.6" cy="8.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.6" cy="13.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="10.4" cy="14.6" r="1.15" fill="currentColor" stroke="none"/></svg></span><span class="v95-fp-t">' + loc('துணி · நிறம் · விலை · வகை', 'ఫ్యాబ్రిక్ · రంగు · ధర · రకం', 'ಬಟ್ಟೆ · ಬಣ್ಣ · ಬೆಲೆ · ವಿಧ', 'Fabric · Colour · Price · Type', 'തുണി · നിറം · വില · തരം') + '</span><span class="v95-fp-c" aria-hidden="true">▾</span></summary><div><div class="v95-fp-grid">' +
-        '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">Fabric</label>' +
-        '<select id="fFilter" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff"><option value="">All fabrics</option>' + fabricOptionsHTML() + '</select></div>' +
-        '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">🎨 Colour</label>' +
-        '<select id="cFilter" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff"><option value="">All colours</option>' + colourOptionsHTML() + '</select></div>' +
-        '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">Max Price — <span id="priceLbl">' + money(shopState.max || shopPriceBounds().max) + '</span></label>' +
-        '<input type="range" id="pFilter" min="' + shopPriceBounds().min + '" max="' + shopPriceBounds().max + '" step="50" value="' + (shopState.max || shopPriceBounds().max) + '" style="width:100%;accent-color:var(--maroon)"></div>' +
-        '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">🎉 Occasion</label>' +
-        '<select id="oFilter" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff">' +
-        '<option value=""' + (!shopState.occ ? ' selected' : '') + '>All occasions</option>' + occasionOptionsHTML() +
-        '</select></div>' +
-        '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">✅ Availability</label>' +
-        '<label style="display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;font-size:.84rem;font-weight:700;cursor:pointer;min-height:44px">' +
-        '<input type="checkbox" id="availFilter"' + (shopState.avail ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--maroon)"> In stock only</label>' +
-        '<label style="display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;font-size:.84rem;font-weight:700;cursor:pointer;min-height:44px;margin-top:8px">' +
-        '<input type="checkbox" id="blouseFilter"' + (shopState.blouse ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--maroon)"> 👚 ' + t('blousePiece') + '</label></div>' +
-        '<div><label class="small muted" style="font-weight:800;display:block;margin-bottom:4px">Sort</label>' +
-        '<select id="sFilter" style="width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff">' +
-        '<option value="viewed">🔥 Most Viewed</option>' +
-        '<option value="foryou">✨ For You (AI)</option>' +
-        '<option value="newest">Newest</option><option value="bestselling">Best Selling</option><option value="popular">Popularity</option>' +
-        '<option value="price-asc">Price: Low → High</option><option value="price-desc">Price: High → Low</option><option value="discount">Biggest Discount</option></select></div>' +
-      '</div></div>' +
-      '</div></details>' +
-      '<div class="v95-clear"><span class="v95-clear-div" aria-hidden="true"></span><button type="button" class="btn btn-outline btn-sm" id="clearFilters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 5h18l-7 8v5.5l-4 2V13L3 5z"/></svg>' + loc('பில்டர்களை அழி', 'ఫిల్టర్లు తీసివేయి', 'ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ', 'Clear Filters', 'ഫിൽട്ടറുകൾ മായ്ക്കൂ') + '</button></div>')) +
       '<div id="priceBands" class="sv-bands">' + shopFacets().bands.map(b =>
         '<button type="button" class="sv-band' + ((+shopState.min === b[0] && +shopState.max === b[1]) ? ' on' : '') + '" data-band="' + b[0] + '-' + b[1] + '">' +
         money(b[0]) + ' – ' + money(b[1]) + ' <em>(' + b[2] + ')</em></button>').join('') + '</div>' +
@@ -2879,10 +2843,10 @@ function renderShop(){
       '<div id="shopSentinel" style="height:1px"></div>' +
       '<div id="empty" style="display:none"></div>' +
       trustSecHTML() +
-      keepBrowsingHTML() +
+      /* 🧻 V97 (owner): "Keep Browsing", "Picked For You" and "Most/Recently
+         Viewed" sections removed from the shop page — they duplicated the
+         rails that are also gone. Liked Sarees + trust strip stay. */
       likedSareesHTML() +      /* ❤️ "{Name}'s Liked Sarees" */
-      tastePicksHTML(6) +      /* ✨ taste engine — more of what she loves */
-      recentViewHTML() +
     '</div>';
   drawChips();
   bindShop();
@@ -2952,12 +2916,12 @@ function shopRailsHTML(){
       .sort((a, b) => ((+vv0[b.id] || 0) * 2 + (+vc0[b.id] || 0) * 3) - ((+vv0[a.id] || 0) * 2 + (+vc0[a.id] || 0) * 3)));
     const fresh = uniq(PRODUCTS.filter(p => p && !p.hidden && p.badge === 'New'));
     const bests = uniq(PRODUCTS.filter(p => p && !p.hidden && (+p.reviews || 0) > 0).sort((a, b) => (b.reviews || 0) - (a.reviews || 0)));
-    return rail('🔥', loc('இப்போது ட்ரெண்டிங்', 'ఇప్పుడు ట్రెండింగ్', 'ಈಗ ಟ್ರೆಂಡಿಂಗ್', 'Trending Now', 'ഇപ്പോൾ ട്രെൻഡിംഗ്'), trend, 'trending') +
-           rail('🆕', loc('புதிய வரவுகள்', 'కొత్త రాకలు', 'ಹೊಸ ಆಗಮನಗಳು', 'New Arrivals', 'ಹೊಸ ಆಗಮನಗಳು', 'പുതിയ വരവുകൾ'), fresh, 'new') +
-           rail('🏆', loc('பெஸ்ட் செல்லர்கள்', 'బెస్ట్ సెల్లర్లు', 'ಬೆಸ್ಟ್ ಸೆಲ್ಲರ್‌ಗಳು', 'Best Sellers', 'ബെസ്റ്റ് സെല്ലറുകൾ'), bests, 'best', 12) +
-           rail('👀', viewedSareesTitle(), viewed, 'viewed') +
-           rail('❤️', likedSareesTitle(), wish, 'wish') +
-           rail('✨', loc('உனக்காக தேர்ந்தெடுத்தவை', 'మీ కోసం ఎంపిక చేసినవి', 'ನಿಮಗಾಗಿ ಆಯ್ಕೆ ಮಾಡಿದವು', 'Picked For You', 'നിനക്കായി തിരഞ്ഞെടുത്തവ'), picks, 'picks');
+    /* 🧻 V97 (owner): New Arrivals / Recently Viewed / Picked For You rails
+       removed — the shop opens straight onto the grid. Trending, Best Sellers
+       and the wishlist rail stay (real data only). */
+    return rail('🔥', loc('இப்போது ட்ரெண்டிங்', 'ఇప్పుడు ట్రెండింగ್', 'ಈಗ ಟ್ರೆಂಡಿಂಗ್', 'Trending Now', 'ഇപ്പോൾ ട്രെൻഡിംഗ്'), trend, 'trending') +
+           rail('🏆', loc('பெஸ்ட் செல்லர்கள்', 'బెస్ట్ సెల్లర్లు', 'ಬೆಸ್ಟ್ ಸೆಲ್ಲರ್‌ಗಳು', 'Best Sellers', 'ബെസ്റ്റ് ಸെല്ലറുകൾ'), bests, 'best', 12) +
+           rail('❤️', likedSareesTitle(), wish, 'wish');
   }catch(e){ return ''; }
 }
 /* 🧹 V88 — removing an active filter chip must STICK.

@@ -778,9 +778,15 @@ async function preloadCatalog(wantId){
      Accepts both a bare array and { products: [...] }. */
   if (document.body && document.body.dataset && document.body.dataset.page === 'admin') return have(wantId);
   if (!window.__catalogLoaded){
-    const tryLoad = async url => {
+    /* ⚡ V97 (owner): the product page must open INSTANTLY for a brand-new
+       customer. `cache:'no-cache'` forced a network round-trip before the
+       first paint even though <link rel=preload> had already fetched the
+       file. The first pass now uses the browser cache (preload/HTTP cache =
+       no network stall); freshness is restored by the no-cache pass that
+       runs right after and by the Firestore pull in the background. */
+    const tryLoad = async (url, cacheMode) => {
       try{
-        const r = await fetch(url, { cache: 'no-cache' });
+        const r = await fetch(url, cacheMode ? { cache: cacheMode } : undefined);
         if (!r.ok) return false;
         const data = await r.json();
         const list = Array.isArray(data) ? data : (data && Array.isArray(data.products) ? data.products : []);
@@ -802,15 +808,27 @@ async function preloadCatalog(wantId){
        background self-heal then retries once and falls back to a one-time
        Firestore read of `products`, re-rendering the page when it lands. */
     let __catOk = false;
-    try{ __catOk = await tryLoad('catalog.json'); }catch(e){}
+    try{ __catOk = await tryLoad('catalog.json', 'force-cache'); }catch(e){}
+    if (!__catOk){ try{ __catOk = await tryLoad('catalog.json', 'no-cache'); }catch(e){} }
     window.__catalogLoaded = true;
     try{ window.dispatchEvent(new Event('skcatalogready')); }catch(e){}
     if (PRODUCTS.length && !SK_IS_ADMIN()){ try{ LS.set('sk_products_cloud', PRODUCTS); }catch(e){} }
+    /* 🔄 V97 — background freshness: re-read catalog.json past the cache and
+       re-merge, so an updated catalogue still reaches the visitor this visit
+       without ever delaying the first paint. */
+    if (__catOk && !SK_IS_ADMIN()){
+      setTimeout(() => { (async () => {
+        try{
+          const fresh = await tryLoad('catalog.json', 'no-cache');
+          if (fresh && PRODUCTS.length){ try{ LS.set('sk_products_cloud', PRODUCTS); }catch(e){} }
+        }catch(e){}
+      })(); }, 1500);
+    }
     if (!__catOk && !PRODUCTS.length && !SK_IS_ADMIN()){
       setTimeout(() => { (async () => {
         try{
           let ok2 = false;
-          try{ await new Promise(r => setTimeout(r, 1200)); ok2 = await tryLoad('catalog.json'); }catch(e){}
+          try{ await new Promise(r => setTimeout(r, 1200)); ok2 = await tryLoad('catalog.json', 'no-cache'); }catch(e){}
           if (!ok2 && !PRODUCTS.length){
             const fb = (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : null;
             if (fb && typeof fb.collection === 'function'){
@@ -4266,7 +4284,7 @@ function injectChrome(){
       document.body.appendChild(f);
     }
     /* 🔥 festival banner auto-updates with the season (Aadi/Pongal/Diwali/Wedding) */
-    document.body.insertAdjacentHTML('afterbegin', `<div class="promo-strip"><span><a href="shop.html" style="color:inherit;text-decoration:none">🪔 ${festivalName(currentFestival())} Sale — <b style="text-decoration:underline">50% வரை தள்ளுபடி →</b></a> &nbsp;•&nbsp; 🆕 Code WELCOME50 — ₹50 OFF First Order &nbsp;•&nbsp; 🔒 UPI — GPay / PhonePe / Paytm &nbsp;•&nbsp; 🚚 எல்லா order-க்கும் FREE courier + UPI-ல 5% OFF</span></div>`);
+    if ((document.body.dataset.page||'') !== 'checkout') document.body.insertAdjacentHTML('afterbegin', `<div class="promo-strip"><span><a href="shop.html" style="color:inherit;text-decoration:none">🪔 ${festivalName(currentFestival())} Sale — <b style="text-decoration:underline">50% வரை தள்ளுபடி →</b></a> &nbsp;•&nbsp; 🆕 Code WELCOME50 — ₹50 OFF First Order &nbsp;•&nbsp; 🔒 UPI — GPay / PhonePe / Paytm &nbsp;•&nbsp; 🚚 எல்லா order-க்கும் FREE courier + UPI-ல 5% OFF</span></div>`);
     renderHeader(); renderFooter();
   }
   /* 🌐 any [data-setlang] button switches the whole site language */
