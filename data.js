@@ -26,8 +26,8 @@ const CONFIG = {
   /* ✨ V98 — paste the Gemini API key ONCE here (AIza…) and ship. Leave ''
      until the key exists: both AI features stay hidden till then. The
      referrer restriction in Google Cloud is what makes shipping it safe. */
-  geminiKey  : '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiKey  : 'AQ.Ab8RN6KN9Qcyqflv2vbX9IXvRubNGWZpJj25y48GC0IU0xoSqg',   /* 🔑 V99: owner's AI Studio key (live-verified 2026-08-16) */
+  geminiModel: 'gemini-3.5-flash-lite',   /* V99: gemini-2.5-flash is 404 for new keys — Google's own 404 names this model */
   codMode   : 'courier',             /* 🚚 V48: COD advance = courier charge (zone × qty) */
   /* 🚚 V65 (owner decision 2026-08-16): FREE COURIER ON EVERY ORDER — no
      threshold, no zone/quantity charge. Set a number here (e.g. 1999) if a
@@ -766,7 +766,7 @@ function skGeminiKey(){
   return String(CONFIG.geminiKey || '').trim();
 }
 function skGeminiReady(){ return skGeminiKey().length >= 20; }
-function skGeminiModel(){ return String(CONFIG.geminiModel || 'gemini-2.5-flash'); }
+function skGeminiModel(){ return String(CONFIG.geminiModel || 'gemini-3.5-flash-lite'); }
 /* one JSON-mode generateContent call. `parts` = Gemini parts array
    ([{text}, {inline_data:{mime_type,data}}…]); `schema` = responseSchema.
    Returns the parsed object, or throws Error(msg) the UI can show. */
@@ -782,11 +782,21 @@ async function skGeminiJSON(parts, schema, temperature){
     }
   };
   if (schema) body.generationConfig.responseSchema = schema;
+  /* 🔄 V99 — 500/503 ("model is experiencing high demand") are transient:
+     one patient retry after 1.5 s before giving up. Anything else fails fast. */
   let r;
-  try{
-    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  }catch(e){ throw new Error('NETWORK'); }
+  for (let attempt = 0; ; attempt++){
+    try{
+      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    }catch(e){ throw new Error('NETWORK'); }
+    if ((r.status === 500 || r.status === 503) && attempt === 0){
+      await new Promise(res => setTimeout(res, 1500));
+      continue;
+    }
+    break;
+  }
   if (r.status === 400 || r.status === 403) throw new Error('BAD_KEY');
+  if (r.status === 404) throw new Error('NO_MODEL');
   if (r.status === 429) throw new Error('QUOTA');
   if (!r.ok) throw new Error('HTTP_' + r.status);
   const j = await r.json().catch(() => null);
@@ -804,8 +814,13 @@ function skGeminiErrMsg(code){
     QUOTA:   'இன்றைய free quota முடிஞ்சுது — நாளைக்கு மீண்டும், அல்லது WhatsApp-ல order பண்ணுங்க.',
     NETWORK: 'Internet இல்லை — connection check பண்ணி மீண்டும் முயற்சிக்கவும்.',
     EMPTY:   'AI பதில் இல்லை — மீண்டும் முயற்சிக்கவும்.',
-    BAD_JSON:'AI பதில் புரியலை — மீண்டும் முயற்சிக்கவும்.'
-  })[code] || ('AI error: ' + code);
+    BAD_JSON:'AI பதில் புரியலை — மீண்டும் முயற்சிக்கவும்.',
+    NO_MODEL:'AI model இப்போ available இல்ல — கொஞ்ச நேரம் கழிச்சு முயற்சிக்கவும்.',
+    HTTP_500:'AI server busy-ஆ இருக்கு 🙏 — ஒரு நிமிஷம் கழிச்சு மீண்டும் முயற்சிக்கவும்.',
+    HTTP_503:'AI server busy-ஆ இருக்கு 🙏 — ஒரு நிமிஷம் கழிச்சு மீண்டும் முயற்சிக்கவும்.'
+  })[code] || (/^HTTP_5\d\d$/.test(code)
+    ? 'AI server busy-ஆ இருக்கு 🙏 — ஒரு நிமிஷம் கழிச்சு மீண்டும் முயற்சிக்கவும்.'
+    : 'AI error: ' + code);
 }
 
 /* ============================ 4b. INSTANT CATALOG LOAD ============================
