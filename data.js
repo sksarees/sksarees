@@ -23,6 +23,11 @@ const CONFIG = {
      The store now takes ONLINE (UPI) payments only. Set codEnabled:true below
      (plus the matching Firestore settings flag) if it should come back. */
   codEnabled: false,
+  /* ✨ V98 — paste the Gemini API key ONCE here (AIza…) and ship. Leave ''
+     until the key exists: both AI features stay hidden till then. The
+     referrer restriction in Google Cloud is what makes shipping it safe. */
+  geminiKey  : '',
+  geminiModel: 'gemini-2.5-flash',
   codMode   : 'courier',             /* 🚚 V48: COD advance = courier charge (zone × qty) */
   /* 🚚 V65 (owner decision 2026-08-16): FREE COURIER ON EVERY ORDER — no
      threshold, no zone/quantity charge. Set a number here (e.g. 1999) if a
@@ -37,7 +42,7 @@ const CONFIG = {
   cartCoupon    : { code:'CARTOFFER', type:'percent', off:1, label:'Your cart is waiting — get 1% off!' },
   dispatchDays  : 7,                 // auto Delivered N days after dispatch
   /* 🛒 bundle deal: buy 2+ sarees → ₹50 off */
-  bundleCount : 2, bundleOff : 50,
+  bundleCount : 2, bundleOff : 50, bundleMin : 1000,   /* 🧧 V99: bundle deal needs a ₹1,000+ order */
   dispatchHours : 12,                // dispatch within 12–24h (COD: 24–48h)
   /* 💰 Reseller / Share & Earn program: 5% margin per order (GPay OR loyalty
      points) + ₹50-off promo coupon for customers */
@@ -742,6 +747,65 @@ function normalizeProduct(raw){
     })(),
     _mkUp: __mk > 1 ? 1 : 0,               /* 🏷️ V51 guard, V85: only stamped while a markup exists */
   };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ✨ V98 (owner): GEMINI AI — one shared core for BOTH features:
+     · Admin  → "AI Fill" on Add New Product (photo/notes → form fields)
+     · Store  → the customer-facing AI shopping assistant (chat → real
+                catalogue picks → WhatsApp / cart order)
+   The key lives in ONE place: CONFIG.geminiKey below (paste once, ship),
+   or localStorage sk_gemini_key on the admin device for testing before the
+   key is baked in. The Google-side safety net is the HTTP-referrer
+   restriction (www.sksaree.shop/*) the owner sets in Google Cloud — with it,
+   a lifted key is useless off-site.
+   Free-tier friendly: tiny flash model, JSON-only replies, per-session cap.
+   ═══════════════════════════════════════════════════════════════════════ */
+function skGeminiKey(){
+  try{ const ls = (localStorage.getItem('sk_gemini_key') || '').trim(); if (ls) return ls; }catch(e){}
+  return String(CONFIG.geminiKey || '').trim();
+}
+function skGeminiReady(){ return skGeminiKey().length >= 20; }
+function skGeminiModel(){ return String(CONFIG.geminiModel || 'gemini-2.5-flash'); }
+/* one JSON-mode generateContent call. `parts` = Gemini parts array
+   ([{text}, {inline_data:{mime_type,data}}…]); `schema` = responseSchema.
+   Returns the parsed object, or throws Error(msg) the UI can show. */
+async function skGeminiJSON(parts, schema, temperature){
+  const key = skGeminiKey();
+  if (!key) throw new Error('NO_KEY');
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + skGeminiModel() + ':generateContent?key=' + encodeURIComponent(key);
+  const body = {
+    contents: [{ role: 'user', parts: parts }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: (temperature == null ? 0.4 : temperature)
+    }
+  };
+  if (schema) body.generationConfig.responseSchema = schema;
+  let r;
+  try{
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }catch(e){ throw new Error('NETWORK'); }
+  if (r.status === 400 || r.status === 403) throw new Error('BAD_KEY');
+  if (r.status === 429) throw new Error('QUOTA');
+  if (!r.ok) throw new Error('HTTP_' + r.status);
+  const j = await r.json().catch(() => null);
+  const txt = j && j.candidates && j.candidates[0] && j.candidates[0].content &&
+              j.candidates[0].content.parts && j.candidates[0].content.parts[0] &&
+              j.candidates[0].content.parts[0].text;
+  if (!txt) throw new Error('EMPTY');
+  try{ return JSON.parse(txt); }catch(e){ throw new Error('BAD_JSON'); }
+}
+/* the owner-facing one-liner for any AI error code */
+function skGeminiErrMsg(code){
+  return ({
+    NO_KEY:  'Gemini key இல்லை — key-யை paste பண்ணுங்க (README-V98).',
+    BAD_KEY: 'Key வேலை ஆகலை — Google AI Studio key-ஆ என check பண்ணுங்க.',
+    QUOTA:   'இன்றைய free quota முடிஞ்சுது — நாளைக்கு மீண்டும், அல்லது WhatsApp-ல order பண்ணுங்க.',
+    NETWORK: 'Internet இல்லை — connection check பண்ணி மீண்டும் முயற்சிக்கவும்.',
+    EMPTY:   'AI பதில் இல்லை — மீண்டும் முயற்சிக்கவும்.',
+    BAD_JSON:'AI பதில் புரியலை — மீண்டும் முயற்சிக்கவும்.'
+  })[code] || ('AI error: ' + code);
 }
 
 /* ============================ 4b. INSTANT CATALOG LOAD ============================
@@ -2582,7 +2646,18 @@ function renderStatsText(){
 function bundleDiscount(){
   try{
     const n = cartCount();
-    if (n >= (CONFIG.bundleCount || 2)) return CONFIG.bundleOff || 0;
+    if (n < (CONFIG.bundleCount || 2)) return 0;
+    /* 🧧 V99 (owner): the bundle deal applies ONLY on orders of ₹1,000 and
+       above — a two-saree cart worth ₹700 does not get the ₹50 off. */
+    let sum = 0;
+    /* catalogue price wins (same honesty rule as coCartTotal) — a stale or
+       tampered cart line must not unlock the discount */
+    (Store.cart || []).forEach(i => {
+      const p = byId(i.id);
+      const price = p ? (+p.price || 0) : (+i.price || 0);
+      sum += price * Math.max(1, +i.qty || 1);
+    });
+    if (sum >= (CONFIG.bundleMin || 1000)) return CONFIG.bundleOff || 0;
   }catch(e){}
   return 0;
 }

@@ -61,6 +61,7 @@ async function init(){
   try{ initDwellTracking(); }catch(e){} /* ⏱️ how long she studies each saree → taste engine */
   try{ startOfferTimers(); }catch(e){}  /* ⏰ legacy ticker — no .ot-t chips remain */
   try{ startDispatchTimer(); }catch(e){}
+  try{ skAiAssistant(); }catch(e){}   /* ✨ V98 Gemini shopping assistant */
     try{ loadCustomerStories(); }catch(e){}  /* 🚚 V88 same-day dispatch cutoff clock */
   try{ initReelCards(); }catch(e){}     /* 🎞️ swipeable shop cards */
   try{ initReelDoubleTap(); }catch(e){} /* ❤️ double-tap reel = like */
@@ -5551,9 +5552,13 @@ function renderCartPage(){
 
       '<div class="cod-note">🚚 ' + loc('கூரியர் முழுசும் இலவசம்', 'కొరియర్ పూర్తిగా ఉచితం', 'ಕೊರಿಯರ್ ಸಂಪೂರ್ಣ ಉಚಿತ', 'Courier is completely FREE', 'കൊറിയർ പൂർണ്ണമായും സൗജന്യം') + ' <b>' + money(0) + '</b> • ' + loc('UPI-ல pay பண்ணுங்க → நாங்க verify பண்ணி → WhatsApp-ல order confirm', 'UPI లో pay చేయండి → మేము verify చేసి → WhatsApp లో order confirm', 'UPI ನಲ್ಲಿ pay ಮಾಡಿ → ನಾವು verify ಮಾಡಿ → WhatsApp ನಲ್ಲಿ order confirm', 'pay by UPI → we verify it → order confirmed on WhatsApp', 'UPI-ൽ pay ചെയ്യൂ → ഞങ്ങൾ verify ചെയ്ത് → WhatsApp-ൽ order confirm') + '</div>' +
 
-      (n < (CONFIG.bundleCount || 2)
-        ? '<div class="bundle-note">🎁 Buy ' + (CONFIG.bundleCount || 2) + ' sarees — get <b>₹' + (CONFIG.bundleOff || 0) + ' off</b> automatically!</div>'
-        : '<div class="bundle-note" style="color:var(--green);border-color:#bfe6cf;background:#e9f7ef">🎉 Bundle deal applied! You saved <b>₹' + (CONFIG.bundleOff || 0) + '</b></div>') +
+      /* 🧧 V99 (owner): bundle deal = 2+ sarees AND a ₹1,000+ order. The note
+         tells her exactly which of the two rules she still has to meet. */
+      (bundle > 0
+        ? '<div class="bundle-note" style="color:var(--green);border-color:#bfe6cf;background:#e9f7ef">🎉 Bundle deal applied! You saved <b>₹' + (CONFIG.bundleOff || 0) + '</b></div>'
+        : n < (CONFIG.bundleCount || 2)
+          ? '<div class="bundle-note">🎁 Buy ' + (CONFIG.bundleCount || 2) + ' sarees on a ₹' + (CONFIG.bundleMin || 1000).toLocaleString('en-IN') + '+ order — get <b>₹' + (CONFIG.bundleOff || 0) + ' off</b> automatically!</div>'
+          : '<div class="bundle-note">🎁 Bundle deal (₹' + (CONFIG.bundleOff || 0) + ' off) unlocks on orders of ₹' + (CONFIG.bundleMin || 1000).toLocaleString('en-IN') + '+ — add <b>' + money(Math.max(0, (CONFIG.bundleMin || 1000) - coTotals().itemsTotal)) + '</b> more to unlock it!</div>') +
       '<p class="small muted" style="margin-top:8px">🔒 ' + loc('UPI-ல் pay பண்ணுங்க — கூரியர் இலவசம்', 'UPI లో చెల్లించండి — కొరియర్ ఉచితం', 'UPI ನಲ್ಲಿ ಪಾವತಿಸಿ — ಕೊರಿಯರ್ ಉಚಿತ', 'Pay by UPI — courier is FREE', 'UPI-ൽ അടയ്ക്കൂ — കൊറിയർ സൗജന്യം') + '</p>' +
       '<div style="display:grid;gap:10px;margin-top:14px">' +
         '<a class="btn btn-maroon btn-xl" href="checkout.html">' + loc('செக்அவுட் செல்லுங்கள் →', 'చెక్అవుట్‌కు వెళ్ళండి →', 'ಚೆಕ್ಔಟ್‌ಗೆ ಹೋಗಿ →', 'Proceed to Checkout →', 'ചെക്ക്ഔട്ടിലേക്ക് പോകൂ →') + '</a>' +
@@ -9251,19 +9256,24 @@ function payPaint(){
 
   /* ── 5. PENDING — the payment screen ── */
   }else{
-    /* 🎨 V78 — owner-supplied brand artwork for GPay and PhonePe; the other two
-       keep their letter badge so the row stays visually even. */
+    /* 🎨 V99 (owner mock): the payment screen now reads like the reference —
+       a "Pay Using UPI" band with RADIO-selectable app rows (tap to choose,
+       PAY NOW opens the chosen app), a centred Payment-Pending panel, the
+       blurred-first QR row, the UPI-ID copy row, the green "I've paid" box,
+       a support + order-details strip and a 3-up trust strip. Same engine,
+       same ids — only the shop window changed. */
+    const appHref = k => (k === 'bhim' ? upiLink(due, note) : upiAppLink(k, due, note));
     const apps = [
       ['gpay',    'GPay',    '#1B8EFF', 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEirtiT462N1CdgkksjOm1Ha4ui9QD6j0ACNtWiyGGaMUrqYHQoJrP0NEKowXywO-FxWciY5Bn2q5hCH8na1eXaOkV_ZFmyBvsNkFwNczszZtPq0WJRLeQ3Eb-JYc6HvFlIn-5gSGWzg2Ga5cDDFn4lNrGg9uzrw8M2vMARz6wMx2BwP_2fcVI7_fXCDGwY/s320/gpay.jfif'],
       ['phonepe', 'PhonePe', '#5F259F', 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhHDjjL8EvPMyM9lvgs7chdx_GFXaMTl7yuFxfBo9ubBfgr8T8LOmaK3huoeAg1YEMjIzYXSDwv5LQPnzgXRKugIE7NXMEzQhPuzZdp6q-3YZ3yCQ0Otafa4l_RFQ0RHEx79RP07ZqCBLQM2vPkLN105brbclKr4z8uIFb8CwlwqAwMxOj67Wr-UG1bu48/s320/phonepe.png'],
       ['paytm',   'Paytm',   '#00BAF2', ''],
       ['bhim',    'BHIM & other UPI', '#0B6E4F', ''],
-    ].map(([k, lab, col, logo]) => '<a class="py2-app" style="--apc:' + col + '" href="' +
-      esc(k === 'bhim' ? upiLink(due, note) : upiAppLink(k, due, note)) + '" data-pyapp="' + k + '">' +
+    ].map(([k, lab, col, logo], ix) =>
+      '<a class="py2-app' + (ix === 0 ? ' on' : '') + '" role="radio" aria-checked="' + (ix === 0 ? 'true' : 'false') + '" style="--apc:' + col + '" data-pyapp="' + k + '" href="' + esc(appHref(k)) + '">' +
       (logo
         ? '<img src="' + esc(logo) + '" alt="" aria-hidden="true" loading="lazy" style="width:22px;height:22px;object-fit:contain;border-radius:6px;flex:0 0 auto" onerror="this.outerHTML=\'<span class=&quot;py2-app-d&quot; aria-hidden=&quot;true&quot;>' + lab.charAt(0) + '</span>\'">'
         : '<span class="py2-app-d" aria-hidden="true">' + lab.charAt(0) + '</span>') +
-      lab + '</a>').join('');
+      '<span>' + lab + '</span><span class="py2-radio" aria-hidden="true"></span></a>').join('');
 
     const itemRows = items.map(i => {
       const price = (+i.price || 0), q = (+i.qty || 1), pic = payItemImg(i);
@@ -9275,57 +9285,63 @@ function payPaint(){
         '<b>' + money(price * q) + '</b></div>';
     }).join('');
 
-    /* 🖼 V91 (owner: "pay page-la pay pandra saree photo chinnatha snippet
-       iruntha nalla irukum") — a small photo + name + qty + amount card so the
-       customer always sees WHAT she is paying for. */
+    /* 🖼 V91 snippet kept (owner loved it) — now the first row of the panel */
     const snipIt = items[0] || {};
     const snipPic = payItemImg(snipIt);
     const snip = '<div class="py2-snip">' +
       (snipPic ? '<img src="' + esc(snipPic) + '" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">'
                : '<span class="py2-snip-ph" aria-hidden="true">🪷</span>') +
-      '<div><b>' + esc(snipIt.name || L('சேலை', 'చీర', 'ಸೀರೆ', 'Saree', 'സാരി')) + '</b>' +
+      '<div><b>' + esc(snipIt.name || L('சேலை', 'చீర', 'ಸೀರೆ', 'Saree', 'സാരി')) + '</b>' +
       '<small>' + L('அளவு', 'పరిమాణం', 'ಪ್ರಮಾಣ', 'Qty', 'അളവ്') + ' ' + payQtyOf(o) +
         (snipIt.colour ? ' · ' + esc(snipIt.colour) : '') +
         (snipIt.sleeve ? ' · 👕 ' + esc(snipIt.sleeve) : '') +
         (items.length > 1 ? ' · +' + (items.length - 1) + ' ' + L('மேலும்', 'మరో', 'ಇನ್ನಷ್ಟು', 'more', 'കൂടുതൽ') : '') +
       '</small></div>' +
       '<b class="py2-snip-a">' + amt(due) + '</b></div>';
+
+    const IC = {
+      card:  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M2 5h20v14H2zm2 3v3h16V8zm0 5v4h7v-4z"/></svg>',
+      head:  '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8v5a3 3 0 0 0 3 3h1v-8H6v-0a6 6 0 0 1 12 0v0h-2v8h1a3 3 0 0 0 3-3v-5a8 8 0 0 0-8-8z"/></svg>',
+      truck: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 6h11v9H3zm11 3h4l3 3v3h-7zm-8.5 9a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zm11 0a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>',
+      ret:   '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>',
+      shield:'<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>',
+      doc:   '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 2h9l5 5v15H6zm8 1.5V8h4.5z"/></svg>'
+    };
+
     body =
     '<section class="py2-sum">' + snip +
-      '<span class="py2-chip ' + chip[0] + '">' + chip[1] + '</span>' +
-      '<p class="py2-amt" id="payAmt">' + amt(due) + '</p>' +
-      '<p class="py2-amtlab">' + (isCod
-        ? L('இப்போ கூரியர் சார்ஜ் மட்டும்', 'ఇప్పుడు కొరియర్ ఛార్జ్ మాత్రమే', 'ಈಗ ಕೊರಿಯರ್ ಶುಲ್ಕ ಮಾತ್ರ', 'Courier charge due now', 'ഇപ്പോൾ കൊറിയർ ചാർജ് മാത്രം')
-        : L('செலுத்த வேண்டிய தொகை', 'చెల్లించవలసిన మొత్తం', 'ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ', 'Amount to pay', 'അടയ്ക്കേണ്ട തുക')) + '</p>' +
-      '<div class="py2-meta">' +
-        '<span class="py2-oid">#<b>' + esc(o.id || '') + '</b>' +
-          '<button type="button" class="py2-cp" data-copy="' + esc(o.id || '') + '" aria-label="Copy order ID">⧉</button></span>' +
-        (qty ? '<span>' + qty + ' ' + L('சேலை', 'చీర', 'ಸೀರೆ', qty > 1 ? 'sarees' : 'saree', qty > 1 ? 'സാരികൾ' : 'സാരി') + '</span>' : '') +
+      '<div class="py2-pend">' +
+        '<span class="py2-chip ' + chip[0] + '">' + chip[1] + '</span>' +
+        '<p class="py2-amt" id="payAmt">' + amt(due) + '</p>' +
+        '<p class="py2-amtlab">' + (isCod
+          ? L('இப்போ கூரியர் சார்ஜ் மட்டும்', 'ఇప్పుడు కొరియర్ ఛార్జ్ మాత్రమే', 'ಈಗ ಕೊರಿಯರ್ ಶುಲ್ಕ ಮಾತ್ರ', 'Courier charge due now', 'ഇപ്പോൾ കൊറിയർ ചാർജ് മാത്രം')
+          : L('செலுத்த வேண்டிய தொகை', 'చెల్లించవలసిన మొత్తం', 'ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ', 'Amount to Pay', 'അടയ്ക്കേണ്ട തുക')) + '</p>' +
+        '<div class="py2-meta">' +
+          '<span class="py2-oid">#<b>' + esc(o.id || '') + '</b>' +
+            '<button type="button" class="py2-cp" data-copy="' + esc(o.id || '') + '" aria-label="Copy order ID">⧉</button></span>' +
+          (qty ? '<span class="py2-itm">👥 ' + qty + ' ' + L('சேலை', 'చీర', 'ಸೀರೆ', qty > 1 ? 'sarees' : 'saree', qty > 1 ? 'സാരികൾ' : 'സാരി') + '</span>' : '') +
+        '</div>' +
+        amtNote +
+        (isCod && balance > 0 ? '<p class="py2-codn">💵 ' + L('சேலை தொகை', 'సేర మొత్తం', 'ಸೀರೆ ಮೊತ್ತ', 'Saree amount', 'സാരി തുക') + ' <b>' + money(balance) + '</b> ' + L('டெலிவரியில்', 'డెలివరీలో', 'ಡೆಲಿವರಿಯಲ್ಲಿ', 'at delivery', 'ഡെലിവറിയിൽ') + '</p>' : '') +
       '</div>' +
-      amtNote +
-      (isCod && balance > 0 ? '<p class="py2-codn">💵 ' + L('சேலை தொகை', 'చీర మొత్తం', 'ಸೀರೆ ಮೊತ್ತ', 'Saree amount', 'സാരി തുക') + ' <b>' + money(balance) + '</b> ' + L('டெலிவரியில்', 'డెలివరీలో', 'ಡೆಲಿವರಿಯಲ್ಲಿ', 'at delivery', 'ഡെലിവറിയിൽ') + '</p>' : '') +
     '</section>' +
 
     '<section class="py2-card py2-pay">' +
-      '<h2>' + PY2_IC.lock + ' ' + L('UPI-ல pay பண்ணுங்க', 'UPI లో చెల్లించండి', 'UPI ನಲ್ಲಿ ಪಾವತಿಸಿ', 'Pay using UPI', 'UPI-ൽ പേ ചെയ്യൂ') + '</h2>' +
-      '<div class="py2-apps" role="group" aria-label="UPI apps">' + apps + '</div>' +
+      '<h2 class="py2-band">' + IC.card + ' ' + L('UPI மூலம் pay பண்ணுங்க', 'UPI ద్వారా చెల్లించండి', 'UPI ಮೂಲಕ ಪಾವತಿಸಿ', 'Pay Using UPI', 'UPI വഴി പേ ചെയ്യൂ') + '</h2>' +
+      '<div class="py2-apps" role="radiogroup" aria-label="UPI apps">' + apps + '</div>' +
       '<a class="py2-cta" id="payNowBtn" href="' + esc(upiLink(due, note)) + '">' +
         '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2Zm-5 20.5a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4ZM17 17H7V4h10v13Z"/></svg>' +
         '<span>' + L('இப்போதே PAY பண்ணு', 'ఇప్పుడే PAY చేయి', 'ಈಗಲೇ PAY ಮಾಡಿ', 'PAY NOW', 'ഇപ്പോൾ PAY ചെയ്യൂ') + '</span><b>' + amt(due) + '</b></a>' +
-      '<p class="py2-ctanote">' + L('GPay · PhonePe · Paytm · BHIM — எந்த UPI app-ும் திறக்கும். திறக்கலையா? கீழே QR ஸ்கேன் பண்ணுங்க.', 'GPay · PhonePe · Paytm · BHIM — ఏ UPI యాప్ అయినా తెరుచుకుంటుంది. తెరవకపోతే? క్రింద QR స్కాన్ చేయండి.', 'GPay · PhonePe · Paytm · BHIM — ಯಾವುದೇ UPI ಆ್ಯಪ್ ತೆರೆಯುತ್ತದೆ. ತೆರೆಯದಿದ್ದರೆ? ಕೆಳಗೆ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.', 'Opens GPay, PhonePe, Paytm, BHIM or any UPI app. Not opening? Scan the QR below.', 'GPay · PhonePe · Paytm · BHIM — ഏത് UPI ആപ്പും തുറക്കും. തുറന്നില്ലെങ്കിൽ? താഴെ QR സ്കാൻ ചെയ്യൂ.') + '</p>' +
+      '<p class="py2-ctanote">' + L('GPay, PhonePe, Paytm, BHIM — தேர்ந்த app திறக்கும். திறக்கலையா? கீழே QR ஸ்கேன் பண்ணுங்க.', 'GPay, PhonePe, Paytm, BHIM — ఎంచుకున్న యాప్ తెరుచుకుంటుంది. తెరవకపోతే? క్రింద QR స్కాన్ చేయండి.', 'GPay, PhonePe, Paytm, BHIM — ಆಯ್ದ ಆ್ಯಪ್ ತೆರೆಯುತ್ತದೆ. ತೆರೆಯದಿದ್ದರೆ? ಕೆಳಗೆ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.', 'Opens GPay, PhonePe, Paytm, BHIM or any UPI app. Not opening? Scan the QR below.', 'GPay, PhonePe, Paytm, BHIM — തിരഞ്ഞെടുത്ത ആപ്പ് തുറക്കും. തുറന്നില്ലെങ്കിൽ? താഴെ QR സ്കാൻ ചെയ്യൂ.') + '</p>' +
 
-      /* 💳 V69 — QR: a small BLURRED preview on the page (so she can see there
-         is a QR without the page becoming a wall of black-and-white), and one
-         tap opens it FULL SCREEN, sharp, with download + "open UPI app".
-         Same element ids as V67 (payQrToggle / payQrBox / payQr / payQrHide /
-         payQrDl) so nothing else in the pay engine had to change. */
+      /* 💳 QR stays BLURRED-FIRST (owner V99 re-confirm): the teaser is a real
+         QR of this order, blurred; one tap opens it full size to scan/save. */
       '<div class="py2-qr">' +
         '<button type="button" class="py2-qrmini" id="payQrToggle" aria-haspopup="dialog" aria-label="' + L('QR code-ஐ திற', 'QR కోడ్ తెరవండి', 'QR ಕೋಡ್ ತೆರೆಯಿರಿ', 'Open the QR code', 'QR കോഡ് തുറക്കൂ') + '">' +
           '<span class="py2-qrblur" id="payQrMini" aria-hidden="true"></span>' +
           '<span class="py2-qrtap"><b>👆 ' + L('QR code-ஐ திறக்க tap பண்ணுங்க', 'QR కోడ్ తెరవడానికి నొక్కండి', 'QR ಕೋಡ್ ತೆರೆಯಲು ಒತ್ತಿ', 'Tap to open the QR code', 'QR കോഡ് തുറക്കാൻ ടാപ്പ് ചെയ്യൂ') + '</b>' +
             '<small>' + L('பெருசா தெரியும் · scan பண்ணலாம் · download பண்ணலாம்', 'పెద్దగా కనిపిస్తుంది · స్కాన్ · డౌన్‌లోడ్', 'ದೊಡ್ಡದಾಗಿ ಕಾಣುತ್ತದೆ · ಸ್ಕಾನ್ · ಡೌನ್‌ಲೋಡ್', 'Shows full size · scan it · download it', 'വലുതായി കാണാം · സ്കാൻ · ഡൗൺലോഡ്') + '</small></span>' +
         '</button>' +
-        '<p class="py2-qrlab">' + L('எந்த UPI app-லிருந்தும் ஸ்கேன் பண்ணுங்க', 'ఏ UPI యాప్ నుంచైనా స్కాన్ చేయండి', 'ಯಾವುದೇ UPI ಆ್ಯಪ್‌ನಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ', 'Scan from any UPI app', 'ഏത് UPI ആപ്പിൽ നിന്നും സ്കാൻ ചെയ്യൂ') + '</p>' +
         '<div class="py2-qrbox" id="payQrBox" hidden role="dialog" aria-modal="true" aria-label="UPI QR code">' +
           '<div class="py2-qrfs">' +
             '<button type="button" class="py2-qrx py2-qrx-top" id="payQrHide" aria-label="Close">✕ ' + L('மூடு', 'మూసివేయి', 'ಮುಚ್ಚಿ', 'Close', 'അടയ്ക്കൂ') + '</button>' +
@@ -9337,36 +9353,50 @@ function payPaint(){
             '<div class="py2-qrb">' +
               '<button type="button" class="py2-qrx" id="payQrDl">⬇ ' + L('QR download', 'QR డౌన్‌లోడ్', 'QR ಡೌನ್‌ಲೋಡ್', 'Download QR', 'QR ഡൗൺലോഡ്') + '</button>' +
             '</div>' +
-            '<p class="py2-qrnote">🔒 ' + L('பணம் SK SAREES UPI-க்கு மட்டும் போகும். பெயரை சரிபார்த்து pay பண்ணுங்க.', 'డబ్బు SK SAREES UPI కి మాత్రమే వెళుతుంది. పేరు చెక్ చేసి చెల్లించండి.', 'ಹಣ SK SAREES UPI ಗೆ ಮಾತ್ರ ಹೋಗುತ್ತದೆ. ಹೆಸರು ಪರಿಶೀಲಿಸಿ ಪಾವತಿಸಿ.', 'Money goes only to the SK SAREES UPI id. Check the name before you pay.', 'പണം SK SAREES UPI-ക്ക് മാത്രം പോകും. പേര് പരിശോധിച്ച് പേയ് ചെയ്യൂ.') + '</p>' +
+            '<p class="py2-qrnote">🔒 ' + L('பணம் SK SAREES UPI-க்கு மட்டும் போகும். பெயரை சரிபார்த்து pay பண்ணுங்க.', 'డబ్బు SK SAREES UPI కి మాత్రమే వెళుతుంది. పేరు చెక్ చేసి చెల్లించండి.', 'ಹಣ SK SAREES UPI ಗೆ ಮಾತ್ರ ಹೋಗುತ್ತದೆ. ಹೆಸರು ಪರಿಶೀಲಿಸಿ ಪೇ ಮಾಡಿ.', 'Money goes only to the SK SAREES UPI id. Check the name before you pay.', 'പണം SK SAREES UPI-ക്ക് മാത്രം പോകും. പേര് പരിശോധിച്ച് പേ ചെയ്യൂ.') + '</p>' +
           '</div>' +
         '</div>' +
       '</div>' +
 
-      '<div class="py2-upi"><span>UPI ID</span><b>' + esc(CONFIG.upiId) + '</b>' +
+      '<div class="py2-upi"><span class="py2-upi-lg">UPI</span><span>' + L('UPI ID', 'UPI ID', 'UPI ID', 'UPI ID', 'UPI ID') + '</span><b>' + esc(CONFIG.upiId) + '</b>' +
         '<button type="button" class="py2-cp" data-copy="' + esc(CONFIG.upiId) + '">' + L('COPY', 'COPY', 'COPY', 'COPY', 'COPY') + '</button></div>' +
 
       '<button type="button" class="py2-claim" id="payPaidBtn">✅ ' + L('நான் pay பண்ணிட்டேன்', 'నేను చెల్లించాను', 'ನಾನು ಪಾವತಿಸಿದ್ದೇನೆ', 'I’ve paid', 'ഞാൻ പേ ചെയ്തു') + '</button>' +
       '<p class="py2-cl-hint">' + L('Pay பண்ணதும் மேல tap பண்ணுங்க — நாங்க verify பண்ணி order confirm பண்ணுவோம்.', 'పే చేసిన తర్వాత పైన నొక్కండి — మేము verify చేసి ఆర్డర్ కన్ఫర్మ్ చేస్తాము.', 'ಪೇ ಮಾಡಿದ ಮೇಲೆ ಮೇಲೆ ಒತ್ತಿ — ನಾವು ಪರಿಶೀಲಿಸಿ ಆರ್ಡರ್ ದೃಢೀಕರಿಸುತ್ತೇವೆ.', 'After paying, tap this — we verify the credit and confirm your order.', 'പേ ചെയ്ത ശേഷം ഇത് അമർത്തൂ — ഞങ്ങൾ പരിശോധിച്ച് ഓർഡർ സ്ഥിരീകരിക്കും.') + '</p>' +
     '</section>' +
 
-    (items.length ? '<details class="py2-card py2-od"><summary>' +
-      '<span>' + L('ஆர்டர் விவரம்', 'ఆర్డర్ వివరాలు', 'ಆರ್ಡರ್ ವಿವರ', 'Order details', 'ഓർഡർ വിവരങ്ങൾ') + '</span><b>' + money(grand) + '</b></summary>' +
-      '<div class="py2-odb">' + itemRows +
-        '<div class="py2-rows">' +
-          '<div><span>' + L('சப்-டோட்டல்', 'సబ్-టోటల్', 'ಸಬ್-ಟೋಟಲ್', 'Subtotal', 'സബ്‌ടോട്ടൽ') + '</span><b>' + money(sub) + '</b></div>' +
-          (disc > 0 ? '<div class="ok"><span>' + L('தள்ளுபடி', 'తగ్గింపు', 'ರಿಯಾಯಿತಿ', 'Discount', 'കിഴിവ്') + '</span><b>− ' + money(disc) + '</b></div>' : '') +
-          '<div><span>' + L('ஷிப்பிங்', 'షిప్పింగ్', 'ಶಿಪ್ಪಿಂಗ್', 'Shipping', 'ഷിപ്പിംഗ്') + '</span><b>' + (ship > 0 ? money(ship) : L('FREE', 'FREE', 'FREE', 'FREE', 'FREE') + ' 🎉') + '</b></div>' +
-          '<div class="py2-grand"><span>' + L('செலுத்த வேண்டியது', 'చెల్లించవలసినది', 'ಪಾವತಿಸಬೇಕಾದ್ದು', 'To pay', 'അടയ്ക്കേണ്ടത്') + '</span><b>' + money(grand) + '</b></div>' +
-        '</div>' +
-      '</div></details>' : '') +
+    /* support + order details in ONE smart strip, like the mock */
+    (items.length || true ? '<section class="py2-card py2-srow">' +
+      '<div class="py2-sup">' + IC.head +
+        '<div><b>' + L('SK Sarees customer support', 'SK Sarees కస్టమర్ సపోర్ట్', 'SK Sarees ಗ್ರಾಹಕ ಬೆಂಬಲ', 'SK Sarees customer support', 'SK Sarees ഉപഭോക്തൃ പിന്തുണ') + '</b>' +
+        '<small>9 AM – 9 PM · ' + waBtn(payWaMessage(), L('WhatsApp support', 'WhatsApp సపోర్ట్', 'WhatsApp ಬೆಂಬಲ', 'WhatsApp support', 'WhatsApp പിന്തുണ')) + '</small></div></div>' +
+      (items.length ? '<details class="py2-od"><summary>' + IC.doc +
+        '<span>' + L('ஆர்டர் விவரம்', 'ఆర్డర్ వివరాలు', 'ಆರ್ಡರ್ ವಿವರ', 'Order details', 'ഓർഡർ വിവരങ്ങൾ') + '</span><b>' + money(grand) + '</b></summary>' +
+        '<div class="py2-odb">' + itemRows +
+          '<div class="py2-rows">' +
+            '<div><span>' + L('சப்-டோட்டல்', 'సబ్-టోటల్', 'ಸಬ್-ಟೋಟಲ್', 'Subtotal', 'സബ്‌ടോട്ടൽ') + '</span><b>' + money(sub) + '</b></div>' +
+            (disc > 0 ? '<div class="ok"><span>' + L('தள்ளுபடி', 'తగ్గింపు', 'ರಿಯಾಯಿತಿ', 'Discount', 'കിഴിവ്') + '</span><b>− ' + money(disc) + '</b></div>' : '') +
+            '<div><span>' + L('ஷிப்பிங்', 'షిప్పింగ್', 'ಶಿಪ್ಪಿಂಗ್', 'Shipping', 'ഷിപ്പിംഗ്') + '</span><b>' + (ship > 0 ? money(ship) : L('FREE', 'FREE', 'FREE', 'FREE', 'FREE') + ' 🎉') + '</b></div>' +
+            '<div class="py2-grand"><span>' + L('செலுத்த வேண்டியது', 'చెల్లించవలసినది', 'ಪಾವತಿಸಬೇಕಾದ್ದು', 'To pay', 'അടയ്ക്കേണ്ടത്') + '</span><b>' + money(grand) + '</b></div>' +
+          '</div>' +
+        '</div></details>' : '') +
+    '</section>' : '') +
+
+    /* the mock's 3-up trust strip — with HONEST labels (shop policy is a
+       7-day easy REPLACEMENT for damaged/wrong items; no "100%" claims) */
+    '<section class="py2-trust3">' +
+      '<div>' + IC.shield + '<b>' + L('Secure UPI Payments', 'సురక్షిత UPI చెల్లింపులు', 'ಸುರಕ್ಷಿತ UPI ಪಾವತಿಗಳು', 'Secure UPI Payments', 'സുരക്ഷിത UPI പേയ്മെന്റുകൾ') + '</b></div>' +
+      '<div>' + IC.truck + '<b>' + L('Fast Delivery Across India', 'భారతమంతటా వేగవంతమైన డెలివరీ', 'ಭಾರತದಾದ್ಯಂತ ವೇಗದ ವಿತರಣೆ', 'Fast Delivery Across India', 'ഇന്ത്യയൊട്ടാകെ വേഗത്തിൽ ഡെലിവറി') + '</b></div>' +
+      '<div>' + IC.ret + '<b>' + L('7-Day Easy Replacement', '7 రోజుల సులభ రీప్లేస్‌మెంట్', '7 ದಿನಗಳ ಸುಲಭ ಬದಲಾವಣೆ', '7-Day Easy Replacement', '7 ദിവസത്തെ എളുപ്പ റീപ്ലേസ്‌മെന്റ്') + '</b></div>' +
+    '</section>' +
 
     '<section class="py2-trust">' +
-      '<div class="py2-tr">' + PY2_IC.shield + '<b>' + L('பாதுகாப்பான UPI payment', 'సురక్షిత UPI చెల్లింపు', 'ಸುರಕ್ಷಿತ UPI ಪಾವತಿ', 'Secure UPI payment', 'സുരക്ഷിത UPI പേയ്മെന്റ്') + '</b>' +
+      '<div class="py2-tr">' + IC.shield + '<b>' + L('பாதுகாப்பான UPI payment', 'సురక్షిత UPI చెల్లింపు', 'ಸುರಕ್ಷಿತ UPI ಪಾವತಿ', 'Secure UPI payment', 'സുരക്ഷിത UPI പേയ്മെന്റ്') + '</b>' +
         '<span>' + L('உங்க payment விவரங்கள் பாதுகாப்பானவை. PIN / OTP எப்போதும் யாருக்கும் சொல்லாதீங்க.', 'మీ చెల్లింపు వివరాలు సురక్షితం. PIN / OTP ఎవరికీ చెప్పకండి.', 'ನಿಮ್ಮ ಪಾವತಿ ವಿವರಗಳು ಸುರಕ್ಷಿತ. PIN / OTP ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.', 'Your payment details are protected. Never share your PIN or OTP with anyone.', 'നിങ്ങളുടെ പേയ്മെന്റ് വിവരങ്ങൾ സുരക്ഷിതം. PIN / OTP ആരുമായും പങ്കുവയ്ക്കരുത്.') + '</span></div>' +
       '<div class="py2-tr"><span class="py2-tr-ic" aria-hidden="true">💬</span><b>' + L('SK Sarees customer support', 'SK Sarees కస్టమర్ సపోర్ట్', 'SK Sarees ಗ್ರಾಹಕ ಬೆಂಬಲ', 'SK Sarees customer support', 'SK Sarees ഉപഭോക്തൃ പിന്തുണ') + '</b>' +
         '<span>9 AM – 9 PM · ' + waBtn(payWaMessage(), L('WhatsApp support', 'WhatsApp సపోర్ట్', 'WhatsApp ಬೆಂಬಲ', 'WhatsApp support', 'WhatsApp പിന്തുണ')) + '</span></div>' +
       '<div class="py2-tr"><span class="py2-tr-ic" aria-hidden="true">🌐</span><b>www.sksaree.shop</b>' +
-        '<span>' + L('SK Sarees, Salem, Tamil Nadu', 'SK Sarees, Salem, Tamil Nadu', 'SK Sarees, Salem, Tamil Nadu', 'SK Sarees, Salem, Tamil Nadu', 'SK Sarees, Salem, Tamil Nadu') + '</span></div>' +
+        '<span>SK Sarees, Salem, Tamil Nadu</span></div>' +
     '</section>';
   }
 
@@ -9379,8 +9409,7 @@ function payPaint(){
     '<div class="wrap py2-wrap">' + body +
       '<p class="py2-safe">🔒 ' + L('SK SAREES UPI-க்கு மட்டும் — PIN / OTP யாருக்கும் சொல்லாதீங்க.', 'SK SAREES UPI కి మాత్రమే — PIN / OTP ఎవరికీ చెప్పకండి.', 'SK SAREES UPI ಗೆ ಮಾತ್ರ — PIN / OTP ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.', 'SK SAREES only asks for UPI — never share your PIN or OTP.', 'SK SAREES UPI-ക്ക് മാത്രം — PIN / OTP ആരുമായും പങ്കുവയ്ക്കരുത്.') + '</p>' +
     '</div>' +
-    (st === 'pending' ? '<div class="py2-sticky"><span><small>' + L('செலுத்த வேண்டியது', 'చెల్లించవలసినది', 'ಪಾವತಿಸಬೇಕಾದ್ದು', 'To pay', 'അടയ്ക്കേണ്ടത്') + '</small><b>' + amt(due) + '</b></span>' +
-      '<a class="py2-cta py2-cta-s" id="payStickyBtn" href="' + esc(upiLink(due, note)) + '">' + L('PAY NOW', 'PAY NOW', 'PAY NOW', 'PAY NOW', 'PAY NOW') + '</a></div>' : '');
+    (st === 'pending' ? '<div class="py2-sticky"><a class="py2-cta py2-cta-s" id="payStickyBtn" href="' + esc(appHrefSafe(o, due, note)) + '"><span>' + L('PAY NOW', 'PAY NOW', 'PAY NOW', 'PAY NOW', 'PAY NOW') + '</span><b>' + amt(due) + '</b> →</a></div>' : '');
 
   bindPayPage(o, due, note);
 }
@@ -9414,6 +9443,9 @@ function payWaMessage(){
   }catch(e){ return 'Hi SK Sarees!'; }
 }
 
+/* 🎨 V99 — the sticky PAY NOW starts on the generic upi:// intent (same href as
+   the page PAY NOW, V67 contract) and mirrors whichever UPI app is selected. */
+function appHrefSafe(o, due, note){ return upiLink(due, note); }
 function bindPayPage(o, due, note){
   try{
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
@@ -9443,8 +9475,28 @@ function bindPayPage(o, due, note){
     };
     on('payNowBtn', smart);
     on('payStickyBtn', smart);
-    /* the per-app chips are dead taps on a desktop — offer the QR there too */
-    try{ document.querySelectorAll('[data-pyapp]').forEach(a => a.addEventListener('click', smart)); }catch(e){}
+    /* 🎨 V99 — the app rows are RADIOS: tapping one selects it and re-aims the
+       PAY NOW buttons (page + sticky + QR "open in app"). On a desktop the
+       PAY NOW tap still swaps to the QR, because upi:// is dead there. */
+    try{
+      document.querySelectorAll('[data-pyapp]').forEach(b => {
+        b.addEventListener('click', () => {
+          document.querySelectorAll('[data-pyapp]').forEach(x => {
+            const on = x === b;
+            x.classList.toggle('on', on);
+            x.setAttribute('aria-checked', on ? 'true' : 'false');
+          });
+          const h = b.getAttribute('href') || '';
+          ['payNowBtn', 'payStickyBtn', 'payQrPay'].forEach(id => {
+            const e = document.getElementById(id);
+            if (e && h) e.setAttribute('href', h);
+          });
+          try{ track('upi_app_pick', { app: b.dataset.pyapp }); }catch(e2){}
+        });
+        /* desktop browsers cannot honour the deep links — swap in the QR */
+        b.addEventListener('click', smart);
+      });
+    }catch(e){}
   }catch(e){}
 }
 
@@ -10192,4 +10244,131 @@ function homeTopBestHTML(best){
       '<div class="hc-grid">' + list.map(homeCardHTML).join('') + '</div>' +
     '</div>';
   }catch(e){ return ''; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ✨ V98 (owner): GEMINI SHOPPING ASSISTANT on the customer pages.
+   She types in Tamil / Tanglish / English; Gemini answers from THIS shop's
+   real catalogue (the digest below) and returns product ids — the cards it
+   shows are the real product cards, so prices/stock can never be invented.
+   Ordering still runs through the shop's own doors: Add to Cart and the
+   pre-filled WhatsApp order message. No key → the bubble never appears.
+   ═══════════════════════════════════════════════════════════════════════ */
+function skAiAssistant(){
+  const page = document.body.dataset.page;
+  if (!['home', 'shop', 'product'].includes(page)) return;
+  if (!skGeminiReady()) return;                       /* hidden until the key ships */
+  if (document.getElementById('skAiFab')) return;     /* once per page */
+  const fab = document.createElement('button');
+  fab.type = 'button'; fab.id = 'skAiFab'; fab.className = 'sk-ai-fab';
+  fab.setAttribute('aria-label', 'AI shopping assistant');
+  fab.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>AI</span>';
+  document.body.appendChild(fab);
+  const panel = document.createElement('div');
+  panel.id = 'skAiPanel'; panel.className = 'sk-ai-panel'; panel.hidden = true;
+  panel.innerHTML =
+    '<div class="sk-ai-head"><b>✨ SK Sarees AI</b><small>தமிழ் / English • real catalogue • UPI orders</small>' +
+      '<button type="button" class="sk-ai-x" id="skAiClose" aria-label="Close">✕</button></div>' +
+    '<div class="sk-ai-msgs" id="skAiMsgs"></div>' +
+    '<div class="sk-ai-chips" id="skAiChips">' +
+      ['₹500–₹1000 cotton?', 'Office wear sarees', 'Wedding silk look', 'Gift under ₹800'].map(q =>
+        '<button type="button" class="sk-ai-chip" data-q="' + q + '">' + q + '</button>').join('') + '</div>' +
+    '<div class="sk-ai-in"><input id="skAiText" type="text" placeholder="என்ன வேணும்? கேளுங்க…" aria-label="Ask the AI assistant">' +
+      '<button type="button" class="sk-ai-send" id="skAiSend" aria-label="Send">➤</button></div>';
+  document.body.appendChild(panel);
+  const msgs = panel.querySelector('#skAiMsgs');
+  const hist = [];
+  let calls = 0;
+  try{ calls = +(sessionStorage.getItem('sk_ai_calls') || 0); }catch(e){}
+  const bubble = (who, html) => {
+    const d = document.createElement('div');
+    d.className = 'sk-ai-m ' + who;
+    d.innerHTML = html;
+    msgs.appendChild(d);
+    msgs.scrollTop = msgs.scrollHeight;
+    return d;
+  };
+  const waLink = txt => 'https://wa.me/' + CONFIG.waNumber + '?text=' + encodeURIComponent(txt);
+  const cardFor = id => {
+    const p = byId(id);
+    if (!p || p.hidden) return '';
+    const wa = waLink('Vanakkam! I want to order: ' + p.name + ' (' + p.id + ') — ₹' + p.price + '. Please share payment link.');
+    return '<div class="sk-ai-card"><img src="' + esc(p.img || '') + '" alt="" loading="lazy" onerror="imgSafe(this)">' +
+      '<div class="sk-ai-ct"><b>' + esc(p.name) + '</b><span>₹' + (+p.price).toLocaleString('en-IN') + (p.mrp ? ' <s>₹' + (+p.mrp).toLocaleString('en-IN') + '</s>' : '') + '</span></div>' +
+      '<div class="sk-ai-cb"><button type="button" class="sk-ai-add" data-addai="' + esc(p.id) + '">🛒 Add</button>' +
+      '<a class="sk-ai-wa" href="' + wa + '" target="_blank" rel="noopener">📲 Order</a></div></div>';
+  };
+  const digest = () => {
+    const rows = (PRODUCTS || []).filter(p => p && !p.hidden).slice(0, 120).map(p =>
+      [p.id, p.name, p.price, p.fabric || '', p.cat || '', (p.colors || []).slice(0, 3).join('/')].join('|'));
+    return rows.join('\n');
+  };
+  const send = async q => {
+    q = String(q || '').trim();
+    if (!q) return;
+    bubble('u', esc(q));
+    hist.push('user: ' + q);
+    if (calls >= 10){
+      bubble('a', 'இன்றைய AI limit முடிஞ்சுது 🙏 — நேரா WhatsApp-ல கேளுங்க, நாங்கள் help பண்றோம்!<br><a class="sk-ai-wa" href="' + waLink('Vanakkam! I need help choosing a saree.') + '" target="_blank" rel="noopener">📲 WhatsApp order</a>');
+      return;
+    }
+    const wait = bubble('a', '<span class="sk-ai-dots"><i></i><i></i><i></i></span>');
+    const sys =
+      'You are the in-shop assistant of SK Sarees (sksaree.shop), a saree store in Edanganasalai (Elampillai), Salem, Tamil Nadu. ' +
+      'Facts: UPI payment only (GPay/PhonePe/Paytm), FREE courier across India, 7-day replacement, orders placed before 5 PM dispatch same day, WhatsApp ' + CONFIG.waDisplay + '. ' +
+      'You may ONLY recommend products whose id appears in the catalogue block below — never invent ids, names or prices; if nothing fits, say so and ask a narrowing question. ' +
+      'Answer in the SAME language the customer wrote (Tamil, Tanglish or English), warm and short (max 60 words). ' +
+      'picks = up to 3 catalogue ids that best match, most relevant first. wa = one WhatsApp order sentence the customer can send (English is fine). ' +
+      'CATALOGUE (id|name|price|fabric|category|colours):\n' + digest() + '\n';
+    try{
+      const g = await skGeminiJSON([{ text: sys + '\nHISTORY (last turns):\n' + hist.slice(-6).join('\n') + '\nNOW ANSWER.' }], {
+        type: 'OBJECT',
+        properties: {
+          reply: { type: 'STRING' },
+          picks: { type: 'ARRAY', items: { type: 'STRING' } },
+          wa:    { type: 'STRING' }
+        },
+        required: ['reply']
+      }, 0.5);
+      wait.remove();
+      calls++; try{ sessionStorage.setItem('sk_ai_calls', String(calls)); }catch(e){}
+      let html = '<div class="sk-ai-txt">' + esc(g.reply || '').replace(/\n/g, '<br>') + '</div>';
+      const ids = (Array.isArray(g.picks) ? g.picks : []).slice(0, 3);
+      const cards = ids.map(cardFor).join('');
+      if (cards) html += '<div class="sk-ai-cards">' + cards + '</div>';
+      if (g.wa) html += '<a class="sk-ai-wa sk-ai-wabig" href="' + waLink(g.wa) + '" target="_blank" rel="noopener">📲 ' + esc(g.wa).slice(0, 90) + '</a>';
+      bubble('a', html);
+      hist.push('ai: ' + (g.reply || ''));
+    }catch(e){
+      wait.remove();
+      bubble('a', '⚠️ ' + esc(skGeminiErrMsg(e && e.message)) + '<br><a class="sk-ai-wa" href="' + waLink('Vanakkam! I need help choosing a saree.') + '" target="_blank" rel="noopener">📲 WhatsApp-ல கேளுங்க</a>');
+    }
+  };
+  fab.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    fab.classList.toggle('on', !panel.hidden);
+    if (!panel.hidden){
+      const inp = panel.querySelector('#skAiText');
+      if (inp && !msgs.children.length) bubble('a', 'வணக்கம்! 🙏 நான் SK Sarees AI — budget, occasion, colour சொல்லுங்க, நம்ம கடையில இருக்க சேலையை காட்டுறேன். (Tamil / English இரண்டும் OK)');
+      setTimeout(() => inp && inp.focus(), 60);
+    }
+  });
+  panel.querySelector('#skAiClose').addEventListener('click', () => { panel.hidden = true; fab.classList.remove('on'); });
+  panel.querySelector('#skAiSend').addEventListener('click', () => {
+    const inp = panel.querySelector('#skAiText');
+    const q = inp.value; inp.value = '';
+    send(q);
+  });
+  panel.querySelector('#skAiText').addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ const inp = e.target; const q = inp.value; inp.value = ''; send(q); }
+  });
+  panel.querySelector('#skAiChips').addEventListener('click', e => {
+    const c = e.target.closest('[data-q]'); if (!c) return;
+    send(c.dataset.q);
+  });
+  /* the assistant's Add buttons use the shop's own cart */
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('[data-addai]'); if (!b) return;
+    try{ addToCart(b.dataset.addai, 1, '', ''); toast('🛒 Cart-ல சேர்ந்துடுச்சு!'); }catch(err){ toast('⚠️ Cart-ல சேர்க்க முடியலை'); }
+  });
 }
