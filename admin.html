@@ -1,362 +1,477 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- V77: the console accent is the V75 admin blue (--a-acc #3B82F6), not the old
-     peacock teal this tag carried since V60. -->
-<meta name="theme-color" content="#3B82F6">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="SK Sarees">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="robots" content="noindex">
-<title>Store Admin — SK Sarees</title>
-<meta name="description" content="SK Sarees admin panel — orders, status, WhatsApp automation.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%233B82F6'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E">
-<link rel="preload" href="catalog.json" as="fetch" crossorigin="anonymous">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Store Admin · SK Sarees</title>
+<!-- V100: the console keeps its OWN mark (deep-ink square, gold S) — distinct
+     from the storefront emerald favicon, as pinned since V68. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230A2F23'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23D9A441' font-family='sans-serif' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E">
+<!-- V100: base sheet first (order cards, product-manager, modals, utilities),
+     then the fresh V100 admin shell below overrides it — same cascade rule
+     every admin version has used since V63. -->
 <link rel="stylesheet" href="style.css">
 <style>
-/* ══════════════════════ V77 ADMIN SHELL ══════════════════════
-   style.css already styles every FACILITY class under
-   body[data-page="admin"] (order cards, stat chips, product tables,
-   filter chips, sync pill …) and wins the accent with --a-acc:#3B82F6.
-   This inline block therefore holds only:
-     1. the two layout rules the facility markup still needs locally,
-     2. the NEW grouped navigation (.adm-*) for the 13-facility shell,
-     3. the NEW single sign-in screen (.adml-*),
-     4. two accent fixes — the old selection colour was var(--maroon),
-        the peacock teal #064E3B, which fought the V75/V76 blue console.
-   Do not re-add facility CSS here; edit the readable stylesheet source
-   and rebuild the minified copy that every page links.                  */
-/* Selectors carry body[data-page="admin"] because style.css:5003+ styles the same
-   classes at that specificity. A bare .admin-tab here would LOSE, and the console
-   would keep the old horizontal pill bar's geometry (border-radius:999px,
-   white-space:nowrap, padding:0 15px) instead of the new grouped tiles. Same
-   specificity + later source order = the shell below wins, deterministically. */
-body[data-page="admin"] .admin-wrap{max-width:1080px;margin:0 auto;padding:0 14px 70px}
-body[data-page="admin"] .admin-top h1{font-size:1.4rem;font-weight:800}
-body[data-page="admin"] .sync-pill{display:inline-flex;align-items:center;gap:7px;font-size:.74rem;font-weight:800;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.34);color:#fff}
+/* ══════════════════════════════════════════════════════════════════════════
+   SK SAREES — ADMIN SHELL  ·  V100 (owner request, 2026-08-16)
+   "admin all ready iruka design remove pannitu total ah 1st la irunthu
+    design pannu" → the previous blue/navy V77→V92 shell is GONE. This is a
+   fresh build, written top to bottom, themed like the storefront (deep
+   emerald + gold) so the owner sees her own brand the moment she signs in.
 
-/* ── grouped navigation: 3 groups, 13 facilities ───────────────────── */
-body[data-page="admin"] .adm-nav{display:flex;flex-direction:column;gap:14px;margin:16px 0 8px}
-body[data-page="admin"] .adm-grp-h{display:block;font-size:.66rem;font-weight:900;letter-spacing:.7px;text-transform:uppercase;color:var(--a-mut,#64748B);margin:0 0 7px 2px}
-body[data-page="admin"] .adm-grp-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
-body[data-page="admin"] .adm-grp-b .admin-tab{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  flex:initial;white-space:normal;text-align:center;
-  min-height:62px;border-radius:14px;background:var(--a-card,#fff);border:1.5px solid var(--a-line,#E2E8F0);
-  color:var(--a-ink,#0F172A);font-weight:800;font-size:.78rem;font-family:inherit;cursor:pointer;padding:9px 5px;
-  box-shadow:var(--a-sh,0 1px 3px rgba(15,23,42,.06));transition:.16s}
-body[data-page="admin"] .adm-grp-b .admin-tab .at-ic{font-size:1.2rem;line-height:1}
-body[data-page="admin"] .adm-grp-b .admin-tab .at-tx{line-height:1.2}
-body[data-page="admin"] .adm-grp-b .admin-tab.on{ background:#1e293b; color:#fff;
-  border-color:transparent; border-left:3px solid #3b82f6; box-shadow:none; }
-body[data-page="admin"] .adm-grp-b .admin-tab:not(.on):hover{border-color:var(--a-acc,#3B82F6);color:var(--a-acc,#3B82F6)}
-body[data-page="admin"] .adm-grp-b .admin-tab:active{transform:scale(.97)}
-body[data-page="admin"] .adm-grp-b .admin-tab:focus-visible{outline:3px solid var(--a-acc,#3B82F6);outline-offset:2px}
-body[data-page="admin"] .filter-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
-body[data-page="admin"] .filter-chips::-webkit-scrollbar{display:none}
-body[data-page="admin"] .filter-chip{white-space:nowrap;padding:9px 15px;border-radius:999px;background:#fff;border:1.5px solid var(--a-line,#E2E8F0);font-weight:800;font-size:.8rem;font-family:inherit;cursor:pointer}
-body[data-page="admin"] .filter-chip.on{background:var(--a-acc,#3B82F6);border-color:var(--a-acc,#3B82F6);color:#fff}
+   ── DESIGN SYSTEM ─────────────────────────────────────────────────────────
+      ink      #0A2F23 → #061A13   emerald rail, gradient, gold hairline
+      emerald  #16A34A → #0E7A37   primary accent (matches the store)
+      gold     #D9A441             highlights, logo, KPI accents
+      surface  #F4F7F5 page · #FFF cards · 1px #E2EAE5 hairlines
+   Everything here is a RESTYLE of classes app-admin.js already renders
+   (admx-*, adm-bnav, dstat, adm-tabs, oo-*, pmc-*, adml-*) plus a few new
+   ones it now emits — the IDs, DOM order and click handlers are untouched,
+   so every admin function (orders, catalogue, SKPM products, settings,
+   mobile bottom nav, login) keeps working exactly as tested in V99.
+   Every selector carries body[data-page="admin"] so it outranks or ties-
+   and-wins (later source) against the older admin rules still in style.css.
+   ══════════════════════════════════════════════════════════════════════════ */
 
-/* ── facility layout the markup still expects locally ──────────────── */
-body[data-page="admin"] .stat-row{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 4px}
-body[data-page="admin"] .stat-chip{flex:1;min-width:104px;background:#fff;border:1px solid var(--a-line,#E2E8F0);border-radius:12px;padding:11px;text-align:center}
-body[data-page="admin"] .stat-chip b{display:block;font-size:1.15rem;color:var(--a-acc,#3B82F6)}
-body[data-page="admin"] .stat-chip small{font-size:.66rem;color:var(--a-mut,#64748B);font-weight:800;text-transform:uppercase;letter-spacing:.5px}
-body[data-page="admin"] .order-card{border:1px solid var(--a-line,#E2E8F0);border-radius:var(--a-r,14px);background:#fff;padding:14px;margin-bottom:12px}
-body[data-page="admin"] .order-card .oc-top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
-body[data-page="admin"] .order-card .oc-top b{font-size:.92rem}
-body[data-page="admin"] .order-card .oc-items{font-size:.8rem;color:var(--a-mut,#64748B);margin:4px 0}
-body[data-page="admin"] .order-card select{border:1.5px solid var(--a-line,#E2E8F0);border-radius:9px;padding:9px 10px;font-size:.82rem;background:#fff;width:100%;margin-top:6px;font-family:inherit}
-body[data-page="admin"] .oc-btns{display:grid;gap:8px;margin-top:10px}
-body[data-page="admin"] .oc-btns .btn{min-height:46px}
-body[data-page="admin"] .tpl-card{background:#fff;border:1px dashed #d8b24e;border-radius:var(--a-r,14px);padding:14px;margin-top:14px}
-body[data-page="admin"] .tpl-card h3{font-size:.95rem;margin-bottom:8px}
-body[data-page="admin"] .tpl-card p{font-size:.8rem;color:#7a6230;margin-bottom:10px}
-body[data-page="admin"] .prod-table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--a-line,#E2E8F0);border-radius:var(--a-r,14px)}
-body[data-page="admin"] .prod-table{width:100%;font-size:.8rem;border-collapse:collapse;min-width:560px}
-body[data-page="admin"] .prod-table th{text-align:left;padding:11px;font-size:.7rem;text-transform:uppercase;letter-spacing:.5px;color:var(--a-mut,#64748B);border-bottom:1px solid var(--a-line,#E2E8F0)}
-body[data-page="admin"] .prod-table td{padding:10px 11px;border-bottom:1px solid var(--a-line,#E2E8F0)}
-body[data-page="admin"] .prod-table tr:last-child td{border-bottom:none}
-body[data-page="admin"] .prod-table img{width:44px;height:34px;object-fit:cover;border-radius:7px}
-body[data-page="admin"] .low{color:var(--a-bad,#DC2626);font-weight:800}
+:root{
+  --ai-ink:#0A2F23; --ai-ink2:#061A13; --ai-rail:#0E3A2B;
+  --ai-em:#16A34A; --ai-em-d:#0E7A37; --ai-em-soft:#E8F6EE; --ai-em-tint:#F1FAF4;
+  --ai-gold:#D9A441; --ai-gold-soft:#FBF3E1;
+  --ai-bg:#F4F7F5; --ai-card:#FFFFFF; --ai-line:#E2EAE5; --ai-line2:#EEF3F0;
+  --ai-tx:#12251C; --ai-mut:#5B7068; --ai-mut2:#7E918A;
+  --ai-red:#DC2626; --ai-red-soft:#FDEBEC;
+  --ai-shadow:0 10px 30px rgba(10,47,35,.10);
+  --ai-shadow-s:0 2px 10px rgba(10,47,35,.07);
+  --ai-radius:16px; --ai-radius-s:11px;
+  --ai-font:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body[data-page="admin"]{
+  /* !important: the V82 mobile sheet in style.css pins the admin background
+     with !important — the V100 shell takes it back the same way. */
+  margin:0;background:var(--ai-bg) !important;color:var(--ai-tx) !important;font-family:var(--ai-font);
+  font-size:15px;line-height:1.5;overflow-x:hidden;min-height:100vh;
+  /* V100 re-theme at the token level: every older admin rule in style.css
+     that paints with --a-acc / --am-acc / --oo-acc / the admin CTA family now
+     resolves to the emerald+gold system. The base source sheet keeps its own values
+     (v76 pins them); the override lives here, where the new design lives. */
+  --a-acc:#0E7A37; --a-acc2:#16A34A; --a-acc-d:#0A2F23; --a-acc-ink:#FFFFFF;
+  --am-acc:#0E7A37; --oo-acc:#0E7A37; --oo-soft:#E8F6EE; --oo-line:#E2EAE5;
+  --cta:#0E7A37; --cta-2:#0B6B30; --cta-3:#08522A; --cta-l:#16A34A;
+  --cta-grad:#0E7A37; --cta-hover:#0B6B30; --cta-grad-h:#0B6B30;
+  --cta-soft:#E8F6EE; --cta-tint:#BFE4CE; --cta-ink:#FFFFFF;
+}
+body[data-page="admin"] a{color:var(--ai-em-d);text-decoration:none}
+body[data-page="admin"] button{font:inherit}
+body[data-page="admin"] ::selection{background:#CFEEDD;color:var(--ai-ink)}
 
-/* ── the one and only sign-in screen ──────────────────────────────── */
-body[data-page="admin"] .adml-wrap{max-width:340px;margin:44px auto;text-align:center;padding:0 4px}
-body[data-page="admin"] .adml-mark{font-size:2.6rem;line-height:1}
-body[data-page="admin"] .adml-h{margin-top:10px;font-size:1.5rem;font-weight:800;color:var(--a-ink,#0F172A)}
-body[data-page="admin"] .adml-sub{color:var(--a-mut,#64748B);font-size:.82rem;font-weight:700;margin:4px 0 16px}
-body[data-page="admin"] .adml-wrap form{text-align:left}
-body[data-page="admin"] .adml-l{display:block;margin:0 2px 5px;font-weight:800;font-size:.76rem;color:var(--a-mut,#64748B)}
-body[data-page="admin"] .adml-wrap input{width:100%;box-sizing:border-box;border:1.5px solid var(--a-line,#E2E8F0);border-radius:12px;
-  padding:12px 13px;background:#fff;outline:none;font-size:16px;font-family:inherit;color:#0F172A;margin-bottom:12px}
-body[data-page="admin"] .adml-wrap input:focus{border-color:var(--a-acc,#3B82F6);box-shadow:0 0 0 3px rgba(59,130,246,.16)}
-body[data-page="admin"] .adml-err{margin:0 0 10px;color:#DC2626;min-height:18px;font-size:.8rem;font-weight:800}
-body[data-page="admin"] .adml-go{width:100%;min-height:48px;border:0;border-radius:12px;
-  background:linear-gradient(135deg,var(--a-acc2,#60A5FA),var(--a-acc-d,#2563EB));
-  color:#fff;font-weight:800;font-size:.95rem;font-family:inherit;cursor:pointer}
-body[data-page="admin"] .adml-go:disabled{background:#CBD5E1;color:#475569;cursor:progress}
-body[data-page="admin"] .adml-go:focus-visible{outline:3px solid var(--a-acc,#3B82F6);outline-offset:2px}
-body[data-page="admin"] .adml-help{margin-top:16px;color:var(--a-mut,#64748B);font-size:.76rem;font-weight:700}
-body[data-page="admin"] .adml-spin{width:34px;height:34px;margin:64px auto 14px;border-radius:50%;
-  border:3px solid var(--a-line,#E2E8F0);border-top-color:var(--a-acc,#3B82F6);animation:admlspin .8s linear infinite}
-body[data-page="admin"] .adml-note{color:var(--a-mut,#64748B);font-size:.82rem;font-weight:800}
-@keyframes admlspin{to{transform:rotate(360deg)}}
-
-/* ── V86 (owner: "admin page mobile version-la fonts romba small") ─────────
-   Phones get a bigger ROOT font, so EVERY rem-sized console text (nav tiles,
-   table cells, chips, KPI captions, form labels, buttons) scales up together.
-   px geometry — tap targets, grids, paddings — is untouched, so the console
-   keeps FULL control on mobile; desktop stays byte-identical. */
-@media (max-width:820px){
-  html{font-size:18px}
-  body[data-page="admin"] .prod-table{font-size:.86rem}
-  body[data-page="admin"] .prod-table th{font-size:.76rem}
-  body[data-page="admin"] .stat-chip small,
-  body[data-page="admin"] .adm-grp-h{font-size:.72rem;letter-spacing:.6px}
-  body[data-page="admin"] .at-tx{font-size:.74rem}
-  body[data-page="admin"] .oo-kpi-l{font-size:.7rem}
-  body[data-page="admin"] .small{font-size:.86rem}
-  body[data-page="admin"] .btn{font-size:.88rem}
-  body[data-page="admin"] input,
-  body[data-page="admin"] select,
-  body[data-page="admin"] textarea{font-size:.92rem}
-  body[data-page="admin"] .order-card .oc-items{font-size:.86rem}
-  body[data-page="admin"] .order-card select{font-size:.88rem}
+/* subtle brand texture on the page background (SVG data-URI, no asset file) */
+body[data-page="admin"]::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><circle cx='32' cy='32' r='1.1' fill='%230A2F23' opacity='.07'/></svg>");
+  background-size:64px 64px;
 }
 
-/* ══════════════════════ V87 — PREMIUM MOBILE-FIRST CONSOLE ══════════════
-   Owner reference: navy #071D3A shell, white body, #2563EB accent, green sales,
-   rounded cards, soft shadows. Desktop = left sidebar; phone = navy header +
-   drawer + fixed 5-tab bottom nav. Shell CSS lives here (admin-only page);
-   facility CSS stays in style.css.                                                */
-body[data-page="admin"]{ --admx-navy:#071D3A; --admx-acc:#2563EB; --admx-gold:#E8C468;
-  --a-acc:#2563EB; --a-acc2:#3B82F6; --a-acc-d:#1D4ED8; background:#F4F7FB!important; }
-body[data-page="admin"] .admx{ display:flex; min-height:100vh; align-items:stretch; }
-/* phone: the WHOLE sidebar is the slide-in drawer (navy, brand at the top) */
-/* the drawer stops above the fixed 5-tab bar, so the bottom nav stays tappable
-   while it is open (the same contract the V82 bottom sheet had) */
-body[data-page="admin"] .admx-side{ position:fixed; top:0; left:0; bottom:calc(58px + env(safe-area-inset-bottom)); width:min(300px,86vw); z-index:97;
-  display:flex; flex-direction:column; gap:10px; background:var(--admx-navy); color:#fff; overflow:auto;
-  transform:translateX(-103%); transition:transform .22s ease; padding:14px 12px 24px;
-  box-shadow:0 18px 50px rgba(7,29,58,.38); -webkit-overflow-scrolling:touch; }
-body[data-page="admin"] .admx-side.admx-open{ transform:none; }
-body[data-page="admin"] .admx-brand{ display:flex; gap:10px; align-items:center; padding:2px 6px 14px; border-bottom:1px solid rgba(255,255,255,.14); flex:0 0 auto; }
-body[data-page="admin"] .admx-brand .admin-logo .logo-img{ width:38px; height:38px; background:transparent; box-shadow:none; }
-body[data-page="admin"] .admx-brand b{ display:block; color:var(--admx-gold); font-family:Georgia,'Times New Roman',serif; font-size:1.08rem; }
-body[data-page="admin"] .admx-brand small{ display:block; color:rgba(255,255,255,.66); font-weight:800; font-size:.6rem; letter-spacing:1.4px; text-transform:uppercase; }
-body[data-page="admin"] .admx-side-ft{ display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid rgba(255,255,255,.14); flex:0 0 auto; }
-body[data-page="admin"] .admx-side-ft .sync-pill{ justify-content:center; background:rgba(255,255,255,.10); color:#fff; border-color:rgba(255,255,255,.2); }
-body[data-page="admin"] .admx-sideout{ border:0; background:rgba(255,255,255,.10); color:#fff; border-radius:10px; padding:12px;
-  font-weight:800; cursor:pointer; font-family:inherit; }
-body[data-page="admin"] .admx-main{ flex:1; min-width:0; display:flex; flex-direction:column; }
-body[data-page="admin"] .admx-body{ padding:2px 12px 20px; }
-/* ── navy mobile header: hamburger · centred brand · bell · profile ── */
-/* style.css paints .admin-top blue with !important (V75) — the V87 navy header
-   has to answer with !important of its own, and undo the banner's padding,
-   bottom gold border and 22px corners. */
-body[data-page="admin"] .admx-top{ position:sticky; top:0; z-index:60; display:flex; align-items:center; flex-wrap:nowrap; gap:10px;
-  background:var(--admx-navy)!important; color:#fff; padding:8px 12px!important; margin:0!important;
-  border:0!important; border-radius:0!important; box-shadow:0 3px 14px rgba(7,29,58,.28)!important;
-  min-height:56px; overflow:visible; }
-body[data-page="admin"] .admx-top::after{ content:none; }
-body[data-page="admin"] .admx-ham{ display:flex; flex-direction:column; justify-content:center; gap:4px; width:40px; height:40px;
-  border:0; border-radius:10px; background:rgba(255,255,255,.10); cursor:pointer; padding:0 10px; flex:0 0 auto; }
-body[data-page="admin"] .admx-ham span{ display:block; height:2px; width:100%; border-radius:2px; background:#fff; }
-body[data-page="admin"] .admx-brand-c{ position:absolute; left:50%; transform:translateX(-50%); display:flex; gap:8px; align-items:center; pointer-events:none; }
-body[data-page="admin"] .admx-brand-c .admin-logo .logo-img{ width:30px; height:30px; background:transparent; box-shadow:none; }
-body[data-page="admin"] .admx-brand-c b{ font-family:Georgia,'Times New Roman',serif; font-size:1.12rem; letter-spacing:.3px; color:var(--admx-gold); font-weight:700; }
-body[data-page="admin"] .admx-top-act{ margin-left:auto; display:flex; gap:9px; align-items:center; }
-body[data-page="admin"] .admx-bell{ position:relative; width:40px; height:40px; border:0!important; border-radius:50%!important;
-  background:rgba(255,255,255,.12)!important; color:#fff!important; font-size:1.05rem; line-height:1; cursor:pointer; }
-body[data-page="admin"] .admx-badge{ position:absolute; top:-3px; right:-3px; background:#E5484D; color:#fff;
-  font-size:.58rem; font-weight:900; border-radius:999px; padding:2px 5px; min-width:16px; border:2px solid var(--admx-navy); }
-body[data-page="admin"] .admx-prof{ width:38px; height:38px; border:0; border-radius:50%; color:#fff; font-weight:900; font-size:.95rem;
-  background:linear-gradient(135deg,#2563EB,#7C3AED); cursor:pointer; box-shadow:0 2px 8px rgba(37,99,235,.4); }
-/* ── section list inside the drawer / sidebar (navy items both ways) ── */
-body[data-page="admin"] .admx-snav{ position:static; transform:none; width:auto; max-height:none; margin:0; flex:1 1 auto;
-  background:transparent; box-shadow:none; overflow:visible; padding:10px 0; border-radius:0; }
-/* neutralise V82's bottom-sheet drawer rules — the nav now lives in the sidebar */
-body[data-page="admin"] #admNav.adm-nav-open{ position:static; inset:auto; top:auto; bottom:auto; left:auto; right:auto; z-index:auto;
-  max-height:none; overflow:visible; background:transparent; border:0; box-shadow:none; padding:10px 0; margin:0; }
-body[data-page="admin"] .admx-snav .adm-grp-h{ color:rgba(255,255,255,.55); }
-body[data-page="admin"] .admx-snav .adm-grp{ margin:0 0 12px; }
-/* the tiles themselves keep the approved V77 look (icon over label, white card,
-   14px radius) — they now sit inside the navy drawer, which reads premium. */
-body[data-page="admin"] .admx-brand .admin-eyebrow{ margin-top:3px; font-size:.54rem; letter-spacing:1.2px; }
-body[data-page="admin"] .admx-tagline{ margin:10px 2px 0; }
-body[data-page="admin"] .admx-user{ display:flex; gap:8px; align-items:center; background:rgba(255,255,255,.10);
-  border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:8px 10px; }
-body[data-page="admin"] .admx-user small{ color:rgba(255,255,255,.9); font-weight:700; font-size:.68rem; word-break:break-all; line-height:1.3; }
-body[data-page="admin"] .admx-scrim{ position:fixed; top:0; left:0; right:0; bottom:calc(58px + env(safe-area-inset-bottom)); background:rgba(7,29,58,.46); z-index:96; }
-body[data-page="admin"] .admx-scrim[hidden]{ display:none; }
-/* ── five-tab bottom nav (overrides V82's four columns) ── */
-body[data-page="admin"] .adm-bnav{ grid-template-columns:repeat(5,1fr); background:#fff; }
-body[data-page="admin"] .adm-bnav .abn span{ font-size:.66rem; }
-/* 🧭 V89: the tab glyphs are now inline SVGs (mock-matched) — size + center them */
-body[data-page="admin"] .adm-bnav .abn svg{ display:block; width:22px; height:22px; }
-body[data-page="admin"] .admx-bell svg{ display:block; }
-/* ═══ 📋 V90 (owner's attachment) — the Orders page look ═══════════════════
-   The owner sent a reference Orders screen: slate page, white 10px cards in a
-   two-up grid (one-up on phones), pill statuses, 42px product thumbs and small
-   solid action buttons. Everything below re-skins the EXISTING order card —
-   no markup, no feature and no Firestore touch.                              */
-/* sidebar like the mock: near-black slate, idle grey links, active = darker
-   row + 3px blue left bar */
-body[data-page="admin"] .admx-side{ background:#0f172a; }
-body[data-page="admin"] .adm-nav .admin-tab{ color:#94a3b8; background:transparent;
-  border-left:3px solid transparent; border-radius:0; justify-content:flex-start; }
-body[data-page="admin"] .adm-nav .admin-tab:hover{ background:#1e293b; color:#fff; }
-body[data-page="admin"] .adm-nav .admin-tab.on{ background:#1e293b; color:#fff; border-left-color:#3b82f6; }
-/* page canvas */
-body[data-page="admin"] .admx-body{ background:#f1f5f9; }
-/* order cards: one column on phones, two from 800px — exactly like the file */
-body[data-page="admin"] .oo-list{ display:grid; grid-template-columns:1fr; gap:14px; }
-@media(min-width:800px){ body[data-page="admin"] .oo-list{ grid-template-columns:1fr 1fr; } }
-body[data-page="admin"] .oo-card{ background:#fff; border:1px solid #e2e8f0; border-radius:10px;
-  box-shadow:0 1px 3px rgba(0,0,0,.06); padding:14px; }
-/* header row: id 15/600, time 12 grey */
-body[data-page="admin"] .oo-id{ font-size:15px; font-weight:600; color:#1e293b; }
-body[data-page="admin"] .oo-when{ font-size:12px; color:#64748b; }
-/* status + payment pills */
-body[data-page="admin"] .oo-badge, body[data-page="admin"] .status-pill{
-  font-size:11px; font-weight:600; padding:3px 8px; border-radius:20px; border:0; }
-body[data-page="admin"] .oo-b-placed,  body[data-page="admin"] .oo-b-pending,
-body[data-page="admin"] .oo-p-wait,   body[data-page="admin"] .oo-p-claim{ background:#ffedd5; color:#c2410c; }
-body[data-page="admin"] .oo-b-confirmed, body[data-page="admin"] .oo-b-delivered,
-body[data-page="admin"] .oo-p-paid{ background:#dcfce7; color:#15803d; }
-body[data-page="admin"] .oo-b-shipped{ background:#e0e7ff; color:#4338ca; }
-body[data-page="admin"] .oo-b-cancelled, body[data-page="admin"] .oo-b-returned,
-body[data-page="admin"] .oo-p-bad{ background:#fee2e2; color:#b91c1c; }
-body[data-page="admin"] .oo-p-cod{ background:#f1f5f9; color:#334155; }
-/* product row: 42px thumb, 13px name, 11px grey sub, 14/600 amount */
-body[data-page="admin"] .oo-item{ display:flex; gap:10px; align-items:center;
-  padding:10px 0; border-bottom:1px solid #f1f5f9; }
-body[data-page="admin"] .oo-item-img{ width:42px; height:42px; flex:0 0 auto; border-radius:6px; overflow:hidden; }
-body[data-page="admin"] .oo-item-img img{ width:42px; height:42px; border-radius:6px; object-fit:cover; }
-body[data-page="admin"] .oo-item-n{ font-size:13px; font-weight:500; color:#1e293b; }
-body[data-page="admin"] .oo-item-s, body[data-page="admin"] .oo-item-q{ font-size:11px; color:#64748b; }
-body[data-page="admin"] .oo-item-t{ font-size:14px; font-weight:600; color:#1e293b; }
-/* action buttons: the mock's small solid pills */
-/* V92: management actions = even 2-col grid of pills (owner redesign)
-   📱 V99: pills grow 40px → 44px so every order action is a thumb target. */
-body[data-page="admin"] .oo-btns{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-body[data-page="admin"] .oo-btns .oo-b{ padding:6px 8px; border-radius:10px; border:0;
-  font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center;
-  justify-content:center; gap:6px; background:#f1f5f9; color:#334155; min-height:44px; }
-body[data-page="admin"] .oo-btns [data-delorder]{ grid-column:1 / -1; }
-body[data-page="admin"] .oo-btns .oo-b:hover{ opacity:.85; }
-body[data-page="admin"] .oo-btns [data-markpaid]{ background:#16a34a; color:#fff; }
-body[data-page="admin"] .oo-btns [data-ooprint]{ background:#2563eb; color:#fff; }
-body[data-page="admin"] .oo-btns [data-label]{ background:#7c3aed; color:#fff; }
-body[data-page="admin"] .oo-btns a.oo-b.wa{ background:#16a34a; color:#fff; }
-body[data-page="admin"] .oo-btns a.oo-b[href^="https://wa.me"]:not(.wa){ background:#ea580c; color:#fff; }
-body[data-page="admin"] .oo-btns [data-oocancel], body[data-page="admin"] .oo-btns [data-delorder]{ background:#fee2e2; color:#b91c1c; }
-/* 🧭 V89: active tab = blue icon+label with a blue underline bar (mock), no pill */
-body[data-page="admin"] .adm-bnav .abn{ position:relative; background:transparent; }
-body[data-page="admin"] .adm-bnav .abn.on{ color:#2563EB; background:transparent; }
-body[data-page="admin"] .adm-bnav .abn.on::after{ content:''; position:absolute; left:26%; right:26%; bottom:0;
-  height:3px; border-radius:3px 3px 0 0; background:#2563EB; }
-/* ── welcome head ── */
-body[data-page="admin"] .dash-welcome{ display:flex; align-items:center; gap:12px; background:#fff;
-  border:1px solid var(--a-line,#E2ECE9); border-radius:16px; padding:12px 14px; margin:12px 0; box-shadow:var(--a-sh,0 2px 10px rgba(16,34,31,.06)); }
-body[data-page="admin"] .dw-av{ width:46px; height:46px; border-radius:50%; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
-  background:#16355C; color:#fff; font-weight:900; font-size:1.1rem; }
-body[data-page="admin"] .dw-tx{ flex:1; min-width:0; }
-body[data-page="admin"] .dw-tx b{ font-size:1.02rem; display:block; }
-body[data-page="admin"] .dw-tx small{ display:block; color:var(--a-mut,#6C807C); font-weight:700; overflow-wrap:anywhere; }
-body[data-page="admin"] .dw-out{ width:auto; min-width:0; flex:0 0 auto; }
-/* ── KPI cards ── */
-body[data-page="admin"] .dash-stats{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-/* 📱 V89 (owner reference photo): the four KPI tiles are pastel cards with a
-   solid icon circle — blue / green / purple / orange, exactly like the mock. */
-body[data-page="admin"] .dstat{ display:flex; gap:10px; align-items:center; background:var(--dcbg,#fff); border:1px solid transparent;
-  border-radius:16px; padding:14px 12px; box-shadow:var(--a-sh,0 2px 10px rgba(16,34,31,.06)); min-width:0; }
-body[data-page="admin"] .dstat-ic{ width:46px; height:46px; border-radius:50%; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
-  background:var(--dc,#2563EB); color:#fff; font-size:1.15rem; box-shadow:0 3px 8px rgba(16,34,31,.12); }
-body[data-page="admin"] .dstat-ic svg{ display:block; }
-body[data-page="admin"] .dstat-tx{ min-width:0; }
-body[data-page="admin"] .dstat-tx small{ display:block; color:#3D4C5C; font-weight:800; font-size:.74rem; letter-spacing:0; text-transform:none; }
-body[data-page="admin"] .dstat-tx b{ display:block; font-size:1.34rem; letter-spacing:-.4px; line-height:1.25; color:#101828; }
-body[data-page="admin"] .dstat-g{ display:block; font-size:.66rem; font-weight:800; }
-body[data-page="admin"] .dstat-sub{ display:block; font-size:.62rem; color:var(--a-mut,#6C807C); font-weight:700; }
-/* ── cards / chart / tops / quick actions ── */
-body[data-page="admin"] .dash-card{ margin-top:12px; }
-body[data-page="admin"] .dc-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
-body[data-page="admin"] .dc-range{ display:flex; gap:4px; background:var(--a-bg,#F1F6F5); padding:4px; border-radius:999px; }
-body[data-page="admin"] .dcr{ border:0; background:transparent; border-radius:999px; padding:7px 12px; font-weight:800;
-  font-size:.74rem; color:var(--a-mut,#6C807C); cursor:pointer; font-family:inherit; }
-body[data-page="admin"] .dcr.on{ background:var(--admx-acc); color:#fff; box-shadow:0 2px 8px rgba(37,99,235,.35); }
-body[data-page="admin"] .dash-grid{ display:grid; gap:0; grid-template-columns:1fr; }
-body[data-page="admin"] .tprod{ display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px dashed var(--a-line,#E2ECE9); }
-body[data-page="admin"] .tprod:last-child{ border-bottom:0; }
-body[data-page="admin"] .tprod-im{ width:46px; height:46px; border-radius:10px; overflow:hidden; background:var(--a-bg,#F1F6F5);
-  display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex:0 0 auto; }
-body[data-page="admin"] .tprod-im img{ width:100%; height:100%; object-fit:cover; }
-body[data-page="admin"] .tprod-tx{ flex:1; min-width:0; }
-body[data-page="admin"] .tprod-tx b{ display:block; font-size:.84rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-body[data-page="admin"] .tprod-tx small{ color:var(--a-mut,#6C807C); font-weight:700; }
-body[data-page="admin"] .tprod-bar{ display:block; height:6px; border-radius:999px; background:var(--a-line,#E2ECE9); margin-top:5px; overflow:hidden; }
-body[data-page="admin"] .tprod-bar i{ display:block; height:100%; background:var(--admx-acc); border-radius:999px; }
-body[data-page="admin"] .tprod-pr{ font-size:.86rem; flex:0 0 auto; }
-body[data-page="admin"] .qacts{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
-/* ⚡ V89: quick actions are one-row pastel tiles (icon + label), like the mock */
-body[data-page="admin"] .qact{ display:flex; flex-direction:row; gap:9px; align-items:center; justify-content:center;
-  border:1px solid transparent; border-radius:14px; min-height:52px; font-size:1.05rem; cursor:pointer; font-family:inherit;
-  background:var(--qcbg,#EAF1FE); color:#1F2937; font-weight:800; }
-body[data-page="admin"] .qact:active{ transform:scale(.97); }
-body[data-page="admin"] .qact span{ font-size:.82rem; }
-/* ── customers + settings ── */
-body[data-page="admin"] .cust-row{ display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px dashed var(--a-line,#E2ECE9); }
-body[data-page="admin"] .set-grid{ display:grid; gap:10px; grid-template-columns:1fr; margin-top:10px; }
-body[data-page="admin"] .set-item{ display:flex; gap:10px; align-items:center; text-align:left; background:#fff;
-  border:1.5px solid var(--a-line,#E2ECE9); border-radius:14px; padding:12px; cursor:pointer; font-family:inherit; }
-body[data-page="admin"] .set-item > span{ font-size:1.3rem; }
-body[data-page="admin"] .set-item b{ display:block; font-size:.88rem; }
-body[data-page="admin"] .set-item small{ display:block; }
-/* ── desktop: navy sidebar + wide main ── */
-@media (min-width:900px){
-  body[data-page="admin"] .admx-side{ position:sticky; top:0; bottom:auto; height:100vh; width:250px; flex:0 0 250px; transform:none;
-    box-shadow:none; padding:16px 12px; border-radius:0; }
-  body[data-page="admin"] .admx-snav .adm-grp-b{ grid-template-columns:1fr; gap:4px; }
-  body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab{ flex-direction:row; justify-content:flex-start; gap:10px; min-height:44px;
-    background:transparent; border-color:transparent; color:rgba(255,255,255,.86); box-shadow:none;
-    padding:8px 12px; border-radius:10px; font-size:.84rem; }
-  body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab.on{ background:#1e293b; color:#fff;
-    border-color:transparent; border-left:3px solid #3b82f6; box-shadow:none; }
-  body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab:not(.on):hover{ background:rgba(255,255,255,.08); color:#fff; border-color:transparent; }
-  body[data-page="admin"] .admx-ham{ display:none; }
-  body[data-page="admin"] .adm-bnav{ display:none; }
-  body[data-page="admin"]{ padding-bottom:0; }
-  body[data-page="admin"] .admx-top{ position:sticky; background:#fff!important; color:var(--a-ink,#10221F);
-    box-shadow:0 2px 10px rgba(16,34,31,.08)!important; justify-content:flex-end; border-radius:0!important; }
-  /* .admin-top>div{position:relative} (style.css) outranks a bare class — the
-     desktop brand must beat it or it stays absolutely centred */
-  body[data-page="admin"] .admx-top .admx-brand-c{ position:static; left:auto; transform:none; margin-right:auto; pointer-events:auto; }
-  body[data-page="admin"] .admx-top .admx-top-act{ margin-left:0; }
-  body[data-page="admin"] .admx-top #btnAlerts.admx-bell{ background:var(--a-bg,#F1F6F5)!important; }
-  body[data-page="admin"] .admx-brand-c b{ color:var(--admx-navy); }
-  body[data-page="admin"] .admx-bell{ background:var(--a-bg,#F1F6F5)!important; }
-  body[data-page="admin"] .admx-badge{ border-color:#fff; }
-  body[data-page="admin"] .admx-body{ padding:6px 18px 30px; }
-  body[data-page="admin"] .admin-wrap{ max-width:none; padding:0; }
-  body[data-page="admin"] .dash-stats{ grid-template-columns:repeat(4,1fr); }
-  body[data-page="admin"] .dash-grid{ grid-template-columns:1.45fr 1fr; gap:14px; }
-  body[data-page="admin"] .dash-grid .form-card{ margin-top:0; }
-  body[data-page="admin"] .set-grid{ grid-template-columns:1fr 1fr; }
+/* ══ V100 shell ════════════════════════════════════════════════════════ */
+body[data-page="admin"] .admx{min-height:100vh;position:relative;z-index:1}
+
+/* ── Left rail ──────────────────────────────────────────────────────── */
+body[data-page="admin"] .admx-side{
+  position:fixed;left:0;top:0;bottom:0;width:246px;z-index:72;display:flex;flex-direction:column;
+  background:linear-gradient(184deg,#0D3627 0%,#0A2F23 46%,#061A13 100%);color:#DDEBE3;
+  padding:16px 12px 10px;transition:transform .34s cubic-bezier(.4,0,.2,1);
 }
+body[data-page="admin"] .admx-side::after{content:"";position:absolute;top:0;right:0;bottom:0;width:1px;
+  background:linear-gradient(180deg,rgba(217,164,65,.65),rgba(217,164,65,.06) 46%,rgba(22,163,74,.34));}
+body[data-page="admin"] .admx-brand{display:flex;align-items:center;gap:11px;padding:8px 10px 14px;border-bottom:1px solid rgba(255,255,255,.09);margin-bottom:12px}
+body[data-page="admin"] .admx-brand .admin-logo{width:40px;height:40px;display:block;background:transparent;border:1px solid rgba(217,164,65,.5);
+  border-radius:12px;padding:3px;flex:none;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+body[data-page="admin"] .admx-brand .admin-logo img{width:100%;height:100%;object-fit:contain;border-radius:8px;display:block}
+body[data-page="admin"] .admx-brand b{display:block;font-size:16.5px;letter-spacing:.4px;color:#fff;font-weight:800}
+body[data-page="admin"] .admx-brand .admin-eyebrow{display:block;font-size:9.5px;letter-spacing:2.6px;text-transform:uppercase;color:var(--ai-gold);margin-top:2px;font-weight:700}
+
+body[data-page="admin"] .admx-snav{flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding:2px 0 8px;scrollbar-width:thin}
+body[data-page="admin"] .admx-snav::-webkit-scrollbar{width:5px}
+body[data-page="admin"] .admx-snav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+body[data-page="admin"] .admx-snav .admin-tab{
+  display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:11px;width:100%;background:transparent;border:1px solid transparent;
+  color:#BFD6C9;text-align:left;padding:11px 13px;border-radius:12px;cursor:pointer;font-size:13.5px;font-weight:600;
+  transition:background .16s,color .16s,border-color .16s,transform .12s;position:relative;letter-spacing:.1px;
+  min-height:44px;box-shadow:none;
+}
+body[data-page="admin"] .admx-snav .admin-tab i{font-style:normal;font-size:16px;line-height:1;width:20px;text-align:center;flex:none;filter:grayscale(.25)}
+body[data-page="admin"] .admx-snav .admin-tab small{margin-left:auto;font-size:10px;font-weight:800;background:rgba(255,255,255,.1);color:#E4F1E9;
+  padding:1px 8px;border-radius:999px;min-width:24px;text-align:center}
+body[data-page="admin"] .admx-snav .admin-tab:hover{background:rgba(255,255,255,.07);color:#fff}
+body[data-page="admin"] .admx-snav .admin-tab:active{transform:scale(.985)}
+body[data-page="admin"] .admx-snav .admin-tab.on{
+  background:linear-gradient(90deg,rgba(22,163,74,.24),rgba(22,163,74,.06));
+  border-color:rgba(22,163,74,.44);color:#fff;
+}
+body[data-page="admin"] .admx-snav .admin-tab.on::before{content:"";position:absolute;left:-12px;top:50%;transform:translateY(-50%);
+  width:3px;height:20px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,var(--ai-gold),var(--ai-em))}
+body[data-page="admin"] .admx-snav .admin-tab.on i{filter:none}
+body[data-page="admin"] .admx-snav .admin-tab.on small{background:var(--ai-gold);color:#2B1D05}
+body[data-page="admin"] .admx-snav .admin-tab:focus-visible{outline:2px solid var(--ai-gold);outline-offset:2px}
+
+body[data-page="admin"] .admx-side-ft{flex:none;padding-top:10px;border-top:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap;row-gap:8px}
+body[data-page="admin"] .admx-user{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#AFC8BA;min-width:0;flex:1}
+body[data-page="admin"] .admx-user small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-page="admin"] .admx-sideout{flex:none;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#EBF5EF;
+  padding:8px 12px;border-radius:10px;cursor:pointer;font-size:11.5px;font-weight:700;letter-spacing:.2px;transition:background .16s,border-color .16s,transform .12s}
+body[data-page="admin"] .admx-sideout:hover{background:rgba(220,38,38,.26);border-color:rgba(255,140,140,.5);color:#fff}
+body[data-page="admin"] .admx-sideout:active{transform:scale(.97)}
+
+/* ── Main column ────────────────────────────────────────────────────── */
+body[data-page="admin"] .admx-main{margin-left:246px;min-height:100vh;display:flex;flex-direction:column;transition:margin-left .34s cubic-bezier(.4,0,.2,1)}
+
+body[data-page="admin"] .admx-top{
+  /* !important beats the V76/V92 blue-gradient admin-top rules in style.css */
+  position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:14px;
+  padding:12px 22px;background:rgba(255,255,255,.9)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:0;border-bottom:1px solid var(--ai-line);box-shadow:0 1px 12px rgba(10,47,35,.05)!important;border-radius:0;
+}
+body[data-page="admin"] .admx-top::after{display:none}
+body[data-page="admin"] .admx-top h1{margin:0;color:var(--ai-ink);font-size:19px;font-weight:800;letter-spacing:.2px}
+body[data-page="admin"] .admx-burger{display:none;width:40px;height:40px;border-radius:11px;border:1px solid var(--ai-line);background:#fff;
+  color:var(--ai-ink);font-size:17px;cursor:pointer;align-items:center;justify-content:center;flex:none;transition:transform .12s,box-shadow .16s}
+body[data-page="admin"] .admx-burger:active{transform:scale(.94)}
+body[data-page="admin"] .admx-brand-c{display:flex;align-items:center;gap:9px;min-width:0}
+body[data-page="admin"] .admx-brand-c .admin-logo{width:28px;height:28px;background:transparent;display:block;flex:none}
+body[data-page="admin"] .admx-brand-c .admin-logo img{width:100%;height:100%;object-fit:contain;display:block}
+body[data-page="admin"] .admx-brand-c b{font-size:15.5px;color:var(--ai-ink);letter-spacing:.3px;white-space:nowrap;font-weight:800}
+body[data-page="admin"] .admx-h{margin:0;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:19px;font-weight:800;color:var(--ai-ink);letter-spacing:.2px}
+body[data-page="admin"] .admx-h small{display:block;font-size:11px;color:var(--ai-mut);font-weight:600;letter-spacing:.15px;margin-top:1px}
+body[data-page="admin"] .admx-top-act{display:flex;gap:8px;flex:none;align-items:center;margin-left:auto}
+
+body[data-page="admin"] .admx-content,body[data-page="admin"] .admx-body{padding:20px 22px 40px;max-width:1480px;width:100%;margin:0 auto;flex:1 1 auto}
+
+/* buttons — emerald primary with gold focus ring */
+body[data-page="admin"] .admx-btn{border:1px solid var(--ai-line);background:#fff;color:var(--ai-tx);padding:9px 15px;border-radius:11px;
+  font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:7px;
+  transition:box-shadow .16s,transform .12s,border-color .16s,background .16s;box-shadow:var(--ai-shadow-s);letter-spacing:.1px}
+body[data-page="admin"] .admx-btn:hover{border-color:#BFE2CE;box-shadow:0 4px 14px rgba(10,47,35,.12)}
+body[data-page="admin"] .admx-btn:active{transform:translateY(1px) scale(.99)}
+body[data-page="admin"] .admx-btn.primary{background:linear-gradient(135deg,#1BB455,var(--ai-em-d));border-color:#0B6B30;color:#fff;
+  box-shadow:0 6px 16px rgba(14,122,55,.28)}
+body[data-page="admin"] .admx-btn.primary:hover{box-shadow:0 8px 20px rgba(14,122,55,.36)}
+body[data-page="admin"] .admx-btn.gold{background:linear-gradient(135deg,#EFC978,#C98F2C);border-color:#B5821F;color:#3A2708;
+  box-shadow:0 6px 16px rgba(201,143,44,.3)}
+body[data-page="admin"] .admx-btn.danger{background:var(--ai-red-soft);border-color:#F3C3C6;color:#A11A20}
+body[data-page="admin"] .admx-btn.danger:hover{background:#FADDE0}
+body[data-page="admin"] .admx-btn:focus-visible,body[data-page="admin"] .admx-snav .admin-tab:focus-visible,
+body[data-page="admin"] .admx-burger:focus-visible,body[data-page="admin"] .adm-bnav button:focus-visible,
+body[data-page="admin"] .admx-top button:focus-visible{outline:2px solid var(--ai-gold);outline-offset:2px}
+
+/* drawer scrim */
+body[data-page="admin"] .admx-scrim{position:fixed;inset:0;background:rgba(6,26,19,.55);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);z-index:70;opacity:0;transition:opacity .28s}
+body[data-page="admin"] .admx-scrim.show{opacity:1}
+
+/* ══ LOGIN (rendered by app-admin.js into #adminApp) ═══════════════════ */
+.adml-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;
+  padding:34px 18px;text-align:center;background:
+  radial-gradient(1100px 480px at 50% -8%,rgba(22,163,74,.14),transparent 62%),
+  radial-gradient(700px 380px at 92% 8%,rgba(217,164,65,.13),transparent 60%),
+  linear-gradient(180deg,#F7FAF8,#EDF4F0)}
+.adml-mark{width:66px;height:66px;border-radius:20px;display:grid;place-items:center;font-size:27px;
+  background:linear-gradient(150deg,#0D3627,#061A13);color:#fff;box-shadow:0 14px 34px rgba(6,26,19,.32),0 0 0 4px rgba(217,164,65,.18)}
+.adml-h{margin:0;font-size:25px;font-weight:800;color:var(--ai-ink);letter-spacing:.4px}
+.adml-sub{margin:0;font-size:13.5px;color:var(--ai-mut);max-width:360px}
+.adml-card{width:100%;max-width:392px;background:var(--ai-card);border:1px solid var(--ai-line);border-radius:20px;
+  padding:22px;display:flex;flex-direction:column;gap:13px;text-align:left;box-shadow:var(--ai-shadow);position:relative;overflow:hidden}
+.adml-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,var(--ai-gold),var(--ai-em) 52%,var(--ai-gold))}
+.adml-f{display:flex;flex-direction:column;gap:6px}
+.adml-l{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--ai-mut)}
+.adml-i{width:100%;padding:12px 14px;border:1.5px solid var(--ai-line);border-radius:12px;font-size:15px;color:var(--ai-tx);
+  background:#FBFDFC;outline:none;transition:border-color .16s,box-shadow .16s,background .16s;-webkit-appearance:none;appearance:none}
+.adml-i::placeholder{color:#9DB0A8}
+.adml-i:focus{border-color:var(--ai-em);box-shadow:0 0 0 4px rgba(22,163,74,.16);background:#fff}
+.adml-err{margin:0;min-height:17px;font-size:12.5px;color:var(--ai-red);font-weight:600}
+.adml-go{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#1BB455,var(--ai-em-d));
+  color:#fff;font-size:15px;font-weight:800;cursor:pointer;letter-spacing:.3px;box-shadow:0 8px 20px rgba(14,122,55,.3);
+  transition:transform .12s,box-shadow .16s,filter .16s}
+.adml-go:hover{filter:brightness(1.06);box-shadow:0 10px 24px rgba(14,122,55,.38)}
+.adml-go:active{transform:scale(.985)}
+.adml-go:disabled{opacity:.55;cursor:progress;filter:none}
+.adml-help{margin:0;font-size:11.5px;color:var(--ai-mut2);text-align:center}
+.adml-spin{width:32px;height:32px;border-radius:50%;border:3px solid var(--ai-line);border-top-color:var(--ai-em);animation:aiSpin .8s linear infinite}
+.adml-note{margin:0;font-size:13px;color:var(--ai-mut);font-weight:600}
+@keyframes aiSpin{to{transform:rotate(360deg)}}
+
+/* ══ DASHBOARD KPI cards ══════════════════════════════════════════════ */
+body[data-page="admin"] .dstats,body[data-page="admin"] .dash-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:0 0 18px}
+body[data-page="admin"] .dstat{display:flex;align-items:center;gap:12px;background:var(--ai-card);border:1px solid var(--ai-line);
+  border-radius:var(--ai-radius);padding:14px 16px;position:relative;overflow:hidden;box-shadow:var(--ai-shadow-s);
+  transition:transform .16s,box-shadow .2s}
+body[data-page="admin"] .dstat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dc,var(--ai-em))}
+body[data-page="admin"] .dstat:hover{transform:translateY(-2px);box-shadow:var(--ai-shadow)}
+body[data-page="admin"] .dstat .k{margin:0 0 6px;font-size:10.5px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--ai-mut)}
+body[data-page="admin"] .dstat .v{margin:0;font-size:25px;font-weight:800;color:var(--ai-ink);letter-spacing:-.3px;line-height:1.1}
+body[data-page="admin"] .dstat .s{margin:4px 0 0;font-size:11.5px;color:var(--ai-mut2);font-weight:600}
+body[data-page="admin"] .dstat .s i{font-style:normal;color:var(--ai-red)}
+body[data-page="admin"] .dstat-ic{width:44px;height:44px;border-radius:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  background:var(--dcbg,var(--ai-em-soft));color:var(--dc,var(--ai-em-d));font-size:19px;box-shadow:inset 0 0 0 1px rgba(10,47,35,.06)}
+body[data-page="admin"] .dstat-ic svg{display:block;width:21px;height:21px}
+body[data-page="admin"] .dstat-tx{min-width:0;flex:1}
+body[data-page="admin"] .dstat-tx small{display:block;color:var(--ai-mut);font-weight:800;font-size:10.5px;letter-spacing:1.1px;text-transform:uppercase}
+body[data-page="admin"] .dstat-tx b{display:block;font-size:22px;letter-spacing:-.3px;line-height:1.2;color:var(--ai-ink);font-weight:800}
+body[data-page="admin"] .dstat-g{display:block;font-size:10.5px;font-weight:800;color:var(--ai-em-d)}
+body[data-page="admin"] .dstat-sub{display:block;font-size:10.5px;color:var(--ai-mut2);font-weight:600}
+
+/* section headings + panels */
+body[data-page="admin"] .adm-sec{margin:0 0 14px;font-size:15.5px;font-weight:800;color:var(--ai-ink);letter-spacing:.2px;
+  display:flex;align-items:center;gap:9px}
+body[data-page="admin"] .adm-sec::before{content:"";width:4px;height:17px;border-radius:3px;background:linear-gradient(180deg,var(--ai-gold),var(--ai-em))}
+body[data-page="admin"] .adm-sec small{font-size:11px;font-weight:600;color:var(--ai-mut);letter-spacing:0}
+body[data-page="admin"] .adm-panel,body[data-page="admin"] .form-card{background:var(--ai-card);border:1px solid var(--ai-line);
+  border-radius:var(--ai-radius);padding:17px 18px;margin:0 0 14px;box-shadow:var(--ai-shadow-s)}
+body[data-page="admin"] .form-card h3{margin:0 0 12px;font-size:14.5px;font-weight:800;color:var(--ai-ink);letter-spacing:.2px;
+  display:flex;align-items:center;gap:8px}
+body[data-page="admin"] .form-card h3 span svg{display:block}
+body[data-page="admin"] .adm-note{margin:0 0 12px;font-size:12.5px;color:var(--ai-mut);background:var(--ai-em-tint);
+  border:1px solid #D6EBDF;border-left:3px solid var(--ai-em);border-radius:10px;padding:10px 12px;line-height:1.55}
+
+/* tabs — segmented emerald pills */
+body[data-page="admin"] .adm-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 16px;background:#EAF1ED;border:1px solid var(--ai-line);
+  padding:5px;border-radius:14px}
+body[data-page="admin"] .adm-tab,body[data-page="admin"] .admin-tab{border:1px solid transparent;background:transparent;color:var(--ai-mut);
+  font-weight:700;font-size:13px;padding:9px 16px;border-radius:10px;cursor:pointer;white-space:nowrap;
+  transition:background .16s,color .16s,box-shadow .16s,transform .12s}
+body[data-page="admin"] .adm-tab:hover{color:var(--ai-ink);background:rgba(255,255,255,.7)}
+body[data-page="admin"] .adm-tab.on{background:#fff;color:var(--ai-em-d);border-color:#CFE7D8;box-shadow:var(--ai-shadow-s)}
+body[data-page="admin"] .adm-tab:active{transform:scale(.97)}
+
+/* tables */
+body[data-page="admin"] .adm-table{width:100%;border-collapse:collapse;font-size:13px}
+body[data-page="admin"] .adm-table th{font-size:10.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--ai-mut);text-align:left;
+  padding:9px 12px;background:var(--ai-em-tint);border-bottom:1px solid var(--ai-line);font-weight:800;white-space:nowrap}
+body[data-page="admin"] .adm-table th:first-child{border-top-left-radius:10px}
+body[data-page="admin"] .adm-table th:last-child{border-top-right-radius:10px;text-align:right}
+body[data-page="admin"] .adm-table td{padding:11px 12px;border-bottom:1px solid var(--ai-line2);vertical-align:middle}
+body[data-page="admin"] .adm-table td:last-child{text-align:right;white-space:nowrap}
+body[data-page="admin"] .adm-table tbody tr{transition:background .12s}
+body[data-page="admin"] .adm-table tbody tr:hover{background:#FAFCFB}
+body[data-page="admin"] .adm-table tbody tr:last-child td{border-bottom:0}
+body[data-page="admin"] .adm-table .n{font-weight:700;color:var(--ai-ink)}
+body[data-page="admin"] .adm-empty{padding:26px;text-align:center;color:var(--ai-mut2);font-size:13px}
+
+/* pills / badges */
+body[data-page="admin"] .pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.3px;
+  padding:4px 11px;border-radius:999px;border:1px solid var(--ai-line);background:#F5F8F6;color:var(--ai-mut);white-space:nowrap}
+body[data-page="admin"] .pill.ok{background:var(--ai-em-soft);border-color:#BFE4CE;color:#0B6B30}
+body[data-page="admin"] .pill.warn{background:var(--ai-gold-soft);border-color:#EBD6A8;color:#8A6112}
+body[data-page="admin"] .pill.bad{background:var(--ai-red-soft);border-color:#F3C3C6;color:#A11A20}
+body[data-page="admin"] .pill.info{background:#E8F1FC;border-color:#C6DBF4;color:#1B4F8C}
+
+/* ══ V87 MOBILE BOTTOM NAV (JS-injected #admBnav) — floating glass dock ══
+   !important + full-specificity selector: the V90 rule in style.css pins
+   `body[data-page="admin"] .adm-bnav{display:grid}` at every width — the
+   V100 dock must win the cascade the same way it was written. */
+body[data-page="admin"] .adm-bnav{display:none!important;position:fixed;left:10px;right:10px;bottom:10px;z-index:75;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--ai-line);border-radius:18px;
+  padding:6px 5px calc(6px + env(safe-area-inset-bottom,0px));
+  box-shadow:0 14px 34px rgba(10,47,35,.2);gap:2px}
+body[data-page="admin"] .adm-bnav::before{content:"";position:absolute;top:0;left:16px;right:16px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,rgba(217,164,65,.75),rgba(22,163,74,.75),transparent)}
+body[data-page="admin"] .adm-bnav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:transparent;border:0;border-radius:13px;color:var(--ai-mut);padding:7px 2px 6px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background .16s,color .16s,transform .12s}
+body[data-page="admin"] .adm-bnav button i{font-style:normal;font-size:19px;line-height:1.1;filter:grayscale(.35)}
+body[data-page="admin"] .adm-bnav button b{font-size:9.5px;letter-spacing:.3px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+body[data-page="admin"] .adm-bnav button small{font-size:9px;font-weight:800;background:var(--ai-red);color:#fff;border-radius:999px;
+  padding:0 5px;min-width:15px;text-align:center;line-height:15px}
+body[data-page="admin"] .adm-bnav button:active{transform:scale(.94)}
+body[data-page="admin"] .adm-bnav button.on{background:linear-gradient(180deg,rgba(22,163,74,.15),rgba(22,163,74,.05));color:var(--ai-em-d)}
+body[data-page="admin"] .adm-bnav button.on i{filter:none;transform:translateY(-1px)}
+
+/* ══ V90/V92 mobile order cards (kept functional, rethemed) ════════════ */
+body[data-page="admin"] .oo-foldbtn{font-size:12px;border:1px solid var(--ai-line);background:#fff;color:var(--ai-em-d);
+  border-radius:9px;padding:6px 12px;cursor:pointer;font-weight:700;white-space:nowrap;box-shadow:var(--ai-shadow-s)}
+body[data-page="admin"] .oo-foldbtn:active{transform:scale(.97)}
+
+/* ══ V100 supplement — every remaining admin family app-admin.js emits ══ */
+
+/* grouped nav inside the rail (JS: .adm-nav.admx-snav > .adm-grp > .adm-grp-h + .adm-grp-b) */
+body[data-page="admin"] .admx-snav .adm-grp{margin:0 0 12px}
+body[data-page="admin"] .admx-snav .adm-grp-h{display:block;font-size:9.5px;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+  color:rgba(217,164,65,.85);margin:2px 6px 7px}
+body[data-page="admin"] .admx-snav .adm-grp-b{display:flex;flex-direction:column;gap:3px}
+body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab{flex-direction:row;justify-content:flex-start;text-align:left;
+  min-height:44px;box-shadow:none;background:transparent;border-color:transparent}
+body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab.on{
+  background:linear-gradient(90deg,rgba(22,163,74,.30),rgba(22,163,74,.08));
+  border-color:rgba(22,163,74,.5);color:#fff;box-shadow:none}
+body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab.on::before{content:"";position:absolute;left:-9px;top:50%;
+  transform:translateY(-50%);width:3px;height:20px;border-radius:0 3px 3px 0;
+  background:linear-gradient(180deg,var(--ai-gold),var(--ai-em))}
+body[data-page="admin"] .admx-snav .adm-grp-b .admin-tab.on .at-ic{filter:none}
+body[data-page="admin"] .admx-tagline{margin:0 4px 10px;font-size:11px;color:#9FB9AA;line-height:1.5;font-weight:600}
+body[data-page="admin"] .admx-snav .admin-tab .at-ic{font-size:16px;line-height:1;width:20px;text-align:center;flex:none;filter:grayscale(.25)}
+body[data-page="admin"] .admx-snav .admin-tab .at-tx{line-height:1.2}
+body[data-page="admin"] .admx-snav .admin-tab.on .at-ic{filter:none}
+
+/* top bar hardware: hamburger, notification bell, profile disc */
+body[data-page="admin"] .admx-ham{display:none;flex-direction:column;justify-content:center;gap:4px;width:40px;height:40px;
+  border:1px solid var(--ai-line);border-radius:11px;background:#fff;cursor:pointer;padding:0 10px;flex:0 0 auto}
+body[data-page="admin"] .admx-ham span{display:block;height:2px;width:100%;border-radius:2px;background:var(--ai-ink)}
+body[data-page="admin"] .admx-bell{position:relative;width:40px;height:40px;border:1px solid var(--ai-line)!important;border-radius:12px!important;
+  background:#fff!important;color:var(--ai-ink)!important;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  transition:box-shadow .16s,transform .12s;box-shadow:var(--ai-shadow-s);flex:none;padding:0}
+body[data-page="admin"] .admx-bell svg{display:block;color:var(--ai-ink)!important}
+body[data-page="admin"] .admx-bell:hover{box-shadow:0 4px 14px rgba(10,47,35,.14)}
+body[data-page="admin"] .admx-bell:active{transform:scale(.94)}
+body[data-page="admin"] .admx-badge{position:absolute;top:-6px;right:-6px;background:var(--ai-red);color:#fff;font-size:9.5px;font-weight:800;
+  border-radius:999px;padding:2px 5px;min-width:17px;text-align:center;border:2px solid #fff;line-height:1.2}
+body[data-page="admin"] .admx-prof{width:38px;height:38px;border:0;border-radius:12px;color:#fff;font-weight:800;font-size:14px;cursor:pointer;flex:none;
+  background:linear-gradient(135deg,var(--ai-gold),#B07A22);box-shadow:0 4px 12px rgba(176,122,34,.35);transition:transform .12s}
+body[data-page="admin"] .admx-prof:active{transform:scale(.94)}
+body[data-page="admin"] .sync-pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:800;letter-spacing:.2px;
+  padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.08);color:#BFD6C9;border:1px solid rgba(255,255,255,.14);white-space:nowrap}
+body[data-page="admin"] .sync-pill.online{background:rgba(22,163,74,.2);border-color:rgba(22,163,74,.45);color:#BFF0D2}
+
+/* welcome head */
+body[data-page="admin"] .dash-welcome{display:flex;align-items:center;gap:13px;background:var(--ai-card);border:1px solid var(--ai-line);
+  border-radius:var(--ai-radius);padding:14px 16px;margin:0 0 14px;box-shadow:var(--ai-shadow-s);position:relative;overflow:hidden}
+body[data-page="admin"] .dash-welcome::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--ai-gold),var(--ai-em))}
+body[data-page="admin"] .dw-av{width:46px;height:46px;border-radius:14px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(150deg,#0D3627,#061A13);color:var(--ai-gold);font-weight:800;font-size:18px;box-shadow:0 6px 16px rgba(6,26,19,.25)}
+body[data-page="admin"] .dw-tx{flex:1;min-width:0}
+body[data-page="admin"] .dw-tx b{font-size:16px;display:block;color:var(--ai-ink);font-weight:800}
+body[data-page="admin"] .dw-tx small{display:block;color:var(--ai-mut);font-weight:600;overflow-wrap:anywhere}
+body[data-page="admin"] .dw-out{width:auto;min-width:0;flex:0 0 auto}
+
+/* cards + section furniture */
+body[data-page="admin"] .dash-card{margin-top:0}
+body[data-page="admin"] .dash-grid{display:grid;gap:14px;grid-template-columns:1.45fr 1fr;align-items:start}
+body[data-page="admin"] .dash-grid .form-card{margin-bottom:0}
+body[data-page="admin"] .dc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+body[data-page="admin"] .dc-head h3{margin:0}
+body[data-page="admin"] .dc-range{display:flex;gap:4px;background:#EAF1ED;border:1px solid var(--ai-line);padding:4px;border-radius:999px}
+body[data-page="admin"] .dc-range button{border:0;background:transparent;color:var(--ai-mut);font-size:11.5px;font-weight:800;padding:6px 13px;
+  border-radius:999px;cursor:pointer;transition:background .16s,color .16s}
+body[data-page="admin"] .dc-range button.on{background:#fff;color:var(--ai-em-d);box-shadow:var(--ai-shadow-s)}
+body[data-page="admin"] .stat-chip{background:var(--ai-em-tint);border:1px solid #D6EBDF;border-radius:12px;padding:9px 13px;text-align:center}
+body[data-page="admin"] .stat-chip b{display:block;font-size:17px;color:var(--ai-ink);font-weight:800;line-height:1.2}
+body[data-page="admin"] .stat-chip small{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--ai-mut)}
+
+/* top-selling product rows */
+body[data-page="admin"] .tprod{display:flex;gap:11px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--ai-line)}
+body[data-page="admin"] .tprod:last-child{border-bottom:0}
+body[data-page="admin"] .tprod-im{width:46px;height:46px;border-radius:12px;overflow:hidden;background:var(--ai-em-tint);
+  display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto;border:1px solid var(--ai-line2)}
+body[data-page="admin"] .tprod-im img{width:100%;height:100%;object-fit:cover}
+body[data-page="admin"] .tprod-tx{flex:1;min-width:0}
+body[data-page="admin"] .tprod-tx b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ai-ink)}
+body[data-page="admin"] .tprod-tx small{color:var(--ai-mut);font-weight:600}
+body[data-page="admin"] .tprod-bar{display:block;height:6px;border-radius:999px;background:var(--ai-line2);margin-top:5px;overflow:hidden}
+body[data-page="admin"] .tprod-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ai-em),var(--ai-gold));border-radius:999px}
+body[data-page="admin"] .tprod-pr{font-size:13px;flex:0 0 auto;font-weight:800;color:var(--ai-ink)}
+
+/* quick actions — pastel tiles */
+body[data-page="admin"] .qacts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+body[data-page="admin"] .qact{display:flex;flex-direction:row;gap:9px;align-items:center;justify-content:center;border:1px solid var(--ai-line);
+  border-radius:13px;min-height:52px;font-size:18px;cursor:pointer;font-family:inherit;
+  background:var(--qcbg,var(--ai-em-tint));color:var(--ai-ink);font-weight:800;transition:transform .12s,box-shadow .16s}
+body[data-page="admin"] .qact:hover{box-shadow:var(--ai-shadow-s)}
+body[data-page="admin"] .qact:active{transform:scale(.97)}
+body[data-page="admin"] .qact span{font-size:12.5px}
+
+/* customers + settings */
+body[data-page="admin"] .cust-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--ai-line)}
+body[data-page="admin"] .cust-row:last-child{border-bottom:0}
+body[data-page="admin"] .set-grid{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+body[data-page="admin"] .set-item{display:flex;gap:11px;align-items:center;text-align:left;background:#fff;border:1.5px solid var(--ai-line);
+  border-radius:14px;padding:13px;cursor:pointer;font-family:inherit;color:var(--ai-tx);transition:border-color .16s,box-shadow .16s,transform .12s}
+body[data-page="admin"] .set-item:hover{border-color:#BFE2CE;box-shadow:var(--ai-shadow-s)}
+body[data-page="admin"] .set-item:active{transform:scale(.985)}
+body[data-page="admin"] .set-item > span{font-size:20px}
+body[data-page="admin"] .set-item b{display:block;font-size:13px;color:var(--ai-ink)}
+body[data-page="admin"] .set-item small{display:block;color:var(--ai-mut2);font-size:11px}
+
+/* toast — emerald glass */
+body[data-page="admin"] .toast{background:rgba(10,47,35,.94)!important;color:#fff!important;border-radius:13px!important;
+  box-shadow:0 12px 30px rgba(6,26,19,.35)!important;border:1px solid rgba(217,164,65,.35)!important;
+  font-weight:700!important;letter-spacing:.1px}
+
+/* ══ RESPONSIVE ═══════════════════════════════════════════════════════ */
+@media (max-width:1100px){
+  body[data-page="admin"] .dstats,body[data-page="admin"] .dash-stats{grid-template-columns:repeat(2,1fr)}
+  body[data-page="admin"] .dash-grid{grid-template-columns:1fr}
+}
+@media (max-width:900px){
+  body[data-page="admin"] .admx-side{transform:translateX(-102%);width:264px;box-shadow:22px 0 48px rgba(6,26,19,.4)}
+  body[data-page="admin"] .admx-side.admx-open{transform:translateX(0)}
+  body[data-page="admin"] .admx-main{margin-left:0}
+  body[data-page="admin"] .admx-burger,body[data-page="admin"] .admx-ham{display:inline-flex}
+  body[data-page="admin"] .admx-brand-c{display:flex}
+  body[data-page="admin"] .admx-top{padding:10px 14px;gap:10px}
+  body[data-page="admin"] .admx-h{font-size:16.5px}
+  body[data-page="admin"] .admx-h small{font-size:10.5px}
+  body[data-page="admin"] .admx-content,body[data-page="admin"] .admx-body{padding:14px 14px 96px}
+  body[data-page="admin"] .adm-bnav{display:flex!important}
+}
+@media (max-width:620px){
+  body[data-page="admin"] .dstats,body[data-page="admin"] .dash-stats{grid-template-columns:repeat(2,1fr);gap:10px}
+  body[data-page="admin"] .dstat{padding:12px;gap:10px;border-radius:14px}
+  body[data-page="admin"] .dstat .v{font-size:21px}
+  body[data-page="admin"] .dstat-ic{width:38px;height:38px;border-radius:11px;font-size:16px}
+  body[data-page="admin"] .dstat-tx b{font-size:18px}
+  body[data-page="admin"] .adm-panel,body[data-page="admin"] .form-card{padding:14px;border-radius:14px}
+  body[data-page="admin"] .adm-tabs{border-radius:12px;padding:4px;gap:5px}
+  body[data-page="admin"] .adm-tab{padding:8px 12px;font-size:12.5px;flex:1 1 auto;text-align:center}
+  body[data-page="admin"] .adm-table{font-size:12.5px}
+  body[data-page="admin"] .adm-table th,body[data-page="admin"] .adm-table td{padding:9px 9px}
+  body[data-page="admin"] .admx-btn{padding:9px 12px;font-size:12.5px}
+  body[data-page="admin"] .set-grid{grid-template-columns:1fr}
+  body[data-page="admin"] .qacts{grid-template-columns:1fr 1fr;gap:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  body[data-page="admin"] *,body[data-page="admin"] *::before,body[data-page="admin"] *::after{
+    animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  html{scroll-behavior:auto}
+}
+@media print{
+  body[data-page="admin"] .admx-side,body[data-page="admin"] .admx-top,body[data-page="admin"] .adm-bnav,
+  body[data-page="admin"] .admx-scrim{display:none!important}
+  body[data-page="admin"] .admx-main{margin-left:0}
+  body[data-page="admin"]::before{display:none}
+}
+
+/* ── literal-blue leftovers in the order-card family → brand ── */
+body[data-page="admin"] .oo-card.oo-s-shipped{border-left-color:#0E7A37}
+body[data-page="admin"] .oo-q-call{background:#E8F6EE;border-color:#BFE4CE;color:#0B6B30}
+body[data-page="admin"] .oo-conn-alt{background:#E8F6EE;border-color:#BFE4CE;color:#0B6B30}
+body[data-page="admin"] .filter-chip.oo-chip.on,body[data-page="admin"] .oo-chip.on{
+  box-shadow:0 2px 8px rgba(14,122,55,.32)}
+body[data-page="admin"] .oo-b-placed{background:#E8F6EE !important;color:#0B6B30 !important;border-color:#BFE4CE !important}
+
+/* ── the order-manager token block lives on .oo (closer than body) ── */
+body[data-page="admin"] .oo{
+  --oo-acc:#0E7A37; --oo-acc-d:#0B6B30; --oo-acc-l:#16A34A;
+  --oo-soft:#E8F6EE; --oo-soft2:#CFEEDD; --oo-line:#E2EAE5; --oo-line2:#EEF3F0;
+  --oo-bg:#F4F7F5; --oo-card:#FFFFFF;
+}
+body[data-page="admin"] .oo-kpi.on{box-shadow:0 0 0 3px rgba(14,122,55,.16)}
+body[data-page="admin"] .oo-search input:focus{box-shadow:0 0 0 3px rgba(14,122,55,.16)}
 </style>
 </head>
 <body data-page="admin">
+
 <main id="app">
-  <div class="admin-wrap" id="adminApp"></div>
+  <div class="admin-wrap" id="adminApp"><!-- V100: app-admin.js injects the shell + login here --></div>
 </main>
+
+<!-- V70: modal host — every modal (order, product form, confirm) renders here -->
 <div id="modalRoot"></div>
-<div class="toast" id="toast"></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script src="data.js"></script>
 <script src="rec.js"></script>
 <script src="admin-products.js"></script>

@@ -1124,13 +1124,13 @@ function admChartSVG(s){
   const last = vals[n - 1] || 0;
   const bx = Math.min(W - R - 96, Math.max(L, x(n - 1) - 48));
   const by = Math.max(2, y(last) - 30);
-  const bubble = '<g><rect x="' + bx + '" y="' + by + '" width="96" height="22" rx="11" fill="#2563EB"/>' +
+  const bubble = '<g><rect x="' + bx + '" y="' + by + '" width="96" height="22" rx="11" fill="#0E7A37"/>' +
     '<text x="' + (bx + 48) + '" y="' + (by + 15) + '" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">₹' + last.toLocaleString('en-IN') + '</text></g>';
-  const dots = vals.map((v, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="' + (n > 40 ? 2 : 3.2) + '" fill="#fff" stroke="#2563EB" stroke-width="2"><title>' + esc(s.labels[i]) + ': ₹' + v.toLocaleString('en-IN') + '</title></circle>').join('');
+  const dots = vals.map((v, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="' + (n > 40 ? 2 : 3.2) + '" fill="#fff" stroke="#0E7A37" stroke-width="2"><title>' + esc(s.labels[i]) + ': ₹' + v.toLocaleString('en-IN') + '</title></circle>').join('');
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="Sales chart">' +
-    '<defs><linearGradient id="admGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563EB" stop-opacity=".22"/><stop offset="1" stop-color="#2563EB" stop-opacity="0"/></linearGradient></defs>' +
+    '<defs><linearGradient id="admGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E7A37" stop-opacity=".22"/><stop offset="1" stop-color="#0E7A37" stop-opacity="0"/></linearGradient></defs>' +
     ticks + '<path d="' + area + '" fill="url(#admGrad)"/>' +
-    '<polyline points="' + pts + '" fill="none" stroke="#2563EB" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<polyline points="' + pts + '" fill="none" stroke="#0E7A37" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>' +
     dots + bubble + lx + '</svg>';
 }
 function admTopProds(all){
@@ -1192,12 +1192,12 @@ const IC = {
       '<div class="dw-tx"><b>Welcome, Admin!</b><small>Admin Panel</small></div>' +
       '<button type="button" class="btn btn-outline btn-sm dw-out" id="logoutBtn2">⎋ Logout</button></div>' +
     '<div class="dash-stats">' +
-      card(IC.bag,   '#2563EB', '#E8F1FE', 'Total Orders',    'dsOrders', admGrowthChip(gOrders)) +
-      card(IC.rupee, '#0E925A', '#E7F7EE', 'Total Sales',     'dsSales',  admGrowthChip(gSales)) +
-      card(IC.ppl,   '#7C3AED', '#F1EBFE', 'Total Customers', 'dsCust',   '<span class="dstat-sub">real customer records</span>') +
-      card(IC.eye,   '#F59E0B', '#FFF3E0', 'Website Visitors','dsVis',    '<span class="dstat-sub">Firestore counters</span>') +
+      card(IC.bag,   '#0E7A37', '#E8F6EE', 'Total Orders',    'dsOrders', admGrowthChip(gOrders)) +
+      card(IC.rupee, '#16A34A', '#E8F6EE', 'Total Sales',     'dsSales',  admGrowthChip(gSales)) +
+      card(IC.ppl,   '#B07A22', '#FBF3E1', 'Total Customers', 'dsCust',   '<span class="dstat-sub">real customer records</span>') +
+      card(IC.eye,   '#C98F2C', '#FBF3E1', 'Website Visitors','dsVis',    '<span class="dstat-sub">Firestore counters</span>') +
     '</div>' +
-    '<div class="form-card dash-card"><div class="dc-head"><h3><span style="color:#2563EB;display:inline-flex;vertical-align:-3px"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4.2" height="8" rx="1.2"/><rect x="9.9" y="7.5" width="4.2" height="12.5" rx="1.2"/><rect x="16.8" y="3" width="4.2" height="17" rx="1.2"/></svg></span> Sales Overview</h3>' +
+    '<div class="form-card dash-card"><div class="dc-head"><h3><span style="color:#0E7A37;display:inline-flex;vertical-align:-3px"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4.2" height="8" rx="1.2"/><rect x="9.9" y="7.5" width="4.2" height="12.5" rx="1.2"/><rect x="16.8" y="3" width="4.2" height="17" rx="1.2"/></svg></span> Sales Overview</h3>' +
       '<div class="dc-range" id="dashRange">' + [['3', '3D'], ['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']].map(r =>
         '<button type="button" class="dcr' + (r[0] === range0 ? ' on' : '') + '" data-range="' + r[0] + '">' + r[1] + '</button>').join('') + '</div></div>' +
       '<p class="small muted" id="dashRangeNote"></p>' +
@@ -1220,10 +1220,10 @@ const IC = {
            emojis could render as blank boxes on some phones). Icon colour +
            pastel tile mirror the mock: blue cube, green cart, orange tag,
            pink bars. */
-        '<button type="button" class="qact" data-qa="add" style="--qcbg:#DCEBFD"><span style="color:#2563EB;display:flex">' + QA_SVG.box + '</span><span>Add Product</span></button>' +
-        '<button type="button" class="qact" data-qa="orders" style="--qcbg:#DCF5E6"><span style="color:#0E925A;display:flex">' + QA_SVG.cart + '</span><span>Manage Orders</span></button>' +
-        '<button type="button" class="qact" data-qa="coupon" style="--qcbg:#FDEED3"><span style="color:#F59E0B;display:flex">' + QA_SVG.tag + '</span><span>Apply Coupon</span></button>' +
-        '<button type="button" class="qact" data-qa="analytics" style="--qcbg:#EBE4FB"><span style="color:#DB2777;display:flex">' + QA_SVG.bars + '</span><span>View Analytics</span></button>' +
+        '<button type="button" class="qact" data-qa="add" style="--qcbg:#E8F6EE"><span style="color:#0E7A37;display:flex">' + QA_SVG.box + '</span><span>Add Product</span></button>' +
+        '<button type="button" class="qact" data-qa="orders" style="--qcbg:#FBF3E1"><span style="color:#B07A22;display:flex">' + QA_SVG.cart + '</span><span>Manage Orders</span></button>' +
+        '<button type="button" class="qact" data-qa="coupon" style="--qcbg:#FDF6E7"><span style="color:#C98F2C;display:flex">' + QA_SVG.tag + '</span><span>Apply Coupon</span></button>' +
+        '<button type="button" class="qact" data-qa="analytics" style="--qcbg:#F1FAF4"><span style="color:#16A34A;display:flex">' + QA_SVG.bars + '</span><span>View Analytics</span></button>' +
       '</div></div>' +
     '</div>' +
     /* ── pre-V87 dashboard blocks, kept: pipeline chips, revenue bars,
@@ -1555,8 +1555,7 @@ function adminAllOrders(allTime){
    editable order, a real printable/downloadable invoice, skeletons, an honest
    cloud-error strip and a duplicate-write guard.
 
-   Accent #3B82F6 is scoped to this tab only — the rest of the admin console
-   keeps the V63 teal (owner decision, 2026-08-16).
+   Accent: V100 emerald/gold system (admin.html shell); this tab inherits it.
    ======================================================================================== */
 const ORDER_STATUSES = [
   ['placed',           'New',              '🆕', 1],
@@ -2452,7 +2451,7 @@ function ooInvoiceHtml(o){
     '<title>Invoice ' + esc(o.id) + ' — SK Sarees</title><style>' +
     '*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;padding:24px;color:#0F172A;background:#F1F5F9}' +
     '.sheet{max-width:820px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.10);overflow:hidden}' +
-    '.hd{background:linear-gradient(135deg,#3B82F6,#1D4ED8);color:#fff;padding:22px 26px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}' +
+    '.hd{background:linear-gradient(135deg,#16A34A,#0A2F23);color:#fff;padding:22px 26px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}' +
     '.hd h1{margin:0;font-size:1.3rem;letter-spacing:.3px}.hd p{margin:3px 0 0;font-size:.78rem;opacity:.92;line-height:1.5}' +
     '.hd .inv{text-align:right}.hd .inv b{font-size:1.02rem;letter-spacing:.4px}.hd .inv span{display:block;font-size:.74rem;opacity:.9;margin-top:3px}' +
     '.body{padding:22px 26px}' +
@@ -2472,7 +2471,7 @@ function ooInvoiceHtml(o){
     '.pill{border:1px solid #CBD5E1;border-radius:999px;padding:4px 10px;background:#F8FAFC}' +
     '.ft{padding:16px 26px;border-top:1px solid #E2E8F0;background:#F8FAFC;font-size:.74rem;color:#64748B;text-align:center;line-height:1.7}' +
     '.print{max-width:820px;margin:0 auto 14px;text-align:right}' +
-    '.print button{background:#3B82F6;color:#fff;border:0;border-radius:9px;padding:10px 16px;font-size:.85rem;font-weight:700;cursor:pointer}' +
+    '.print button{background:#0E7A37;color:#fff;border:0;border-radius:9px;padding:10px 16px;font-size:.85rem;font-weight:700;cursor:pointer}' +
     '@media (max-width:640px){.grid{grid-template-columns:1fr}.hd .inv{text-align:left}}' +
     '@media print{body{background:#fff;padding:0}.sheet{box-shadow:none;border-radius:0}.print{display:none}}' +
     '</style></head><body>' +
@@ -3482,6 +3481,7 @@ function openAddProduct(){
         '<button type="button" class="btn btn-ghost btn-sm" id="apAutoCol" style="width:auto;min-width:0;min-height:30px;padding:4px 12px;font-size:.72rem">🎨 Auto-detect colour from photo</button>' +
       '</div>' +
       '<div class="field"><label>Colour-wise stock (optional — auto-deduct on order)</label><input id="apColStock" placeholder="e.g. Red:3, Blue:2 — leave empty to use single stock"></div>' +
+      '<div class="field"><label>Description (optional)</label><textarea id="apDesc" rows="3" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;font-size:.8rem;resize:vertical" placeholder="Fabric feel, border work, occasion…"></textarea></div>' +
     '</div>' +
     '<button type="button" class="btn btn-maroon" id="apSave">' + OO_IC.check + ' Add Product</button>');
   /* "More details" expander */
@@ -3506,6 +3506,7 @@ function openAddProduct(){
       img3: document.getElementById('apImg3').value,
       colors: document.getElementById('apColors').value.split(',').map(s => s.trim()).filter(Boolean),
       colourStock: document.getElementById('apColStock').value,
+      desc: (document.getElementById('apDesc') || {}).value || '',
     });
     /* Firestore-first add: do not claim success until the document is saved. */
     const saveBtn = document.getElementById('apSave'); if (saveBtn){ saveBtn.disabled=true; saveBtn.textContent='⏳ Saving…'; }
